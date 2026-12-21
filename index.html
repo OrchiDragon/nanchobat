@@ -277,14 +277,14 @@
   .craft-row.locked{opacity:.55;}
   .craft-row.done b::after{content:" ✓"; color:var(--accent);}
   .craft-row.learning b::after{content:" ⏳";}
-  .ui-scaled .hud, .ui-scaled #toolbar, .ui-scaled .toast-wrap, .ui-scaled #panel, .ui-scaled #closet, .ui-scaled #room, .ui-scaled #journal, .ui-scaled #settings, .ui-scaled #stash, .ui-scaled #craft, .ui-scaled #fish-wrap, .ui-scaled #gather-btn, .ui-scaled #dance-btn, .ui-scaled #photo-btn, .ui-scaled #save-badge, .ui-scaled #sleep-veil > *{zoom:var(--ui-zoom,1);}
+  .ui-scaled .hud, .ui-scaled #toolbar, .ui-scaled .toast-wrap, .ui-scaled #panel, .ui-scaled #closet, .ui-scaled #room, .ui-scaled #journal, .ui-scaled #settings, .ui-scaled #stash, .ui-scaled #farmpanel, .ui-scaled #craft, .ui-scaled #fish-wrap, .ui-scaled #gather-btn, .ui-scaled #dance-btn, .ui-scaled #photo-btn, .ui-scaled #save-badge, .ui-scaled #sleep-veil > *{zoom:var(--ui-zoom,1);}
   .ui-scaled #skychip{ max-width:calc((100vw - 32px) / var(--ui-zoom,1)); }
   #full-btn{ display:none; }
   .can-full #full-btn{ display:flex; }
 
   /* ---- wardrobe (tap a character to dress them) ---- */
   .wardrobe-btn{ background:var(--panel); font-size:15px; }
-  #closet, #room, #journal, #settings, #stash, #craft{
+  #closet, #room, #journal, #settings, #stash, #craft, #farmpanel{
     position:fixed; z-index:7; left:50%; transform:translateX(-50%);
     bottom:max(12px, env(safe-area-inset-bottom,0px));
     width:min(94vw,430px); max-height:48vh; overflow-y:auto; -webkit-overflow-scrolling:touch;
@@ -465,6 +465,7 @@
     <div class="res"><span class="ico">🍓</span><span id="res-food">0</span><span class="cap">/20</span></div>
     <div class="res"><span class="ico">🐟</span><span id="res-fish">0</span><span class="cap">/20</span></div>
     <div class="res" id="res-dish-wrap" style="display:none"><span class="ico">🍱</span><span id="res-dish">0</span></div>
+    <div class="res" id="res-basket-wrap" style="display:none; cursor:pointer" title="바구니"><span class="ico">🧺</span><span id="res-basket">0</span></div>
     <div class="res"><span class="ico">🤝</span><span id="res-friends">0</span></div>
     <div class="res"><span class="ico">⭐</span><span class="lvtxt">Lv.</span><span id="res-level">1</span></div>
   </div>
@@ -547,6 +548,11 @@
 <div id="stash">
   <div class="closet-head"><b>📦 보관함</b><button class="closet-close" id="stash-close">닫기</button></div>
   <div id="stash-body"></div>
+</div>
+
+<div id="farmpanel">
+  <div class="closet-head"><b id="farmpanel-title">🧺 바구니</b><button class="closet-close" id="farmpanel-close">닫기</button></div>
+  <div id="farmpanel-body"></div>
 </div>
 
 <div id="journal">
@@ -5595,7 +5601,7 @@ function groundGeo(gx, gy){
   geo.userData.own = true;
   return geo;
 }
-const FLAT_TYPES = { house:1, housepart:1, well:1, campfire:1, storage:1, cathouse:1 };
+const FLAT_TYPES = { house:1, housepart:1, well:1, campfire:1, storage:1, cathouse:1, farmkit:1 };
 function tileSig(gx, gy){
   let out = "";
   for(let y=gy-1; y<=gy+2; y++) for(let x=gx-1; x<=gx+2; x++) out += cornerH(x,y).toFixed(3) + ",";
@@ -6325,7 +6331,7 @@ function footprintOptions(h, lvl, relaxed){
       if(own === h) continue;
       if(own){ ok = false; break; }
       if(!FP_CLEAR[t.type]){
-        if(!relaxed || t.type === "cave" || t.type === "well" || t.type === "campfire" || t.type === "storage" || t.type === "cathouse"){ ok = false; break; }
+        if(!relaxed || t.type === "cave" || t.type === "well" || t.type === "campfire" || t.type === "storage" || t.type === "cathouse" || t.type === "farmkit"){ ok = false; break; }
         sc += 8;
       } else if(t.type !== "grass") sc += 3;
       if(t.stumpUntil) sc += 1;
@@ -6825,8 +6831,9 @@ function createTile(gx, gy, type, variant){
     d.position.copy(pos);
     decorGroup.add(d);
     rec.decor = d;
-  } else if(type === "cave" || type === "well" || type === "campfire" || type === "storage" || type === "cathouse"){
-    const d = type === "cave" ? makeCave() : (type === "well" ? makeWell() : (type === "storage" ? makeStorage() : (type === "cathouse" ? makeCatHouse(variant) : makeCampfire())));
+  } else if(type === "cave" || type === "well" || type === "campfire" || type === "storage" || type === "cathouse" || type === "farmkit"){
+    const d = type === "cave" ? makeCave() : (type === "well" ? makeWell() : (type === "storage" ? makeStorage() : (type === "cathouse" ? makeCatHouse(variant) : (type === "farmkit" ? makeFarmKit(variant) : makeCampfire()))));
+    if(type === "farmkit") rec.kitV = variant;
     d.position.copy(pos);
     // the cave's mouth looks downhill, toward home; wells and fires face the village middle
     const c = tileToWorld(CENTER, CENTER);
@@ -7116,7 +7123,7 @@ const grassMat = new THREE.ShaderMaterial({
 
 bindStyle(grassMat.uniforms);
 
-const GRASS_PER = { grass:22, forest:8, bush:9, rock:6, cave:5, well:7, campfire:4, storage:5, cathouse:6, farm:0 };
+const GRASS_PER = { grass:22, forest:8, bush:9, rock:6, cave:5, well:7, campfire:4, storage:5, cathouse:6, farm:0, farmkit:5 };
 const grassMesh = new THREE.InstancedMesh(bladeGeo, grassMat, GRID*GRID*GRASS_PER.grass);
 grassMesh.frustumCulled = false;
 scene.add(grassMesh);
@@ -7294,7 +7301,7 @@ const LOOK_OPTIONS = {
   top:    [["tee","반팔 티"],["shirt","셔츠"],["hoodie","후드티"],["blouse","블라우스"],["dress","원피스"],["mircoat","미르 비늘 두루마기"],["keepercape","파수꾼 망토"]],
   bottom: [["pants","긴바지"],["shorts","반바지"],["skirt","치마"]],
   shoeStyle: [["sneaker","운동화"],["flat","단화"],["boots","장화"],["sandal","샌들"]],
-  hat:    [["none","없음"],["cap","캡모자"],["straw","밀짚모자"],["beanie","비니"],["mirhorn","미르 뿔 머리띠"],["orchidcrown","난초 꽃관"],["catears","고양이 귀 머리띠"]],
+  hat:    [["none","없음"],["cap","캡모자"],["straw","밀짚모자"],["beanie","비니"],["mirhorn","미르 뿔 머리띠"],["orchidcrown","난초 꽃관"],["catears","고양이 귀 머리띠"],["gardenhat","꽃 밀짚모자"]],
 };
 const LOOK_COLORS = {
   skin:      [0xf8dcc6,0xf1c9a3,0xe2b48a,0xc98f62,0x9a6542],
@@ -7798,6 +7805,15 @@ function makeHuman(look){
     part(new THREE.SphereGeometry(0.178, 18, 10, 0, Math.PI*2, 0, Math.PI*0.48), hatM, 0, 0+0.03, -0.01, hg);
     const brim = part(new THREE.CylinderGeometry(0.11, 0.11, 0.015, 16, 1, false, -Math.PI/2, Math.PI), hatM, 0, 0+0.04, 0.14, hg);
     brim.scale.z = 0.9;
+  } else if(look.hat === "gardenhat"){
+    // the straw hat the guest cats weave: a wide brim, a red band and three small field flowers
+    part(new THREE.CylinderGeometry(0.34, 0.33, 0.015, 26), hatM, 0, 0+0.07, 0, hg);
+    part(new THREE.CylinderGeometry(0.15, 0.17, 0.12, 18), hatM, 0, 0+0.13, 0, hg);
+    part(new THREE.CylinderGeometry(0.172, 0.172, 0.03, 18), lookMat(0xd8574a), 0, 0+0.09, 0, hg);
+    [[0xffe36a, -0.5], [0xffffff, 0.1], [0xf2a0c4, 0.7]].forEach(([c, a])=>{
+      const fl = part(new THREE.SphereGeometry(0.03, 8, 6), lookMat(c), Math.sin(a) * 0.175, 0.1, Math.cos(a) * 0.175, hg); fl.scale.set(1, 0.6, 1);
+      part(new THREE.SphereGeometry(0.012, 6, 4), lookMat(0xf2b13a), Math.sin(a) * 0.19, 0.105, Math.cos(a) * 0.19, hg);
+    });
   } else if(look.hat === "straw"){
     part(new THREE.CylinderGeometry(0.33, 0.33, 0.015, 24), hatM, 0, 0+0.07, 0, hg);
     part(new THREE.CylinderGeometry(0.15, 0.17, 0.12, 18), hatM, 0, 0+0.13, 0, hg);
@@ -8336,7 +8352,7 @@ var __nlOrig = { chopTree, mineRock, harvestBush, clearThicket };   // 웹판: �
 { const o = clearThicket; clearThicket = rec=>{ if(rec.clearing) return; workThen(rec.thicket === "rock" ? "pick" : "axe", rec.gx, rec.gy, ()=> o(rec)); }; }
 { const o = tillSoil; tillSoil = rec=> workThen("hoe", rec.gx, rec.gy, ()=> o(rec)); }
 { const o = doFarm; doFarm = t=>{
-  const a = farmAction(t), k = a && ({ clear:"hoe", water:"water", harvest:"reach" })[a.k];
+  const a = farmAction(t), k = a && ({ clear:"hoe", water:"water", harvest:"reach", compost:"plant" })[a.k];
   if(k) workThen(k, t.gx, t.gy, ()=> o(t), a.k === "harvest" ? "reach" : (a.k === "water" ? "none" : null)); else o(t);
 }; }
 { const o = refillCan; refillCan = ()=>{ o(); playerMotion("refill"); }; }
@@ -8452,10 +8468,10 @@ function renderCloset(){
     if(LOOK_OPTIONS[field]){
       LOOK_OPTIONS[field].forEach(([val, name])=>{
         const b = document.createElement("button");
-        const lock = (DRAGON_CLOTHES[val] && !dragonClothOpen(val)) || !levelClothOpen(val);
+        const lock = (DRAGON_CLOTHES[val] && !dragonClothOpen(val)) || !levelClothOpen(val) || (val === "gardenhat" && !gmMode && ordersDone < ORDER_HAT_AT);
         b.className = "chip" + (look[field] === val ? " on" : "") + (lock ? " locked" : "");
         b.textContent = lock ? "🔒 " + name : name;
-        b.addEventListener("click", ()=>{ if(lock){ toast(DRAGON_CLOTHES[val] ? DRAGON_CLOTHES[val].hint : `🔒 마을이 레벨 ${LEVEL_CLOTHES[val]}이 되면 열려요`); return; } changeLook(field, val); });
+        b.addEventListener("click", ()=>{ if(lock){ toast(val === "gardenhat" ? `🔒 📋 주문 게시판의 손님 주문을 ${ORDER_HAT_AT}번 건네면 열려요 (지금 ${ordersDone}번)` : (DRAGON_CLOTHES[val] ? DRAGON_CLOTHES[val].hint : `🔒 마을이 레벨 ${LEVEL_CLOTHES[val]}이 되면 열려요`)); return; } changeLook(field, val); });
         chips.appendChild(b);
       });
     } else {
@@ -8945,7 +8961,7 @@ function initialAnimals(){
 
 /* ---------------- resources, level & cat unlocks ---------------- */
 const res = { wood: 8, stone: 3, food: 4, fish: 0 };
-const dishes = { jam:0, pie:0, grill:0, stew:0, skewer:0, salad:0 };
+const dishes = { jam:0, pie:0, grill:0, stew:0, skewer:0, salad:0, jeon:0, corn:0, porridge:0, garden:0 };
 const houses = [];                 // cabins the player built: { id, gx, gy } — kept between visits
 let houseCount = 0;
 let level = 1;
@@ -9065,7 +9081,7 @@ if(saved){
   }
   if(Array.isArray(saved.builds)){
     // wells and fires now; sheds, cat houses and fields once their parts of the game are set up
-    pendingLate = saved.builds.filter(b=> b && (b.type === "storage" || b.type === "cathouse" || b.type === "farm"));
+    pendingLate = saved.builds.filter(b=> b && (b.type === "storage" || b.type === "cathouse" || b.type === "farm" || b.type === "farmkit"));
     saved.builds.forEach(b=>{
       if(!b || (b.type !== "well" && b.type !== "campfire")) return;
       if(typeof b.gx !== "number" || typeof b.gy !== "number" || b.gx < 0 || b.gy < 0 || b.gx >= GRID || b.gy >= GRID) return;
@@ -9116,7 +9132,13 @@ function updateResBar(){
   const dishTotal = Object.values(dishes).reduce((a,b)=>a+b, 0);
   document.getElementById("res-dish").textContent = dishTotal;
   document.getElementById("res-dish-wrap").style.display = dishTotal > 0 ? "" : "none";
+  const bt = (typeof basket === "object" && basket && goods) ? basketTotal() + Object.values(goods).reduce((a, b)=> a + (b | 0), 0) + compostBags : 0;
+  document.getElementById("res-basket").textContent = bt;
+  document.getElementById("res-basket-wrap").style.display = (bt > 0 || (typeof farmStarted !== "undefined" && farmStarted)) ? "" : "none";
+  if(typeof farmPanelOpen !== "undefined" && farmPanelOpen) renderFarmPanel();
 }
+document.getElementById("res-basket-wrap").addEventListener("click", (e)=>{ e.stopPropagation(); if(farmPanelOpen) closeFarmPanel(); else openFarmPanel(null); });
+document.getElementById("farmpanel-close").addEventListener("click", closeFarmPanel);
 updateResBar();
 
 // developer mode: tap the title chip three times quickly to fill every resource to its cap
@@ -9226,6 +9248,7 @@ function savedBuilds(){
     if(t.built && t.type === "storage") out.push({ gx, gy, type:"storage", bs: t.bStart, bd: t.bDur });
     if(t.type === "farm" && t.farm) out.push({ gx, gy, type:"farm", f: t.farm });
     if(t.built && t.type === "cathouse") out.push({ gx, gy, type:"cathouse", v: t.chV, res: t.resident, bs: t.bStart, bd: t.bDur });
+    if(t.built && t.type === "farmkit") out.push({ gx, gy, type:"farmkit", v: t.kitV, jars: t.kitV === "jar" ? (t.jars || []) : undefined, cp: t.kitV === "compost" ? (t.cp || []) : undefined });
   }
   return out;
 }
@@ -9254,7 +9277,7 @@ function regrowSave(){
 }
 function save(){
   writeSave({ land: landString(), fell: fellSave(), regrow: regrowSave(), res, houseCount, level, xp: Math.round(villageXp * 10) / 10, landUnlockCount, unlockedCatCount, bagLevel, friendCount: animals.filter(a=>a.befriended).length, dishes, houses, finish: [...finishLearned],
-    gridSize: GRID, terrainSeed: TERRAIN_SEED, builds: savedBuilds(), stash, farm: lateRestored ? { seeds:farmSeeds, can:farmCan, started:farmStarted } : (pendingFarm || undefined) });
+    gridSize: GRID, terrainSeed: TERRAIN_SEED, builds: savedBuilds(), stash, farm: lateRestored ? { seeds:farmSeeds, can:farmCan, started:farmStarted, basket, goods, compost:compostBags, orders, next:orderNext, done:ordersDone } : (pendingFarm || undefined) });
 }
 
 // every time the player's territory grows, the village "levels up" —
@@ -9926,7 +9949,7 @@ function blockedAt(x, z, r, swim){
 }
 // solid things on a tile, as a circle round its centre (the lowest branches of a pine, a bush,
 // a rock...). A house fills its tile as a box. People step around these instead of through them.
-const SOLID_R = { forest:0.9, bush:0.5, rock:0.42, well:0.62, campfire:0.5, cave:0.95, storage:0.7, cathouse:0.42 };
+const SOLID_R = { forest:0.9, bush:0.5, rock:0.42, well:0.62, campfire:0.5, cave:0.95, storage:0.7, cathouse:0.42, farmkit:0.5 };
 function solidOf(t){
   if(!t) return null;
   if(t.type === "house" || t.type === "housepart") return { box:0.92 };
@@ -10182,7 +10205,7 @@ function handleTap(e){
 
   // ground tiles (a tap on a cave, well or campfire model counts as a tap on its tile)
   const specials = [];
-  for(let y=0; y<GRID; y++) for(let x=0; x<GRID; x++){ const t = tiles[y][x]; if(t.decor && (t.type==="cave"||t.type==="well"||t.type==="campfire"||t.type==="storage"||t.type==="cathouse"||t.type==="house")) specials.push(t.decor); }
+  for(let y=0; y<GRID; y++) for(let x=0; x<GRID; x++){ const t = tiles[y][x]; if(t.decor && (t.type==="cave"||t.type==="well"||t.type==="campfire"||t.type==="storage"||t.type==="cathouse"||t.type==="farmkit"||t.type==="house")) specials.push(t.decor); }
   const sHits = specials.length ? raycaster.intersectObjects(specials, true) : [];
   const hits = raycaster.intersectObjects(groundGroup.children, false);
   if(!hits.length && !sHits.length){
@@ -10210,6 +10233,7 @@ function handleTap(e){
     toast(a ? `${c.ico} ${petName(a)}의 ${c.name}이에요. 비가 오면 여기서 비를 피해요` : `${c.ico} 빈 ${c.name}이에요. 친구가 된 고양이가 생기면 이사 와요`);
     return;
   }
+  if(rec.type === "farmkit"){ tapFarmKit(rec); return; }
   if(rec.type === "storage"){
     if(rec.bStart){
       if(gmMode){ rec.bStart = Date.now() - rec.bDur; stepStorages(0); return; }
@@ -10356,7 +10380,7 @@ function openBuildMenu(rec){
       { label:"🪣 우물", sub: costText(WELL_COST) + " · 물을 주면 근처 새싹이 빨리 자라요", onPick: ()=> buildThing(rec, "well") },
       { label:"🐱 고양이 집", sub: CATHOUSE.some(c=> craftKnows(c.skill)) ? `지을 수 있는 모양 ${CATHOUSE.filter(c=> craftKnows(c.skill)).length}가지 · 친구 고양이가 이사 와요` : "🛠️ 공예에서 '목공 기초'를 배우면 열려요", onPick: ()=> openCatHouseMenu(rec) },
       { label:"📦 보관함", sub: costText(STORAGE_COST) + ` · ${Math.round(STORAGE_SECS / 60)}분 걸려 짓는 나무 창고. 가방에 다 못 든 짐을 ${STASH_PER}개씩 더 맡겨요`, onPick: ()=> buildStorage(rec) },
-    ],
+    ].concat(farmStarted ? Object.keys(FARMKIT).map(v=> ({ label:`${FARMKIT[v].ico} ${FARMKIT[v].name}`, sub:`${costText(FARMKIT[v].cost)} · ${FARMKIT[v].sub}${farmKits(v).length ? ` · ${farmKits(v).length}/${FARMKIT[v].max}` : ""}`, onPick: ()=> buildFarmKit(rec, v) })) : []),
   });
 }
 
@@ -10684,10 +10708,12 @@ function isWet(f){ return Date.now() < f.w || (rainOn && !roomOpen) || rainOn; }
 function farmAction(t){
   const f = t.farm;
   if(!f) return null;
+  if(t.birdOn) return { k:"shoo", label:"🐦 새 쫓기" };
   if(f.dead) return { k:"clear", label:"🧹 마른 줄기 치우기" };
-  if(!f.c) return { k:"plant", label:"🌱 씨앗 심기" };
+  if(!f.c) return (compostBags > 0 && !f.fz) ? { k:"compost", label:"🟫 퇴비 뿌리기" } : { k:"plant", label:"🌱 씨앗 심기" };
   if(cropStage(f) === 3) return { k:"harvest", label:`🧺 ${CROP[f.c].name} 거두기` };
   if(!isWet(f)) return { k:"water", label:"💧 물 주기" };
+  if(compostBags > 0 && !f.fz) return { k:"compost", label:"🟫 퇴비 뿌리기" };
   return { k:"look", label:"🌿 살펴보기" };
 }
 function farmLeft(f){
@@ -10743,7 +10769,7 @@ function plantSeed(t){
           if(!ok){ toast(`${c.name}은 지금 철이 아니라 심지 않았어요`); return; }
           farmSeeds[c.k] -= 1;
           { const pw = tileToWorld(t.gx, t.gy); playerMotion("plant", { x:pw.x, z:pw.z }); setTimeout(()=> workFx("plant", t.gx, t.gy), 450); }
-          t.farm.c = c.k; t.farm.g = 0; t.farm.last = Date.now(); t.farm.dead = false;
+          t.farm.c = c.k; t.farm.g = 0; t.farm.last = Date.now(); t.farm.dead = false; t.farm.dry = 0;
           if(exReady) sfx("pick");
           toast(`🌱 ${c.name}을 심었어요. ${isWet(t.farm) ? "흙이 촉촉해서 바로 자라기 시작해요" : "💧 물을 주면 자라기 시작해요"}`);
           redrawFarm(t); save();
@@ -10762,16 +10788,26 @@ function waterPlot(t){
 }
 function harvestPlot(t){
   const f = t.farm, c = CROP[f.c];
-  const got = gainRes("food", c.yield);
+  const stars = cropStars(f), n = c.yield + (f.fz ? 1 : 0);
+  const got = putBasket(c.k, n, stars === 3);
   let extra = "";
-  if(Math.random() < 0.6){ const n = 1 + (Math.random() < 0.3 ? 1 : 0); giveSeed(c.k, n); extra = ` · ${c.name} 씨앗 ${n}개`; }
+  if(Math.random() < 0.6){ const sn = 1 + (Math.random() < 0.3 ? 1 : 0); giveSeed(c.k, sn); extra = ` · ${c.name} 씨앗 ${sn}개`; }
   if(c.regrow){ f.g = (c.hours - c.regrow) * HOUR; }
-  else { f.c = null; f.g = 0; }
+  else { f.c = null; f.g = 0; f.fz = false; }
+  f.dry = 0;
   f.last = Date.now(); f.made = Date.now();
   if(exReady) sfx("get");
   buzz([15, 30, 15]);
-  spawnFloatText(tileToWorld(t.gx, t.gy), `+${got} ${c.ico}`, "#fff1c8");
-  toast(got > 0 ? `🧺 ${c.name}을 거뒀어요 (+${got} 🍓 먹을거리)${extra}${c.regrow ? ` · ${c.regrow}시간 뒤 또 열려요` : ""}` : "🧺 가방이 가득 차 있어요");
+  spawnFloatText(tileToWorld(t.gx, t.gy), `+${got} ${c.ico} ${"★".repeat(stars)}`, "#fff1c8");
+  toast(got > 0 ? `🧺 ${c.name} ${got}개를 바구니에 담았어요 ${"★".repeat(stars)}${stars === 3 ? " 특상품!" : (stars === 1 ? " · 물을 제때 주면 별이 늘어요" : "")}${extra}${c.regrow ? ` · ${c.regrow}시간 뒤 또 열려요` : ""}` : `🧺 바구니의 ${c.name} 칸이 가득 찼어요 (${BASKET_CAP}개)`);
+  redrawFarm(t); updateResBar(); save();
+}
+function compostPlot(t){
+  if(compostBags <= 0){ toast("🟫 퇴비가 없어요. 퇴비 통에서 만들어요"); return; }
+  compostBags -= 1; t.farm.fz = true;
+  if(exReady) sfx("pick");
+  spawnFloatText(tileToWorld(t.gx, t.gy), "🟫 퇴비", "#e8d6c0");
+  toast(`🟫 퇴비를 뿌렸어요. 이번 작물은 조금 빨리 자라고 하나 더 열려요 · 남은 퇴비 ${compostBags}포대`);
   redrawFarm(t); updateResBar(); save();
 }
 function doFarm(t){
@@ -10781,6 +10817,8 @@ function doFarm(t){
   else if(a.k === "plant") plantSeed(t);
   else if(a.k === "water") waterPlot(t);
   else if(a.k === "harvest") harvestPlot(t);
+  else if(a.k === "compost") compostPlot(t);
+  else if(a.k === "shoo"){ scareSparrow(t); playerMotion("bounce", tileToWorld(t.gx, t.gy)); toast("🐦 훠이! 참새가 날아갔어요"); }
   else toast(`${CROP[t.farm.c].ico} ${CROP[t.farm.c].name} · 흙이 촉촉해요 · 다 자라기까지 ${farmLeft(t.farm)}`);
 }
 function refillCan(){
@@ -10807,13 +10845,398 @@ function stepFarm(dt){
       else {
         // growth counts only the time the soil was damp, also while the game was closed
         const upto = Math.min(now, f.w);
-        if(upto > f.last) f.g = Math.min(c.hours * HOUR, f.g + (upto - Math.max(f.last, upto - (now - f.last))));
+        const wetMs = upto > f.last ? (upto - Math.max(f.last, upto - (now - f.last))) : 0;
+        if(wetMs > 0 && !t.birdOn) f.g = Math.min(c.hours * HOUR, f.g + wetMs * (f.fz ? 1.25 : 1));
+        // time spent dry while still growing counts against the second ★
+        if(f.g < c.hours * HOUR) f.dry = (f.dry || 0) + Math.max(0, (now - f.last) - wetMs);
       }
     }
     f.last = now;
     // a plot left empty and dry for half a day goes back to grass
     if(!f.c && !f.dead && now > Math.max(f.w, f.made || 0) + 12 * HOUR){ createTile(x, y, "grass"); settleTerrain(); continue; }
     redrawFarm(t);
+  }
+}
+
+/* ---------------- 🧺 the farm, part two: basket, order board, crocks, compost and quality ----------------
+   - Harvests no longer melt into one 🍓 pile: each crop goes into the 🧺 basket by kind, so what you
+     sow starts to matter (a crop can still be eaten as 🍓 먹을거리 from the basket).
+   - A 📋 order board brings guest cats with small orders that run for a few real days; they pay back
+     in seeds, materials and, after a few, a flower straw hat. An order that runs out simply goes away.
+   - A 🏺 장독대 (a stand of onggi crocks) turns crops into keeping food on the real clock, the way it
+     is done at home: 백김치 (napa cabbage salted and packed with garlic, no chilli), 딸기청, 고구마 말랭이,
+     마늘장아찌 and tomato sauce.
+   - A 🟫 compost bin turns berries past their best and twigs into compost over three real days;
+     a plot given compost grows a quarter faster and yields one more.
+   - Quality: a crop watered on time (dry for under two hours while growing) gets a second ★, compost
+     gives a third; ★★★ crops are kept apart in the basket and some orders ask for them.
+   Nothing here can be bought or hurried: every crock and every bag of compost is real waiting. */
+const BASKET_CAP = 40, HOUR_MS = 3600000;
+const CROCK_READY = toonMat({ color:0xc9944a });
+var basket = {}, goods = {}, compostBags = 0, orders = [], orderNext = 0, ordersDone = 0;
+const GOODS = [
+  { k:"kimchi", name:"백김치",        ico:"🥬", need:{ cabbage:2, garlic:1 }, hours:48, note:"절인 배추를 마늘과 버무려 옹기에서 이틀 익혀요" },
+  { k:"syrup",  name:"딸기청",        ico:"🍓", need:{ berry:3 },             hours:24, note:"딸기를 설탕에 재워 하루 두어요" },
+  { k:"chips",  name:"고구마 말랭이", ico:"🍠", need:{ sweetpot:3 },          hours:24, note:"찐 고구마를 썰어 하루 꾸덕하게 말려요" },
+  { k:"pickle", name:"마늘장아찌",    ico:"🧄", need:{ garlic:3 },            hours:72, note:"간장에 담가 사흘 삭혀요" },
+  { k:"sauce",  name:"토마토 소스",   ico:"🍅", need:{ tomato:3 },            hours:12, note:"졸인 토마토를 한나절 식혀 병에 담아요" },
+];
+const GOOD = {}; GOODS.forEach(g=> GOOD[g.k] = g);
+const FARMKIT = {
+  board:   { name:"주문 게시판", ico:"📋", cost:{ wood:6 },           max:1, sub:"손님 고양이가 며칠짜리 작물 주문을 붙여요" },
+  jar:     { name:"장독대",      ico:"🏺", cost:{ stone:10, wood:2 }, max:3, sub:"옹기 세 개에 작물을 담가 실제 시간으로 익혀요" },
+  compost: { name:"퇴비 통",     ico:"🟫", cost:{ wood:8 },           max:2, sub:"먹을거리와 잔가지를 사흘 묵혀 퇴비를 만들어요" },
+};
+const COMPOST_IN = { food:2, wood:1 }, COMPOST_HOURS = 72, COMPOST_OUT = 3;
+const ORDER_HAT_AT = 3;   // the flower straw hat comes with the third order delivered
+function basketHave(k){ return (basket[k] || 0) + (basket[k + "*"] || 0); }
+function basketTotal(){ return Object.values(basket).reduce((a, b)=> a + (b | 0), 0); }
+function putBasket(k, n, star){
+  const room = Math.max(0, BASKET_CAP - basketHave(k));
+  const got = Math.min(room, n);
+  if(got > 0){ const key = star ? k + "*" : k; basket[key] = (basket[key] || 0) + got; }
+  return got;
+}
+// take n of a crop: plain ones first, then the starred ones
+function takeBasket(k, n){
+  let left = n;
+  const plain = Math.min(basket[k] || 0, left); basket[k] = (basket[k] || 0) - plain; left -= plain;
+  if(left > 0){ const st = Math.min(basket[k + "*"] || 0, left); basket[k + "*"] = (basket[k + "*"] || 0) - st; left -= st; }
+  return n - left;
+}
+function cropStars(f){ return 1 + ((f.dry || 0) < 2 * HOUR_MS ? 1 : 0) + (f.fz ? 1 : 0); }
+function farmKits(v){ const out = []; for(let y=0;y<GRID;y++) for(let x=0;x<GRID;x++){ const t = tiles[y][x]; if(t && t.type === "farmkit" && (!v || t.kitV === v)) out.push(t); } return out; }
+
+// costs and the cook book understand basket keys too: "c:potato" is a potato from the basket, "g:kimchi" a crock good
+const _canPayRes = canPay, _payRes = pay, _costTextRes = costText;
+function costKeyHave(k){ return k.indexOf("c:") === 0 ? basketHave(k.slice(2)) : (k.indexOf("g:") === 0 ? (goods[k.slice(2)] || 0) : res[k]); }
+canPay = function(cost){ return Object.keys(cost).every(k=> costKeyHave(k) >= cost[k]); };
+pay = function(cost){ Object.keys(cost).forEach(k=>{ if(k.indexOf("c:") === 0) takeBasket(k.slice(2), cost[k]); else if(k.indexOf("g:") === 0) goods[k.slice(2)] = Math.max(0, (goods[k.slice(2)] || 0) - cost[k]); else res[k] -= cost[k]; }); };
+costText = function(cost){ return Object.keys(cost).map(k=> (k.indexOf("c:") === 0 ? (CROP[k.slice(2)] || {}).ico || "🌱" : (k.indexOf("g:") === 0 ? (GOOD[k.slice(2)] || {}).ico || "🏺" : RES_ICONS[k])) + cost[k]).join(" "); };
+
+/* ---- the kit buildings: a notice board, a crock stand, a compost bin ---- */
+function makeFarmKit(v){
+  const g = new THREE.Group();
+  const wood = toonMat({ color:0x9a7048 }), dark = toonMat({ color:0x6e4b30 });
+  if(v === "board"){
+    [-0.42, 0.42].forEach(x=>{ const p = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.05, 1.15, 8), dark); p.position.set(x, 0.57, 0); p.castShadow = true; g.add(p); });
+    const b = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.62, 0.06), wood); b.position.set(0, 0.78, 0); b.castShadow = true; g.add(b);
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.05, 0.26), toonMat({ color:0xb4553f })); roof.position.set(0, 1.15, 0); roof.rotation.x = 0.12; roof.castShadow = true; g.add(roof);
+    const notes = new THREE.Group(); g.add(notes); g.userData.notes = notes;
+    const paper = toonMat({ color:0xfff6dc });
+    for(let i=0;i<3;i++){ const n = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.26, 0.01), paper); n.position.set(-0.3 + i * 0.3, 0.8 + (i % 2 ? 0.03 : -0.02), 0.04); n.rotation.z = (i - 1) * 0.08; notes.add(n); }
+  } else if(v === "jar"){
+    const stand = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.14, 0.9), toonMat({ color:0xb7b1a6 })); stand.position.y = 0.07; stand.receiveShadow = true; stand.castShadow = true; g.add(stand);
+    const glaze = toonMat({ color:0x5a3a26 }), lidM = toonMat({ color:0x4a2f1f });
+    const crocks = [];
+    [[-0.38, -0.08, 1.0], [0.05, 0.12, 0.82], [0.42, -0.1, 0.92]].forEach(([x, z, s])=>{
+      const c = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.SphereGeometry(0.2, 16, 12), glaze); body.scale.set(1, 1.15, 1); body.position.y = 0.2; body.castShadow = true; c.add(body);
+      const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.15, 0.06, 14), glaze); neck.position.y = 0.43; c.add(neck);
+      const lid = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.13, 0.05, 14), lidM); lid.position.y = 0.48; lid.castShadow = true; c.add(lid);
+      const knob = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 6), lidM); knob.position.y = 0.52; c.add(knob);
+      c.position.set(x, 0.14, z); c.scale.setScalar(s); g.add(c); crocks.push(c);
+    });
+    g.userData.crocks = crocks;
+  } else {
+    const slat = (x, z, ry)=>{ for(let i=0;i<3;i++){ const s = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.09, 0.05), wood); s.position.set(x, 0.08 + i * 0.12, z); s.rotation.y = ry; s.castShadow = true; g.add(s); } };
+    slat(0, -0.43, 0); slat(0, 0.43, 0); slat(-0.43, 0, Math.PI / 2); slat(0.43, 0, Math.PI / 2);
+    const heap = new THREE.Mesh(new THREE.SphereGeometry(0.4, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), toonMat({ color:0x5b4230 })); heap.scale.set(1, 0.55, 1); heap.position.y = 0.05; heap.receiveShadow = true; g.add(heap);
+    g.userData.heap = heap;
+  }
+  g.traverse(o=>{ if(o.isMesh){ o.castShadow = true; } });
+  return g;
+}
+function refreshFarmKit(t){
+  if(!t || !t.decor) return;
+  const ud = t.decor.userData;
+  if(ud.notes) ud.notes.children.forEach((n, i)=> n.visible = i < orders.length);
+  if(ud.crocks){ const jars = t.jars || []; ud.crocks.forEach((c, i)=>{ const j = jars[i]; c.children[2].material = j && Date.now() >= j.start + j.dur ? CROCK_READY : c.children[3].material; }); }
+  if(ud.heap){ const n = (t.cp || []).length; ud.heap.scale.y = n ? 0.55 + n * 0.25 : 0.3; }
+}
+function buildFarmKit(rec, v){
+  const k = FARMKIT[v];
+  if(rec.type !== "grass"){ toast("빈 풀밭에만 지을 수 있어요"); return; }
+  if(farmKits(v).length >= k.max){ toast(`${k.ico} ${k.name}은 ${k.max}개까지 지을 수 있어요`); return; }
+  if(!canPay(k.cost)){ toast(`재료가 부족해요 (${costText(k.cost)} 필요)`); return; }
+  pay(k.cost);
+  createTile(rec.gx, rec.gy, "farmkit", v);
+  const t = tiles[rec.gy][rec.gx];
+  t.built = true; t.kitV = v;
+  if(v === "jar") t.jars = []; if(v === "compost") t.cp = [];
+  if(v === "board" && !orders.length) orderNext = 0;
+  settleTerrain(); refreshFarmKit(t);
+  craftXp(1);
+  spawnFloatText(tileToWorld(rec.gx, rec.gy), "NEW!", "#ffe8c2");
+  toast(v === "board" ? "📋 주문 게시판을 세웠어요. 곧 손님 고양이가 주문을 붙여요" : (v === "jar" ? "🏺 장독대를 놓았어요. 바구니의 작물을 옹기에 담가 보세요" : "🟫 퇴비 통을 만들었어요. 먹을거리와 잔가지를 넣으면 사흘 뒤 퇴비가 돼요"));
+  updateResBar(); save();
+}
+
+/* ---- orders ---- */
+function orderId(){ return "o" + Date.now().toString(36) + Math.floor(Math.random() * 1296).toString(36); }
+function makeOrder(){
+  const now = Date.now();
+  const known = CROPS.filter(c=> c.seasons.includes(season) || basketHave(c.k) > 0);
+  const pool = known.length ? known : inSeasonCrops();
+  const need = {};
+  const kinds = Math.random() < 0.35 && pool.length > 1 ? 2 : 1;
+  const picks = pool.slice().sort(()=> Math.random() - 0.5).slice(0, kinds);
+  const star = Math.random() < 0.25;
+  picks.forEach((c, i)=>{ need[(star && i === 0) ? c.k + "*" : c.k] = (star && i === 0) ? 1 + ((Math.random() * 2) | 0) : 2 + ((Math.random() * (kinds > 1 ? 2 : 4)) | 0); });
+  if(farmKits("jar").length && Math.random() < 0.3){ const g = GOODS[(Math.random() * GOODS.length) | 0]; need["g:" + g.k] = 1; }
+  const b = CAT_BREEDS[(Math.random() * CAT_BREEDS.length) | 0];
+  const seedC = CROPS[(Math.random() * CROPS.length) | 0];
+  const reward = { seed:{ [seedC.k]: 2 + ((Math.random() * 2) | 0) } };
+  const rk = ["wood", "stone", "fish"][(Math.random() * 3) | 0];
+  reward.res = { [rk]: 3 + ((Math.random() * 3) | 0) + (star ? 2 : 0) + (need[Object.keys(need).find(k=> k.indexOf("g:") === 0)] ? 2 : 0) };
+  return { id: orderId(), from: b.emoji + " " + b.name.replace(/ 코숏$/, "") + " 손님", need, reward, made: now, due: now + (48 + Math.random() * 48) * HOUR_MS };
+}
+function orderNeedText(o){ return Object.keys(o.need).map(k=> k.indexOf("g:") === 0 ? `${GOOD[k.slice(2)].ico}${GOOD[k.slice(2)].name} ${o.need[k]}` : `${CROP[k.replace("*", "")].ico}${CROP[k.replace("*", "")].name}${k.endsWith("*") ? " ★★★" : ""} ${o.need[k]}`).join(", "); }
+function orderHave(k){ return k.indexOf("g:") === 0 ? (goods[k.slice(2)] || 0) : (k.endsWith("*") ? (basket[k] || 0) : basketHave(k)); }
+function orderReady(o){ return Object.keys(o.need).every(k=> orderHave(k) >= o.need[k]); }
+function orderLeft(o){ const ms = Math.max(0, o.due - Date.now()), h = Math.floor(ms / HOUR_MS); return h >= 24 ? `${Math.floor(h / 24)}일 ${h % 24}시간` : `${h}시간`; }
+function deliverOrder(o){
+  if(!orderReady(o)){ toast("아직 주문한 만큼 모이지 않았어요"); return; }
+  Object.keys(o.need).forEach(k=>{
+    if(k.indexOf("g:") === 0) goods[k.slice(2)] -= o.need[k];
+    else if(k.endsWith("*")) basket[k] -= o.need[k];
+    else takeBasket(k, o.need[k]);
+  });
+  orders = orders.filter(x=> x.id !== o.id);
+  const got = [];
+  if(o.reward.seed) Object.keys(o.reward.seed).forEach(k=>{ giveSeed(k, o.reward.seed[k]); got.push(`${CROP[k].ico}${CROP[k].name} 씨앗 ${o.reward.seed[k]}`); });
+  if(o.reward.res) Object.keys(o.reward.res).forEach(k=>{ const n = gainRes(k, o.reward.res[k]); if(n > 0) got.push(`${RES_ICONS[k]}${n}`); });
+  ordersDone += 1;
+  gainXp(8 + (Object.keys(o.need).some(k=> k.endsWith("*") || k.indexOf("g:") === 0) ? 4 : 0), playerState.pos);
+  if(exReady){ sfx("get"); }
+  buzz([15, 30, 15]);
+  toast(`📋 ${o.from}에게 건넸어요 · 답례로 ${got.join(", ")}`);
+  if(ordersDone === ORDER_HAT_AT) setTimeout(()=> toast("👒 손님들이 고마워서 꽃 밀짚모자를 엮어 줬어요. 옷장 모자에 생겼어요"), 1200);
+  checkLevelUp();
+  updateResBar(); save(); refreshAllKits();
+}
+function refreshAllKits(){ farmKits().forEach(refreshFarmKit); }
+let ordersT = 0;
+function stepOrders(dt){
+  ordersT -= dt;
+  if(ordersT > 0) return;
+  ordersT = 5;
+  if(!lateRestored || gmMode) return;
+  const now = Date.now();
+  const before = orders.length;
+  const gone = orders.filter(o=> now > o.due);
+  if(gone.length){ orders = orders.filter(o=> now <= o.due); toast(`📋 ${gone[0].from}${gone.length > 1 ? ` 외 ${gone.length - 1}` : ""}의 주문 기한이 지나 게시판에서 떼었어요. 괜찮대요`); }
+  if(farmKits("board").length && orders.length < 3 && now >= orderNext){
+    orders.push(makeOrder());
+    orderNext = now + (3 + Math.random() * 3) * HOUR_MS;
+    toast(`📋 게시판에 새 주문이 붙었어요 · ${orders[orders.length - 1].from}`);
+  }
+  if(orders.length !== before){ refreshAllKits(); save(); }
+  // crocks and compost that come ready while you watch change colour
+  farmKits().forEach(t=>{ if(t.kitV !== "board") refreshFarmKit(t); });
+}
+
+/* ---- the farm panel: basket, board, crocks and compost share one sheet ---- */
+var farmPanelOpen = false, farmPanelOf = null;
+function openFarmPanel(t){
+  if(closetOpen) closeCloset();
+  if(stashOpen) closeStash();
+  farmPanelOpen = true; farmPanelOf = t || null;
+  document.getElementById("farmpanel").style.display = "block";
+  renderFarmPanel();
+}
+function closeFarmPanel(){ farmPanelOpen = false; farmPanelOf = null; document.getElementById("farmpanel").style.display = "none"; }
+function fpRow(ico, title, sub, btns){
+  const row = document.createElement("div"); row.className = "stash-row"; row.style.gridTemplateColumns = "auto 1fr" + " auto".repeat(btns.length);
+  const i = document.createElement("span"); i.className = "ico"; i.textContent = ico;
+  const n = document.createElement("div"); n.className = "num"; n.textContent = title;
+  if(sub){ const s = document.createElement("small"); s.textContent = sub; n.appendChild(s); }
+  row.append(i, n);
+  btns.forEach(([label, ok, fn])=>{ const b = document.createElement("button"); b.className = "stash-btn"; b.textContent = label; b.disabled = !ok; b.addEventListener("click", ()=>{ fn(); renderFarmPanel(); }); row.appendChild(b); });
+  return row;
+}
+function fpNote(text){ const d = document.createElement("div"); d.className = "set-note"; d.textContent = text; return d; }
+function renderFarmPanel(){
+  if(!farmPanelOpen) return;
+  const t = farmPanelOf, body = document.getElementById("farmpanel-body"), head = document.getElementById("farmpanel-title");
+  body.innerHTML = "";
+  const now = Date.now();
+  if(!t){
+    head.textContent = "🧺 바구니";
+    body.appendChild(fpNote(`거둔 작물이 종류별로 담겨요 · 종류마다 ${BASKET_CAP}개까지 · ★★★는 물을 제때 주고 퇴비까지 준 특상품이에요`));
+    const ks = CROPS.filter(c=> basketHave(c.k) > 0);
+    if(!ks.length) body.appendChild(fpNote("아직 비어 있어요. 🌱 밭에서 작물을 거두면 여기 담겨요."));
+    ks.forEach(c=> body.appendChild(fpRow(c.ico, `${c.name} ${basketHave(c.k)}개`, (basket[c.k + "*"] ? `★★★ ${basket[c.k + "*"]}개 · ` : "") + "하나를 먹을거리로 바꿀 수 있어요",
+      [["🍓로", (basket[c.k] || 0) > 0 && res.food < CARRY_CAP.food, ()=>{ if(gainRes("food", 1) > 0){ takeBasket(c.k, 1); updateResBar(); save(); } }]])));
+    const gs = GOODS.filter(g=> goods[g.k] > 0);
+    if(gs.length){ body.appendChild(fpNote("🏺 장독대에서 익힌 것")); gs.forEach(g=> body.appendChild(fpRow(g.ico, `${g.name} ${goods[g.k]}개`, g.note, []))); }
+    if(compostBags > 0) body.appendChild(fpRow("🟫", `퇴비 ${compostBags}포대`, "🌱 밭 도구로 밭을 누르면 뿌릴 수 있어요", []));
+    if(orders.length){ body.appendChild(fpNote("📋 게시판 주문 (게시판 앞에서 건네요)")); orders.forEach(o=> body.appendChild(fpRow("📋", `${o.from} · ${orderNeedText(o)}`, `남은 기한 ${orderLeft(o)}${orderReady(o) ? " · 다 모였어요" : ""}`, []))); }
+    else if(!farmKits("board").length && farmStarted) body.appendChild(fpNote("🔨 짓기에서 📋 주문 게시판을 세우면 손님 고양이가 주문을 붙여요."));
+    return;
+  }
+  if(t.kitV === "board"){
+    head.textContent = "📋 주문 게시판";
+    body.appendChild(fpNote(`손님 고양이의 주문이에요 · 바구니에 다 모이면 건네요 · 기한이 지나도 벌은 없어요 · 지금까지 ${ordersDone}번 건넸어요`));
+    if(!orders.length) body.appendChild(fpNote(`지금은 붙은 주문이 없어요. 다음 손님은 ${Math.max(0, Math.ceil((orderNext - now) / HOUR_MS))}시간쯤 뒤에 와요.`));
+    orders.forEach(o=>{
+      const have = Object.keys(o.need).map(k=> `${orderHave(k)}/${o.need[k]}`).join(" · ");
+      const rw = [];
+      if(o.reward.seed) Object.keys(o.reward.seed).forEach(k=> rw.push(`${CROP[k].ico}씨앗 ${o.reward.seed[k]}`));
+      if(o.reward.res) Object.keys(o.reward.res).forEach(k=> rw.push(`${RES_ICONS[k]}${o.reward.res[k]}`));
+      body.appendChild(fpRow(o.from.split(" ")[0], `${o.from.replace(/^\S+ /, "")} · ${orderNeedText(o)}`, `모은 것 ${have} · 답례 ${rw.join(" ")} · 기한 ${orderLeft(o)}`, [["건네기", orderReady(o), ()=> deliverOrder(o)]]));
+    });
+    return;
+  }
+  if(t.kitV === "jar"){
+    head.textContent = "🏺 장독대";
+    body.appendChild(fpNote("옹기 세 개에 하나씩 담가요. 실제 시간으로 익고, 게임을 닫아도 익어요."));
+    t.jars = t.jars || [];
+    for(let i=0;i<3;i++){
+      const j = t.jars[i];
+      if(j){
+        const g = GOOD[j.k], left = j.start + j.dur - now;
+        body.appendChild(fpRow(g.ico, `옹기 ${i + 1} · ${g.name}`, left > 0 ? `익는 중 · ${Math.floor(left / HOUR_MS)}시간 ${Math.ceil((left % HOUR_MS) / 60000)}분 남았어요` : "다 익었어요",
+          [["꺼내기", left <= 0, ()=>{ goods[g.k] = (goods[g.k] || 0) + 1; t.jars.splice(i, 1); playerMotion("reach", tileToWorld(t.gx, t.gy)); toast(`${g.ico} ${g.name}${josaEulReul(g.name)} 꺼냈어요. 바구니에 담았어요`); if(exReady) sfx("get"); refreshFarmKit(t); save(); }]]));
+      } else {
+        body.appendChild(fpNote(`옹기 ${i + 1} · 비어 있어요. 담글 것을 골라요`));
+        GOODS.forEach(g=>{
+          const cost = {}; Object.keys(g.need).forEach(k=> cost["c:" + k] = g.need[k]);
+          body.appendChild(fpRow(g.ico, `${g.name} · ${costText(cost)}`, `${g.note} · ${g.hours}시간`, [["담그기", canPay(cost), ()=>{
+            if(!canPay(cost)) return;
+            pay(cost); t.jars.push({ id: orderId(), k: g.k, start: Date.now(), dur: g.hours * HOUR_MS });
+            playerMotion("plant", tileToWorld(t.gx, t.gy)); if(exReady) sfx("pick");
+            toast(`🏺 ${g.name}${josaEulReul(g.name)} 담갔어요. ${g.hours}시간 뒤에 꺼내요`); refreshFarmKit(t); save();
+          }]]));
+        });
+        break;
+      }
+    }
+    return;
+  }
+  head.textContent = "🟫 퇴비 통";
+  body.appendChild(fpNote(`${costText(COMPOST_IN)}를 넣으면 실제 시간 ${COMPOST_HOURS / 24}일 뒤 퇴비 ${COMPOST_OUT}포대가 돼요. 한 통에 두 번까지 묵혀요.`));
+  t.cp = t.cp || [];
+  t.cp.forEach((b, i)=>{
+    const left = b.start + b.dur - now;
+    body.appendChild(fpRow("🟫", `퇴비 ${i + 1}`, left > 0 ? `묵히는 중 · ${Math.floor(left / HOUR_MS)}시간 남았어요` : "다 됐어요",
+      [["퍼 담기", left <= 0, ()=>{ compostBags += COMPOST_OUT; t.cp.splice(i, 1); playerMotion("reach", tileToWorld(t.gx, t.gy)); toast(`🟫 퇴비 ${COMPOST_OUT}포대를 퍼 담았어요. 밭에 뿌리면 더 잘 자라요`); refreshFarmKit(t); save(); }]]));
+  });
+  if(t.cp.length < 2) body.appendChild(fpRow("🍂", "넣고 묵히기", costText(COMPOST_IN), [["넣기", canPay(COMPOST_IN), ()=>{
+    pay(COMPOST_IN); t.cp.push({ id: orderId(), start: Date.now(), dur: COMPOST_HOURS * HOUR_MS });
+    playerMotion("reach", tileToWorld(t.gx, t.gy)); if(exReady) sfx("pick"); toast("🍂 퇴비 통에 넣었어요. 사흘 뒤에 퍼 담아요"); updateResBar(); refreshFarmKit(t); save();
+  }]]));
+}
+function tapFarmKit(rec){
+  if(playerDistTo(rec.gx, rec.gy) > INTERACT_DIST){ walkTo(findApproachTile(rec.gx, rec.gy), "farmkit", { gx:rec.gx, gy:rec.gy }); setHint(`${FARMKIT[rec.kitV].name}으로 걸어가는 중…`, 2000); return; }
+  const w = tileToWorld(rec.gx, rec.gy);
+  player.rotation.y = Math.atan2(w.x - playerState.pos.x, w.z - playerState.pos.z);
+  openFarmPanel(rec);
+}
+
+/* ---------------- 🐦 sparrows in the field, and the cats who mind the farm ----------------
+   Now and then a sparrow comes down on a planted plot and pecks; while it sits there that plot does
+   not grow. Tap the plot (🐦 새 쫓기) to send it off, or let a friend cat do it: a befriended cat close
+   by notices after a moment, runs at it, and the sparrow is gone. Friend cats also like to curl up
+   beside a freshly watered plot for a short nap. The sparrows are this screen's own and are not saved. */
+const farmBirds = [];
+let sparrowT = 240 + Math.random() * 240, birdTold = false, napT = 60;
+const SPARROW_M = { body: toonMat({ color:0x8b6a4c }), belly: toonMat({ color:0xe6d6bf }), cap: toonMat({ color:0x6b4a33 }), beak: toonMat({ color:0x3a3027 }), wing: toonMat({ color:0x7a5638 }) };
+function makeSparrow(){
+  const g = new THREE.Group(), b = new THREE.Group(); g.add(b);
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.07, 10, 8), SPARROW_M.body); body.scale.set(1.35, 1, 1); b.add(body);
+  const belly = new THREE.Mesh(new THREE.SphereGeometry(0.058, 10, 8), SPARROW_M.belly); belly.scale.set(1.2, 0.85, 0.9); belly.position.set(0.01, -0.02, 0); b.add(belly);
+  const head = new THREE.Group(); head.position.set(0.08, 0.05, 0); b.add(head);
+  const hm = new THREE.Mesh(new THREE.SphereGeometry(0.045, 10, 8), SPARROW_M.cap); head.add(hm);
+  const beak = new THREE.Mesh(new THREE.ConeGeometry(0.012, 0.035, 6), SPARROW_M.beak); beak.rotation.z = -Math.PI / 2; beak.position.set(0.05, -0.005, 0); head.add(beak);
+  [1, -1].forEach(sd=>{ const e = new THREE.Mesh(new THREE.SphereGeometry(0.008, 6, 4), SPARROW_M.beak); e.position.set(0.03, 0.012, 0.03 * sd); head.add(e); });
+  const tail = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.01, 0.04), SPARROW_M.wing); tail.position.set(-0.1, 0.02, 0); tail.rotation.z = 0.35; b.add(tail);
+  const wings = [1, -1].map(sd=>{ const p = new THREE.Group(); p.position.set(0, 0.03, 0.05 * sd); const w = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.008, 0.08), SPARROW_M.wing); w.position.z = 0.035 * sd; p.add(w); b.add(p); return p; });
+  g.traverse(o=>{ if(o.isMesh) o.castShadow = true; });
+  g.userData = { head, wings, b };
+  return g;
+}
+function plantedPlots(){ const out = []; for(let y=0;y<GRID;y++) for(let x=0;x<GRID;x++){ const t = tiles[y][x]; if(t && t.type === "farm" && t.farm && t.farm.c && !t.farm.dead && !t.birdOn) out.push(t); } return out; }
+function spawnSparrow(t){
+  const w = tileToWorld(t.gx, t.gy), m = makeSparrow();
+  const a = Math.random() * Math.PI * 2;
+  const land = new THREE.Vector3(w.x + rand(-0.4, 0.4), groundH(w.x, w.z) + 0.07, w.z + rand(-0.4, 0.4));
+  const from = new THREE.Vector3(land.x + Math.cos(a) * 7, land.y + 4.5, land.z + Math.sin(a) * 7);
+  m.position.copy(from); scene.add(m);
+  t.birdOn = true;
+  farmBirds.push({ m, t, land, from, s:"in", k:0, peckT:0, life: 180 + Math.random() * 120, helperT: 2.5 + Math.random() * 3, helper:null });
+  if(!birdTold){ birdTold = true; toast("🐦 참새가 밭에 내려앉았어요. 앉아 있는 동안은 그 밭이 자라지 않아요. 밭을 누르면 쫓을 수 있어요"); }
+}
+function scareSparrow(t, by){
+  const b = farmBirds.find(x=> x.t === t && x.s !== "out");
+  if(!b) return false;
+  b.s = "out"; b.k = 0; b.from = b.m.position.clone();
+  const a = Math.random() * Math.PI * 2;
+  b.to = new THREE.Vector3(b.from.x + Math.cos(a) * 8, b.from.y + 5, b.from.z + Math.sin(a) * 8);
+  t.birdOn = false;
+  if(exReady) sfx("pick");
+  if(by && by.mesh){ by.happyT = 2.2; by._hop = 1; toast(`🐈 ${petName(by)}${josaIGa(petName(by))} 참새를 쫓아냈어요. 밭을 지켜 줘서 고마워요`); by.farmJob = { kind:"nap", x:b.land.x + 0.45, z:b.land.z + 0.3, until: Date.now() + 25000 }; }
+  return true;
+}
+function stepFarmBirds(dt){
+  if(roomOpen) return;
+  sparrowT -= dt;
+  if(sparrowT <= 0){
+    sparrowT = 420 + Math.random() * 480;
+    const ps = plantedPlots();
+    if(ps.length && farmBirds.length < 2 && !rainOn) spawnSparrow(ps[(Math.random() * ps.length) | 0]);
+  }
+  for(let i=farmBirds.length-1;i>=0;i--){
+    const b = farmBirds[i], ud = b.m.userData;
+    const flap = Math.sin(performance.now() / 1000 * 38);
+    if(b.s === "in"){
+      b.k = Math.min(1, b.k + dt / 2.4);
+      const e = 1 - Math.pow(1 - b.k, 2);
+      b.m.position.lerpVectors(b.from, b.land, e); b.m.position.y += Math.sin(b.k * Math.PI) * 0.6;
+      b.m.rotation.y = Math.atan2(-(b.land.z - b.from.z), b.land.x - b.from.x);
+      ud.wings.forEach((w, j)=> w.rotation.x = (j ? -1 : 1) * (0.3 + flap * 0.9));
+      if(b.k >= 1){ b.s = "peck"; b.m.position.copy(b.land); }
+    } else if(b.s === "peck"){
+      if(!b.t.farm || !b.t.farm.c || b.t.type !== "farm"){ scareSparrow(b.t); continue; }
+      b.life -= dt; b.peckT += dt;
+      ud.wings.forEach(w=> w.rotation.x = 0);
+      ud.head.rotation.z = -Math.max(0, Math.sin(b.peckT * 9)) * 0.9 * (Math.sin(b.peckT * 0.8) > 0 ? 1 : 0);
+      ud.b.position.y = Math.abs(Math.sin(b.peckT * 2.3)) < 0.05 ? 0.02 : 0;
+      if(Math.random() < dt * 0.4) b.m.rotation.y += rand(-1, 1);
+      if(b.life <= 0){ scareSparrow(b.t); continue; }
+      // a friend cat nearby notices and runs at it
+      if(!b.helper){
+        b.helperT -= dt;
+        if(b.helperT <= 0){
+          b.helperT = 3;
+          let best = null, bd = 9;
+          animals.forEach(a=>{ if(a.befriended && a.pos && !a.farmJob){ const d = Math.hypot(a.pos.x - b.land.x, a.pos.z - b.land.z); if(d < bd){ bd = d; best = a; } } });
+          if(best){ b.helper = best; best.farmJob = { kind:"chase", x:b.land.x, z:b.land.z, until: Date.now() + 15000 }; }
+        }
+      } else {
+        const a = b.helper;
+        if(!a.farmJob || a.farmJob.kind !== "chase"){ b.helper = null; }
+        else if(Math.hypot(a.pos.x - b.land.x, a.pos.z - b.land.z) < 0.7){ scareSparrow(b.t, a); }
+      }
+    } else {
+      b.k = Math.min(1, b.k + dt / 1.8);
+      b.m.position.lerpVectors(b.from, b.to, b.k * b.k);
+      b.m.rotation.y = Math.atan2(-(b.to.z - b.from.z), b.to.x - b.from.x);
+      ud.wings.forEach((w, j)=> w.rotation.x = (j ? -1 : 1) * (0.3 + flap * 0.9));
+      if(b.k >= 1){ scene.remove(b.m); farmBirds.splice(i, 1); }
+    }
+  }
+  // friend cats sometimes curl up beside a freshly watered plot while you are near the field
+  napT -= dt;
+  if(napT <= 0){
+    napT = 70 + Math.random() * 80;
+    const near = [];
+    for(let y=0;y<GRID;y++) for(let x=0;x<GRID;x++){ const t = tiles[y][x]; if(t && t.type === "farm" && t.farm && t.farm.c && isWet(t.farm) && Math.hypot(tileToWorld(x, y).x - playerState.pos.x, tileToWorld(x, y).z - playerState.pos.z) < 7) near.push(t); }
+    const cats = animals.filter(a=> a.befriended && a.pos && !a.farmJob);
+    if(near.length && cats.length && !rainOn){
+      const t = near[(Math.random() * near.length) | 0], a = cats[(Math.random() * cats.length) | 0], w = tileToWorld(t.gx, t.gy);
+      a.farmJob = { kind:"nap", x: w.x + rand(-0.6, 0.6), z: w.z + (Math.random() < 0.5 ? -0.95 : 0.95), until: Date.now() + 30000 };
+    }
   }
 }
 
@@ -10824,20 +11247,33 @@ function restoreLateBuilds(){
     if(sf.seeds && typeof sf.seeds === "object") Object.keys(sf.seeds).forEach(k=>{ if(CROP[k] && sf.seeds[k] > 0) farmSeeds[k] = sf.seeds[k] | 0; });
     if(typeof sf.can === "number") farmCan = clamp(sf.can | 0, 0, FARM_CAN_MAX);
     farmStarted = !!sf.started;
+    if(sf.basket && typeof sf.basket === "object") Object.keys(sf.basket).forEach(k=>{ if(CROP[k.replace("*", "")] && sf.basket[k] > 0) basket[k] = Math.min(BASKET_CAP, sf.basket[k] | 0); });
+    if(sf.goods && typeof sf.goods === "object") Object.keys(sf.goods).forEach(k=>{ if(GOOD[k] && sf.goods[k] > 0) goods[k] = sf.goods[k] | 0; });
+    if(typeof sf.compost === "number") compostBags = Math.max(0, sf.compost | 0);
+    if(Array.isArray(sf.orders)) orders = sf.orders.filter(o=> o && o.id && o.need && typeof o.due === "number" && Object.keys(o.need).every(k=> k.indexOf("g:") === 0 ? GOOD[k.slice(2)] : CROP[k.replace("*", "")])).slice(0, 6);
+    if(typeof sf.next === "number") orderNext = sf.next;
+    if(typeof sf.done === "number") ordersDone = Math.max(0, sf.done | 0);
   }
   if(!pendingLate || !pendingLate.length) return;
   const saved = { builds: pendingLate };
   if(Array.isArray(saved.builds)){
     saved.builds.forEach(b=>{
-      if(!b || (b.type !== "well" && b.type !== "campfire" && b.type !== "storage" && b.type !== "cathouse" && b.type !== "farm")) return;
+      if(!b || (b.type !== "well" && b.type !== "campfire" && b.type !== "storage" && b.type !== "cathouse" && b.type !== "farm" && b.type !== "farmkit")) return;
+      if(b.type === "farmkit" && !FARMKIT[b.v]) return;
       if(typeof b.gx !== "number" || typeof b.gy !== "number" || b.gx < 0 || b.gy < 0 || b.gx >= GRID || b.gy >= GRID) return;
       const t = tiles[b.gy][b.gx];
       if(t.type === "house" || t.type === "housepart" || t.type === "cave" || t.type === "water") return;
-      createTile(b.gx, b.gy, b.type, b.type === "cathouse" ? b.v : undefined);
+      createTile(b.gx, b.gy, b.type, (b.type === "cathouse" || b.type === "farmkit") ? b.v : undefined);
+      if(b.type === "farmkit"){
+        const kt = tiles[b.gy][b.gx]; kt.kitV = b.v;
+        const okList = (a, n)=> Array.isArray(a) ? a.filter(x=> x && typeof x.start === "number" && typeof x.dur === "number").slice(0, n).map(x=> Object.assign({}, x)) : [];
+        if(b.v === "jar") kt.jars = okList(b.jars, 3).filter(x=> GOOD[x.k]);
+        if(b.v === "compost") kt.cp = okList(b.cp, 2);
+      }
       tiles[b.gy][b.gx].built = true;
       if(b.type === "farm"){
         const f = b.f || {}, ft = tiles[b.gy][b.gx];
-        ft.farm = { c: CROP[f.c] ? f.c : null, g: Math.max(0, +f.g || 0), w: +f.w || 0, last: +f.last || Date.now(), dead: !!f.dead, made: +f.made || Date.now() };
+        ft.farm = { c: CROP[f.c] ? f.c : null, g: Math.max(0, +f.g || 0), w: +f.w || 0, last: +f.last || Date.now(), dead: !!f.dead, made: +f.made || Date.now(), dry: Math.max(0, +f.dry || 0), fz: !!f.fz };
       }
       if(b.type === "cathouse"){
         const ct = tiles[b.gy][b.gx];
@@ -11236,6 +11672,7 @@ function finishArrival(){
   else if(action === "farm" && rec && rec.type==="farm") doFarm(rec);
   else if(action === "refill" && rec && (rec.type==="water" || rec.type==="well")) refillCan();
   else if(action === "storage" && rec && rec.type==="storage" && !rec.bStart) openStash();
+  else if(action === "farmkit" && rec && rec.type==="farmkit") tapFarmKit(rec);
   else if(action && action.startsWith("feed:")){
     const id = action.slice(5);
     const a = animals.find(x=>x.id===id);
@@ -12526,6 +12963,11 @@ const DISHES = [
   { k:"stew",  name:"생선 스튜", ico:"🍲", need:{ fish:2, food:1 },  likes:"fish",  note:"베리를 넣어 새콤하게 끓인 스튜" },
   { k:"skewer", name:"베리 생선 꼬치", ico:"🍡", need:{ fish:1, food:2 }, likes:"fish", note:"레벨 3 보상 요리 · 고양이들이 아주 좋아해요", lvl:3 },
   { k:"salad",  name:"숲속 꽃 샐러드", ico:"🥗", need:{ food:4 },        likes:"berry", note:"레벨 5 보상 요리 · 난초 꽃잎을 살짝 얹었어요", lvl:5 },
+  // dishes from the 🧺 basket: they are for the two of you and for letters, not for the cats
+  { k:"jeon",     name:"감자전",       ico:"🥔", need:{ "c:potato":2, wood:1 },                likes:"crop", note:"바구니의 감자를 갈아 장작불에 부쳐요" },
+  { k:"corn",     name:"군옥수수",     ico:"🌽", need:{ "c:corn":2, wood:1 },                  likes:"crop", note:"모닥불에 돌려 가며 구워요" },
+  { k:"porridge", name:"호박죽",       ico:"🎃", need:{ "c:pumpkin":1, "c:sweetpot":1 },       likes:"crop", note:"호박과 고구마를 푹 끓여요" },
+  { k:"garden",   name:"텃밭 비빔밥",  ico:"🍚", need:{ "c:lettuce":2, "c:spinach":1, "g:kimchi":1 }, likes:"crop", note:"텃밭 채소와 백김치를 얹어요" },
 ];
 
 // the floor is a fine grid of 30 cm cells. Each house size uses a centred square of one shared
@@ -14203,7 +14645,7 @@ function landWhy(t){
   if(t.stumpUntil || t.fellAt) return "🪵 벤 나무 자리예요. 실제 시간으로 하루쯤 지나야 다시 다 자라요";
   if(t.type === "house" || t.type === "housepart") return "🏠 집이 서 있는 자리예요. 문 쪽을 누르면 들어가요";
   if(t.type === "cave") return "⛰️ 언덕의 동굴이에요. 안으로는 못 들어가지만 누르면 돌을 캐요";
-  const nm = { well:"우물", campfire:"캠프파이어", storage:"보관함", cathouse:"고양이 집" }[t.type];
+  const nm = { well:"우물", campfire:"캠프파이어", storage:"보관함", cathouse:"고양이 집" }[t.type] || (t.type === "farmkit" && FARMKIT[t.kitV] ? FARMKIT[t.kitV].name : null);
   return nm ? `${nm}이 서 있어서 그 칸은 돌아가야 해요` : "그 칸은 지나갈 수 없어요";
 }
 const _lm = new THREE.Matrix4();
@@ -14269,7 +14711,7 @@ function pickTileAt(e){
   ndcFromEvent(e);
   raycaster.setFromCamera(pointerNdc, camera);
   const specials = [];
-  for(let y=0; y<GRID; y++) for(let x=0; x<GRID; x++){ const t = tiles[y][x]; if(t.decor && (t.type==="cave"||t.type==="well"||t.type==="campfire"||t.type==="storage"||t.type==="cathouse"||t.type==="house")) specials.push(t.decor); }
+  for(let y=0; y<GRID; y++) for(let x=0; x<GRID; x++){ const t = tiles[y][x]; if(t.decor && (t.type==="cave"||t.type==="well"||t.type==="campfire"||t.type==="storage"||t.type==="cathouse"||t.type==="farmkit"||t.type==="house")) specials.push(t.decor); }
   const sHits = specials.length ? raycaster.intersectObjects(specials, true) : [];
   const hits = raycaster.intersectObjects(groundGroup.children, false);
   let gx, gy;
@@ -14839,6 +15281,12 @@ function stepAnimals(dt){
       const t = worldToTile(shelter.x, shelter.z);
       a.gx = clamp(t.gx, 0, GRID-1); a.gy = clamp(t.gy, 0, GRID-1);
       maxV = gait.fv;
+    } else if(a.befriended && a.farmJob){
+      // a friend cat minding the farm: running at a sparrow, or a nap beside a watered plot
+      const j = a.farmJob;
+      a.target.set(j.x, 0, j.z);
+      maxV = j.kind === "chase" ? gait.fv * 1.3 : gait.v;
+      if(Date.now() > j.until || Math.hypot(playerState.pos.x - a.pos.x, playerState.pos.z - a.pos.z) > 11) a.farmJob = null;
     } else if(a.befriended){
       // follow the player loosely, each friend keeping its own spot in a fan behind them
       const ang = player.rotation.y + Math.PI + (followIdx - 1.5) * 0.55;
@@ -15350,6 +15798,8 @@ function animate(){
   stepCatHouses(dt);
   stepCraft(dt);
   stepFarm(dt);
+  stepOrders(dt);
+  stepFarmBirds(dt);
   stepLeaves(dt);
   stepWorldFx(dt);
   stepSky(dt);
@@ -16627,7 +17077,7 @@ function tgEq(a, b){ return a === b || (a !== undefined && b !== undefined && tg
 // three-way merge: P what this phone last sent, L this phone now, R what is stored now.
 // Counts of things you carry add up both people's changes; land opened tile by tile; houses, rooms,
 // trees and builds item by item; anything else takes whichever side changed it.
-const TG_ADD = /^woodland-demo-save-v1\.((res|stash|dishes)\.|landUnlockCount$|xp$)|^woodland-demo-extra-v1\.(fishDex\.[^.]+|orchids|quest\.list\[\]\.have|pets\.[^.]+\.fr)$/;
+const TG_ADD = /^woodland-demo-save-v1\.((res|stash|dishes)\.|landUnlockCount$|xp$|farm\.(basket|goods)\.|farm\.(compost|done)$)|^woodland-demo-extra-v1\.(fishDex\.[^.]+|orchids|quest\.list\[\]\.have|pets\.[^.]+\.fr)$/;
 function tgKeyOf(o){ return o && typeof o === "object" ? (o.id != null ? "id:" + o.id : (o.gx != null && o.gy != null ? "at:" + o.gx + "," + o.gy : null)) : null; }
 function tgMerge(P, L, R, path){
   if(tgEq(L, P)) return R;
@@ -16674,6 +17124,7 @@ function tgCostOfBuild(b){
   if(b.type === "campfire") return CAMPFIRE_COST;
   if(b.type === "storage") return STORAGE_COST;
   if(b.type === "cathouse"){ const d = catHouseDef(b.v); return (d && d.cost) || {}; }
+  if(b.type === "farmkit" && FARMKIT[b.v]) return FARMKIT[b.v].cost;
   return {};
 }
 function tgCostOfHouse(h){
@@ -16714,7 +17165,7 @@ function tgResolve(P, L, R, M){
     ms.builds = (ms.builds || []).filter(x=> !(x.gx === b.gx && x.gy === b.gy) || (rs.builds || []).some(r=> r.gx === x.gx && r.gy === x.gy));
     if(!(rs.builds || []).some(r=> r.gx === b.gx && r.gy === b.gy)) giveBack([[b.gx, b.gy]]);
     if(b.type === "farm") return;
-    refund(tgCostOfBuild(b)); what.push(b.type === "cathouse" ? "고양이 집" : (b.type === "storage" ? "보관함" : (b.type === "well" ? "우물" : "모닥불")));
+    refund(tgCostOfBuild(b)); what.push(b.type === "cathouse" ? "고양이 집" : (b.type === "storage" ? "보관함" : (b.type === "well" ? "우물" : (b.type === "farmkit" && FARMKIT[b.v] ? FARMKIT[b.v].name : "모닥불"))));
   });
   if(!what.length) return [];
   ms.res = ms.res || {};
