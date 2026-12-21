@@ -738,7 +738,7 @@ const canvasWrap = document.getElementById("canvas-wrap");
 const renderer = new THREE.WebGLRenderer({ antialias:true, alpha:false });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.type = THREE.PCFShadowMap;   // with a wide filter radius (below) the shadow edges come out soft and painterly
 canvasWrap.appendChild(renderer.domElement);
 
 const camera = new THREE.PerspectiveCamera(32, 1, 1, 400);
@@ -800,6 +800,7 @@ sun.shadow.camera.bottom = -SHADOW_EXT;
 sun.shadow.camera.near = 1;
 sun.shadow.camera.far = 90;
 sun.shadow.bias = -0.002;
+sun.shadow.radius = 1.8;
 scene.add(sun);
 scene.add(sun.target);
 
@@ -808,6 +809,66 @@ scene.add(sun.target);
 // shadows lean cool blue-violet instead of grey, the edge of light warms a little, clouds drift their
 // shadows across the ground, water picks up the sky and sparkles, and every silhouette catches a warm
 // rim of light. Every shape, character and colour here is this game's own.
+/* soft glow: the village is drawn into an offscreen picture, its brightest parts are blurred at a quarter
+   size and laid back over it, with a gentle lift of the darks and a soft vignette. Off on 가벼운 그래픽,
+   and skipped where the phone's graphics can't do it. */
+const POST = { ok:null, rt:null, a:null, b:null, cam:null, quad:null, scene:null, mBright:null, mBlur:null, mComp:null, w:0, h:0 };
+function postSetup(){
+  if(POST.ok !== null) return POST.ok;
+  try{
+    if(!renderer.capabilities || !renderer.capabilities.isWebGL2 || !THREE.WebGLMultisampleRenderTarget || !renderer.setRenderTarget){ POST.ok = false; return false; }
+    POST.rt = new THREE.WebGLMultisampleRenderTarget(4, 4, { format: THREE.RGBAFormat });
+    POST.rt.samples = 4;
+    const lin = { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, format: THREE.RGBAFormat, depthBuffer:false };
+    POST.a = new THREE.WebGLRenderTarget(4, 4, lin); POST.b = new THREE.WebGLRenderTarget(4, 4, lin);
+    POST.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+    POST.scene = new THREE.Scene();
+    const vs = "varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4( position.xy, 0.0, 1.0 ); }";
+    POST.mBright = new THREE.ShaderMaterial({ uniforms:{ tSrc:{ value:null } }, vertexShader:vs, depthTest:false, depthWrite:false,
+      fragmentShader:"uniform sampler2D tSrc; varying vec2 vUv; void main(){ vec3 c = texture2D( tSrc, vUv ).rgb; float l = dot( c, vec3( 0.299, 0.587, 0.114 ) ); gl_FragColor = vec4( c * smoothstep( 0.8, 1.02, l ), 1.0 ); }" });
+    POST.mBlur = new THREE.ShaderMaterial({ uniforms:{ tSrc:{ value:null }, uDir:{ value:new THREE.Vector2() } }, vertexShader:vs, depthTest:false, depthWrite:false,
+      fragmentShader:"uniform sampler2D tSrc; uniform vec2 uDir; varying vec2 vUv; void main(){ vec3 c = texture2D( tSrc, vUv ).rgb * 0.227;" +
+        " c += ( texture2D( tSrc, vUv + uDir * 1.385 ).rgb + texture2D( tSrc, vUv - uDir * 1.385 ).rgb ) * 0.316;" +
+        " c += ( texture2D( tSrc, vUv + uDir * 3.231 ).rgb + texture2D( tSrc, vUv - uDir * 3.231 ).rgb ) * 0.07; gl_FragColor = vec4( c, 1.0 ); }" });
+    POST.mComp = new THREE.ShaderMaterial({ uniforms:{ tScene:{ value:null }, tGlow:{ value:null }, uGlow:{ value:0.55 }, uNight:{ value:0 } }, vertexShader:vs, depthTest:false, depthWrite:false,
+      fragmentShader:"uniform sampler2D tScene; uniform sampler2D tGlow; uniform float uGlow; uniform float uNight; varying vec2 vUv;" +
+        "void main(){ vec3 c = texture2D( tScene, vUv ).rgb; vec3 g = texture2D( tGlow, vUv ).rgb;" +
+        " c = 1.0 - ( 1.0 - c ) * ( 1.0 - g * uGlow );" +                                   // screen the glow over the picture
+        " c = c * 0.975 + vec3( 0.014, 0.016, 0.026 ) * ( 1.0 - uNight * 0.6 );" +              // lift the darks a little, cool and airy
+        " float d = distance( vUv, vec2( 0.5 ) ); c *= 1.0 - smoothstep( 0.42, 0.9, d ) * ( 0.12 + 0.1 * uNight );" +
+        " gl_FragColor = vec4( c, 1.0 ); }" });
+    POST.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), POST.mComp);
+    POST.quad.frustumCulled = false;
+    POST.scene.add(POST.quad);
+    POST.ok = true;
+  }catch(e){ POST.ok = false; }
+  return POST.ok;
+}
+const _postSize = new THREE.Vector2();
+function postPass(mat, target){ POST.quad.material = mat; renderer.setRenderTarget(target); renderer.render(POST.scene, POST.cam); }
+function renderWorld(){
+  if((typeof SET !== "undefined" && SET.light) || !postSetup()){ if(renderer.setRenderTarget) renderer.setRenderTarget(null); renderer.render(scene, camera); return; }
+  try{
+    renderer.getDrawingBufferSize(_postSize);
+    const w = Math.max(4, _postSize.x | 0), h = Math.max(4, _postSize.y | 0);
+    if(w !== POST.w || h !== POST.h){
+      POST.w = w; POST.h = h;
+      POST.rt.setSize(w, h);
+      POST.a.setSize(Math.max(4, w >> 2), Math.max(4, h >> 2)); POST.b.setSize(Math.max(4, w >> 2), Math.max(4, h >> 2));
+    }
+    renderer.setRenderTarget(POST.rt); renderer.render(scene, camera);
+    POST.mBright.uniforms.tSrc.value = POST.rt.texture; postPass(POST.mBright, POST.a);
+    const px = 1 / POST.a.width, py = 1 / POST.a.height;
+    for(let i=0;i<2;i++){
+      POST.mBlur.uniforms.tSrc.value = POST.a.texture; POST.mBlur.uniforms.uDir.value.set(px * (1 + i), 0); postPass(POST.mBlur, POST.b);
+      POST.mBlur.uniforms.tSrc.value = POST.b.texture; POST.mBlur.uniforms.uDir.value.set(0, py * (1 + i)); postPass(POST.mBlur, POST.a);
+    }
+    POST.mComp.uniforms.tScene.value = POST.rt.texture; POST.mComp.uniforms.tGlow.value = POST.a.texture;
+    let night = 0; try{ night = env.night || 0; }catch(e){}
+    POST.mComp.uniforms.uNight.value = night; POST.mComp.uniforms.uGlow.value = 0.45 + night * 0.4;
+    postPass(POST.mComp, null);
+  }catch(e){ POST.ok = false; renderer.setRenderTarget(null); renderer.render(scene, camera); }
+}
 function makeRamp(n, soft, lo, sh){
   const data = new Uint8Array(n * 4);
   for(let i=0;i<n;i++){
@@ -831,7 +892,7 @@ function makeRamp(n, soft, lo, sh){
   return tex;
 }
 // the world: a soft turn from cool lavender shade into clean warm light
-const TOON_RAMP = makeRamp(16, 0.2, 0.5, [0.9, 0.92, 1.18]);
+const TOON_RAMP = makeRamp(32, 0.3, 0.56, [0.9, 0.93, 1.16]);
 // people: a crisper two-tone with a soft mauve shade, like hand-painted animation cels
 const CHAR_RAMP = makeRamp(16, 0.07, 0.62, [1.0, 0.86, 1.0]);
 
@@ -1149,6 +1210,8 @@ const shingleTex = (function(){
 
 const grassTop = toonMat({ color:0xffffff, map:grassTex });
 const cliffSide = toonMat({ color:0xffffff, map:cliffTex });
+// pushed back a touch in depth: where a tile meets its neighbour, the grass on top always wins over the cliff wall below it
+cliffSide.polygonOffset = true; cliffSide.polygonOffsetFactor = 2; cliffSide.polygonOffsetUnits = 2;
 const waterTop = toonMat({ color:0x5cc0d6, transparent:true, opacity:0.7, depthWrite:false, water:true });
 // box faces: +x, -x, +y(top), -y, +z, -z — grassy top, earthy cliff sides at the island's edge
 function boxMats(top, side){ return [side, side, top, side, side, side]; }
@@ -1279,7 +1342,7 @@ scene.add(groundGroup);
 const decorGroup = new THREE.Group();
 scene.add(decorGroup);
 
-const tileGeo = new THREE.BoxGeometry(TILE, 0.3, TILE);   // seamless tiles — one continuous painted field
+const tileGeo = new THREE.BoxGeometry(TILE * 1.006, 0.3, TILE * 1.006);   // seamless tiles: each top reaches a hair under its neighbours, so no seam line shows
 const fogGeo = new THREE.BoxGeometry(TILE*0.98, 0.55, TILE*0.98);
 
 /* ---------------- rolling terrain ----------------
@@ -1459,8 +1522,10 @@ function settleTerrain(){
 }
 
 // soft, slightly lumpy blobs for cloud-like tree canopies and bushes (smooth normals → soft cel bands)
+let BLOB_DETAIL = 3;   // rounder canopies; the light-graphics setting keeps the old, lighter shape
+try{ const st = JSON.parse(localStorage.getItem("woodland-settings-v1") || "{}"); if(st && st.light) BLOB_DETAIL = 2; }catch(e){}
 const BLOB_GEOS = [0,1,2].map(k=>{
-  const geo = new THREE.IcosahedronGeometry(1, 2);
+  const geo = new THREE.IcosahedronGeometry(1, BLOB_DETAIL);
   const p = geo.attributes.position;
   const nrm = geo.attributes.normal;
   const v = new THREE.Vector3();
@@ -1549,7 +1614,7 @@ function makeTree(scale, variant){
     for(let i=0;i<3;i++){
       const r = (0.82 - i*0.21) * scale;
       const h = 0.95 * scale;
-      const cone = new THREE.Mesh(new THREE.ConeGeometry(r, h, 10), i===2 ? MAT.pineLight : MAT.pine);
+      const cone = new THREE.Mesh(new THREE.ConeGeometry(r, h, 16), i===2 ? MAT.pineLight : MAT.pine);
       cone.position.y = trunkH + i*0.5*scale + h*0.4;
       cone.castShadow = true;
       g.add(cone);
@@ -1575,12 +1640,31 @@ function makeBush(){
   return mergeByMaterial(g);
 }
 
+// smooth, slightly lumpy pebbles: rounded like river stones, so rocks read soft instead of cut
+const PEBBLE_GEOS = [0,1,2].map(k=>{
+  const geo = new THREE.IcosahedronGeometry(1, 2);
+  const p = geo.attributes.position, v = new THREE.Vector3();
+  for(let i=0;i<p.count;i++){
+    v.fromBufferAttribute(p, i).normalize();
+    const bump = 1 + Math.sin(v.x*2.6 + k*1.7)*0.09 + Math.cos(v.z*2.2 - v.y*1.9 + k*0.8)*0.08 + Math.sin(v.y*3.4 + v.x*1.3 + k)*0.05;
+    p.setXYZ(i, v.x*bump, v.y*bump*0.78, v.z*bump);
+  }
+  geo.computeVertexNormals();
+  return geo;
+});
 function makeRock(){
   const g = new THREE.Group();
-  const geo = new THREE.DodecahedronGeometry(rand(0.22,0.34), 0);
-  const rock = new THREE.Mesh(geo, MAT.rock);
-  rock.position.y = 0.16;
-  rock.rotation.set(rand(0,1),rand(0,1),rand(0,1));
+  const r = rand(0.24,0.34);
+  const rock = new THREE.Mesh(pick(PEBBLE_GEOS), MAT.rock);
+  rock.scale.set(r * rand(1.0, 1.2), r, r * rand(0.9, 1.1));
+  rock.position.y = r * 0.55;
+  rock.rotation.set(0, rand(0, Math.PI*2), rand(-0.15, 0.15));
+  if(Math.random() < 0.6){
+    const small = new THREE.Mesh(pick(PEBBLE_GEOS), MAT.rockDark);
+    const a = rand(0, Math.PI*2), rs = r * rand(0.38, 0.5);
+    small.scale.set(rs, rs, rs); small.position.set(Math.cos(a)*r*1.15, rs*0.5, Math.sin(a)*r*1.15);
+    small.castShadow = true; g.add(small);
+  }
   rock.castShadow = true;
   g.add(rock);
   return g;
@@ -1607,7 +1691,7 @@ function makeRubble(){
   const g = new THREE.Group();
   for(let i=0;i<3;i++){
     const r = rand(0.07,0.13);
-    const chip = new THREE.Mesh(new THREE.DodecahedronGeometry(r,0), MAT.rubble);
+    const chip = new THREE.Mesh(pick(PEBBLE_GEOS), MAT.rubble); chip.scale.setScalar(r);
     const a = (i/3)*Math.PI*2 + rand(-0.4,0.4);
     chip.position.set(Math.cos(a)*0.2, r*0.6, Math.sin(a)*0.2);
     chip.rotation.set(rand(0,2),rand(0,2),rand(0,2));
@@ -2687,6 +2771,7 @@ function clearThicket(rec){
     settleTerrain();
     refreshFrontier(rec.gx, rec.gy);
     craftXp(1);
+    gainXp(XP_LAND, wp);
     landUnlockCount += 1;
     toast(type === "cave" ? "🗺️ 숲을 헤치자 언덕 옆 동굴이 나왔어요!" : (type === "well" ? "🗺️ 숲 속에서 오래된 우물을 찾았어요!" : (rock ? "🪨 바위를 치우고 길이 열렸어요!" : "🌲 숲을 헤치고 땅이 넓어졌어요!")));
     spawnFloatText(wp, "NEW!", "#fff2c2");
@@ -4260,6 +4345,20 @@ const houses = [];                 // cabins the player built: { id, gx, gy } �
 let houseCount = 0;
 let level = 1;
 let landUnlockCount = 0;
+// the village grows from work: opening land, felling, building, cooking, caring for the cats, finishing requests.
+// Each level asks for a little more than the one before (25 for the first, about 240 by level 9, 350 by 14).
+let villageXp = 0;
+function xpNeed(L){ return Math.round(25 + 15 * Math.pow(Math.max(0, L - 1), 1.3)); }
+function xpAtLevel(L){ let t = 0; for(let i=1;i<L && i<2000;i++) t += xpNeed(i); return t; }
+function levelFromXp(x){ let L = 1, t = 0; while(L < 2000){ const n = xpNeed(L); if(t + n > x) break; t += n; L++; } return L; }
+const XP_LAND = 6, XP_ACT = { fish:2, feed:2, pet:1, cook:3, drift:4 }, XP_QUEST = 6, XP_ALLQ = 10;
+function gainXp(n, where){
+  if(__nlRemote) return;   // 웹판: 상대 행동을 보여 줄 때 경험치가 두 번 쌓이지 않게
+  if(gmMode || !(n > 0)) return;
+  villageXp += n;
+  if(n >= 5 && where && typeof spawnFloatText === "function") try{ spawnFloatText(where, "✨+" + n, "#fff2c2"); }catch(e){}
+  checkLevelUp();
+}
 let unlockedCatCount = 1;          // the mackerel-tabby Korean shorthair starts unlocked
 var stash = { wood:0, stone:0, food:0, fish:0 };   // what is kept in the storage sheds (shared by all of them)
 let bagLevel = 0;                  // which bag the villagers carry (sets how much of each resource fits)
@@ -4319,6 +4418,8 @@ if(saved){
   if(saved.res) Object.assign(res, saved.res);
   if(typeof saved.houseCount === "number") houseCount = saved.houseCount;
   if(typeof saved.level === "number") level = saved.level;
+  // older saves had no experience yet: start them exactly at the level they already earned
+  villageXp = typeof saved.xp === "number" ? Math.max(saved.xp, xpAtLevel(level)) : xpAtLevel(level);
   if(typeof saved.landUnlockCount === "number") landUnlockCount = saved.landUnlockCount;
   if(typeof saved.unlockedCatCount === "number") unlockedCatCount = clamp(saved.unlockedCatCount, 1, CAT_BREEDS.length);
   if(typeof saved.bagLevel === "number") bagLevel = clamp(saved.bagLevel|0, 0, 3);
@@ -4547,14 +4648,15 @@ function regrowSave(){
   return out;
 }
 function save(){
-  writeSave({ land: landString(), fell: fellSave(), regrow: regrowSave(), res, houseCount, level, landUnlockCount, unlockedCatCount, bagLevel, friendCount: animals.filter(a=>a.befriended).length, dishes, houses, finish: [...finishLearned],
+  writeSave({ land: landString(), fell: fellSave(), regrow: regrowSave(), res, houseCount, level, xp: Math.round(villageXp * 10) / 10, landUnlockCount, unlockedCatCount, bagLevel, friendCount: animals.filter(a=>a.befriended).length, dishes, houses, finish: [...finishLearned],
     gridSize: GRID, terrainSeed: TERRAIN_SEED, builds: savedBuilds(), stash, farm: lateRestored ? { seeds:farmSeeds, can:farmCan, started:farmStarted } : (pendingFarm || undefined) });
 }
 
 // every time the player's territory grows, the village "levels up" —
 // and each new level unlocks one more cat breed into the world
 function checkLevelUp(){
-  const newLevel = 1 + landUnlockCount;
+  if(gmMode) return;
+  const newLevel = levelFromXp(villageXp);
   if(newLevel <= level) return;
   const gained = newLevel - level;
   level = newLevel;
@@ -4945,6 +5047,7 @@ function now(){ return performance.now()/1000; }
 
 function chopTree(rec){
   if(!__nlRemote && window.__nanchoLive) window.__nanchoLive.act("tree", rec);
+  if(__nlRemote) rec.__nlR = true;
   if(rec.felling) return;   // already falling: no second harvest from the same tree
   rec.hp -= 1;
   buzz(rec.hp <= 0 ? 28 : 10);
@@ -4979,7 +5082,8 @@ function chopTree(rec){
         rec.fellFast = earlyFast();
         rec.treeStage = 0;
         rec.felling = false;
-        craftXp(1);
+        if(!rec.__nlR) craftXp(1);   // 웹판: 상대가 벤 나무는 내 경험치가 아니에요
+        rec.__nlR = false;
       }
     }
     animFall();
@@ -5124,6 +5228,7 @@ function unlockTile(rec){
   toast(type === "cave" ? "🗺️ 언덕 옆에서 동굴을 찾았어요!" : (type === "well" ? "🗺️ 오래된 우물을 찾았어요!" : "🗺️ 영역이 넓어졌어요!"));
   spawnFloatText(tileToWorld(rec.gx,rec.gy), "NEW!", "#fff2c2");
   landUnlockCount += 1;
+  villageXp += gmMode ? 0 : XP_LAND + 3;
   updateResBar(); save();
   checkLevelUp();
   // new cats come only with a new level, one at a time
@@ -5672,6 +5777,7 @@ function craftXp(n, why){
   if(__nlRemote) return;
   if(gmMode || !n) return;   // GM never earns progress
   craft.xp += n; saveCraft();
+  gainXp(n * 3, typeof playerState !== "undefined" ? playerState.pos : null);   // the same work grows the village
   if(craftOpen) renderCraft();
 }
 function craftStatus(c){
@@ -10606,7 +10712,7 @@ function animate(){
     renderer.render(roomScene, roomCam);
     STYLE.sCloud.value = c0; STYLE.sShadeAmt.value = s0;
   }
-  else renderer.render(scene, camera);
+  else renderWorld();
 }
 
 /* =====================================================================
@@ -10778,6 +10884,7 @@ function rollDay(){
 }
 let exCounting = true;
 function questProgress(type, n){
+  if(exReady && exCounting && n > 0 && XP_ACT[type]) gainXp(XP_ACT[type] * n);
   if(!exReady || !exCounting || !ex.quest || n <= 0) return;
   let changed = false;
   ex.quest.list.forEach(q=>{
@@ -10791,6 +10898,7 @@ function questProgress(type, n){
       exCounting = true;
       reviveOrchid(1);
       sfx("level");
+      villageXp += gmMode ? 0 : XP_QUEST;
       setTimeout(()=> toast(`📜 부탁을 들어줬어요: ${def.text(q.n)} · 보상 ${costText(def.reward)} · 난초 한 포기가 다시 피었어요 🌸`), 300);
     }
   });
@@ -10798,10 +10906,11 @@ function questProgress(type, n){
     if(!ex.quest.allDone && ex.quest.list.every(q=> q.done)){
       ex.quest.allDone = true;
       reviveOrchid(2);
+      villageXp += gmMode ? 0 : XP_ALLQ;
       setTimeout(()=> toast("🌸 오늘의 부탁을 모두 들어줬어요. 난초밭이 한층 환해졌어요"), 1600);
       unlockStory(2);
     }
-    saveEx(); updateResBar(); refreshQuestChip();
+    saveEx(); updateResBar(); refreshQuestChip(); checkLevelUp();
     if(journalOpen && journalTab === "today") renderJournal();
   }
 }
@@ -11437,6 +11546,9 @@ function renderJournal(){
     section(body, "도구");
     const tl = TOOL_TIERS[ex.toolLevel], nt = TOOL_TIERS[ex.toolLevel + 1];
     body.appendChild(row("🪓", tl.name, nt ? `다음: ${nt.name} · ${costText(nt.cost)} · 나무와 돌을 한 번에 ${nt.bonus}개 더, 낚시 성공 구간도 넓어져요` : "가장 좋은 도구예요", nt ? "만들기" : null, upgradeTools, nt ? !canPay(nt.cost) : true));
+    section(body, "마을 레벨");
+    { const need = xpNeed(level), have = Math.max(0, Math.floor(villageXp - xpAtLevel(level)));
+      body.appendChild(row("⭐", `레벨 ${level} · 다음 레벨까지 ✨ ${gmMode ? "GM" : have + "/" + need}`, "숲을 헤치고, 나무와 돌을 거두고, 짓고, 요리하고, 고양이를 돌보고, 부탁을 들어주면 경험이 쌓여요. 레벨이 오를수록 조금씩 더 필요해요")); }
     section(body, "레벨 보상");
     Object.keys(LEVEL_REWARDS).forEach(l=>{
       body.appendChild(row(level >= +l ? "✅" : "🔒", `레벨 ${l}`, LEVEL_REWARDS[l] + " · 그리고 새 고양이 한 마리"));
@@ -11605,7 +11717,7 @@ function stepExtras(dt){
 }
 
 /* ---------------- start-up ---------------- */
-if(sharedMode && !gmMode && 1 + landUnlockCount > level) checkLevelUp();
+if(sharedMode && !gmMode && levelFromXp(villageXp) > level) checkLevelUp();
 exReady = true;
 animals.forEach(attachProfile);
 const firstDay = rollDay();
@@ -11799,7 +11911,7 @@ function renderSettings(){
   sec("화면");
   body.appendChild(settingsRow("카메라 감도", "끌어서 기울이기와 두 손가락 확대가 움직이는 정도", slider(SET.cam, 0.5, 2, 0.1, v=>{ SET.cam = v; })));
   body.appendChild(settingsRow("글자·버튼 크기", "휴대폰에서 버튼이 작아 보이면 크게 해 보세요", segControl([[0.9, "작게"], [1, "보통"], [1.15, "크게"], [1.3, "아주 크게"]], SET.text, v=> set("text", v))));
-  body.appendChild(settingsRow("가벼운 그래픽", "그림자를 끄고 화면을 덜 촘촘하게 그려서 느린 휴대폰에서 부드러워요", onOff(SET.light, v=> set("light", v))));
+  body.appendChild(settingsRow("가벼운 그래픽", "그림자와 은은한 빛번짐을 끄고 화면을 덜 촘촘하게 그려서 느린 휴대폰에서 부드러워요", onOff(SET.light, v=> set("light", v))));
   sec("계절과 날씨");
   body.appendChild(settingsRow("실제 날짜로 계절 정하기", "끄면 늘 봄이에요", onOff(SET.realSeason, v=> set("realSeason", v))));
   body.appendChild(settingsRow("비·눈 내리기", "끄면 날씨가 늘 맑아요", onOff(SET.weather, v=> set("weather", v))));
@@ -11858,13 +11970,13 @@ function tgEq(a, b){ return a === b || (a !== undefined && b !== undefined && tg
 // three-way merge: P what this phone last sent, L this phone now, R what is stored now.
 // Counts of things you carry add up both people's changes; land opened tile by tile; houses, rooms,
 // trees and builds item by item; anything else takes whichever side changed it.
-const TG_ADD = /^woodland-demo-save-v1\.((res|stash|dishes)\.|landUnlockCount$)|^woodland-demo-extra-v1\.(fishDex\.[^.]+|orchids|quest\.list\[\]\.have|pets\.[^.]+\.fr)$/;
+const TG_ADD = /^woodland-demo-save-v1\.((res|stash|dishes)\.|landUnlockCount$|xp$)|^woodland-demo-extra-v1\.(fishDex\.[^.]+|orchids|quest\.list\[\]\.have|pets\.[^.]+\.fr)$/;
 function tgKeyOf(o){ return o && typeof o === "object" ? (o.id != null ? "id:" + o.id : (o.gx != null && o.gy != null ? "at:" + o.gx + "," + o.gy : null)) : null; }
 function tgMerge(P, L, R, path){
   if(tgEq(L, P)) return R;
   if(tgEq(R, P) || R === undefined && P === undefined) return L;
   if(typeof L === "number" && typeof R === "number"){
-    if(TG_ADD.test(path)) return Math.max(0, R + (L - (typeof P === "number" ? P : 0)));
+    if(TG_ADD.test(path)) return typeof P === "number" ? Math.max(0, R + (L - P)) : Math.max(L, R);   // with no shared start point, adding would count it twice
     return Math.max(L, R);
   }
   if(typeof L === "string" && typeof R === "string" && typeof P === "string" && /\.land$/.test(path) && L.length === P.length && R.length === P.length){
