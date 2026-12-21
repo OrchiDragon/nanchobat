@@ -611,7 +611,7 @@ let sharedMode = true;
 try{ sharedMode = LS.getItem(WORLD_KEY) !== "solo"; }catch(e){ sharedMode = false; }
 function lsKey(k){ return sharedMode && SHARED_KEYS.indexOf(k) >= 0 ? "tg:" + k : k; }
 function lsGet(k){ return LS.getItem(lsKey(k)); }
-function lsSet(k, v){ LS.setItem(lsKey(k), v); }
+function lsSet(k, v){ if(tgReloading && lsKey(k) !== k) return; LS.setItem(lsKey(k), v); }   // while the shared village reloads, the old state in memory must not write over what just came in
 
 /* ---------------------------------------------------------------------
    난초밭의 파수꾼 — quarter-view (isometric-ish) life-sim demo.
@@ -3058,10 +3058,10 @@ const LOOK_DEFAULTS = {
 const PERSON_NAMES = { a:"미르", b:"난초" };
 const LOOK_OPTIONS = {
   hair:   [["short","짧은 머리"],["buzz","짧은 스포츠"],["sidepart","옆가르마"],["curly","곱슬 머리"],["bob","단발"],["long","긴 생머리"],["wavy","긴 웨이브"],["halfup","반묶음"],["ponytail","포니테일"],["bun","똥머리"],["twin","양갈래"],["braid","땋은 머리"]],
-  top:    [["tee","반팔 티"],["shirt","셔츠"],["hoodie","후드티"],["blouse","블라우스"],["dress","원피스"],["mircoat","미르 비늘 두루마기"]],
+  top:    [["tee","반팔 티"],["shirt","셔츠"],["hoodie","후드티"],["blouse","블라우스"],["dress","원피스"],["mircoat","미르 비늘 두루마기"],["keepercape","파수꾼 망토"]],
   bottom: [["pants","긴바지"],["shorts","반바지"],["skirt","치마"]],
   shoeStyle: [["sneaker","운동화"],["flat","단화"],["boots","장화"],["sandal","샌들"]],
-  hat:    [["none","없음"],["cap","캡모자"],["straw","밀짚모자"],["beanie","비니"],["mirhorn","미르 뿔 머리띠"]],
+  hat:    [["none","없음"],["cap","캡모자"],["straw","밀짚모자"],["beanie","비니"],["mirhorn","미르 뿔 머리띠"],["orchidcrown","난초 꽃관"],["catears","고양이 귀 머리띠"]],
 };
 const LOOK_COLORS = {
   skin:      [0xf8dcc6,0xf1c9a3,0xe2b48a,0xc98f62,0x9a6542],
@@ -3511,6 +3511,17 @@ function makeHuman(look){
       }
     });
   }
+  if(look.top === "keepercape"){
+    // the keeper's cape: a soft hooded cloak hanging down the back, closed at the throat with an orchid clasp
+    const capeM = charMat(look.topColor); capeM.side = THREE.DoubleSide;
+    const cape = part(new THREE.CylinderGeometry(0.15, 0.27, 0.58, 18, 1, true, Math.PI/2, Math.PI), capeM, 0, HIP + 0.13, -0.015, g);
+    cape.scale.z = 0.9;
+    const hood = part(new THREE.SphereGeometry(0.13, 12, 8, 0, Math.PI*2, 0, Math.PI*0.55), capeM, 0, HIP+0.06+torsoH-0.03, -0.1, g);
+    hood.rotation.x = -1.25;
+    part(new THREE.TorusGeometry(0.08, 0.016, 6, 16), capeM, 0, HIP+0.06+torsoH-0.005, 0, g).rotation.x = Math.PI/2;
+    part(new THREE.SphereGeometry(0.022, 10, 8), lookMat(0xe9a8c6), 0, HIP+0.06+torsoH-0.04, 0.115, g);
+    part(new THREE.SphereGeometry(0.01, 8, 6), lookMat(0xfff3b0), 0, HIP+0.06+torsoH-0.04, 0.135, g);
+  }
   // neck and head
   part(new THREE.CylinderGeometry(0.046, 0.05, 0.08, 14), skin, 0, HIP+0.06+torsoH+0.03, 0, g);
   const HEAD_Y = HIP + 0.06 + torsoH + 0.19;
@@ -3568,6 +3579,30 @@ function makeHuman(look){
       part(new THREE.CylinderGeometry(0.005, 0.008, 0.06, 5), horn, 0.015*side, 0.14, -0.02, ant).rotation.set(-0.6, 0, -0.3*side);
     });
     part(new THREE.SphereGeometry(0.014, 10, 8), lookMat(0xcdeeff), 0, 0.12, 0.158, hg);
+  } else if(look.hat === "orchidcrown"){
+    // a ring of leaves with five small orchids, the flower the keepers look after
+    const leaf = lookMat(0x5f8f4e), petal = lookMat(0xf3c3da), lip = lookMat(0xb0558a), heart = lookMat(0xfff1a8);
+    part(new THREE.TorusGeometry(0.168, 0.016, 6, 28), leaf, 0, 0.09, -0.01, hg).rotation.x = Math.PI/2 - 0.12;
+    for(let i=0;i<10;i++){
+      const a = i / 10 * Math.PI * 2;
+      const lf = part(new THREE.SphereGeometry(0.03, 6, 4), leaf, Math.sin(a)*0.17, 0.09 + Math.cos(a)*0.02, Math.cos(a)*0.17 - 0.01, hg);
+      lf.scale.set(0.5, 0.35, 1.2); lf.rotation.y = a;
+    }
+    for(let i=0;i<5;i++){
+      const a = (i - 2) * 0.42;
+      const f = new THREE.Group(); f.position.set(Math.sin(a)*0.17, 0.11 + Math.cos(a)*0.02, Math.cos(a)*0.17 - 0.01); f.rotation.y = a; hg.add(f);
+      for(let k=0;k<5;k++){ const pa = k / 5 * Math.PI * 2; const pt = part(new THREE.SphereGeometry(0.018, 6, 4), k === 4 ? lip : petal, Math.sin(pa)*0.018, Math.cos(pa)*0.018, 0.01, f); pt.scale.set(0.7, 1, 0.35); pt.rotation.z = -pa; }
+      part(new THREE.SphereGeometry(0.007, 6, 4), heart, 0, 0, 0.02, f);
+    }
+  } else if(look.hat === "catears"){
+    // a thin headband with two soft cat ears
+    const inner = lookMat(0xf0b4bf);
+    part(new THREE.TorusGeometry(0.17, 0.012, 6, 24, Math.PI), hatM, 0, 0.02, -0.01, hg);
+    [1,-1].forEach(side=>{
+      const ear = new THREE.Group(); ear.position.set(0.1*side, 0.17, 0.0); ear.rotation.set(-0.15, 0, -0.32*side); hg.add(ear);
+      const outer = part(new THREE.ConeGeometry(0.055, 0.1, 4), hatM, 0, 0.04, 0, ear); outer.scale.z = 0.45; outer.rotation.y = Math.PI/4;
+      const inn = part(new THREE.ConeGeometry(0.034, 0.065, 4), inner, 0, 0.033, 0.012, ear); inn.scale.z = 0.3; inn.rotation.y = Math.PI/4;
+    });
   } else if(look.hat === "beanie"){
     part(new THREE.SphereGeometry(0.18, 18, 10, 0, Math.PI*2, 0, Math.PI*0.5), hatM, 0, 0+0.03, -0.01, hg).scale.y = 1.12;
     part(new THREE.CylinderGeometry(0.183, 0.183, 0.05, 18), hatM, 0, 0+0.035, -0.01, hg);
@@ -3823,10 +3858,10 @@ function renderCloset(){
     if(LOOK_OPTIONS[field]){
       LOOK_OPTIONS[field].forEach(([val, name])=>{
         const b = document.createElement("button");
-        const lock = DRAGON_CLOTHES[val] && !dragonClothOpen(val);
+        const lock = (DRAGON_CLOTHES[val] && !dragonClothOpen(val)) || !levelClothOpen(val);
         b.className = "chip" + (look[field] === val ? " on" : "") + (lock ? " locked" : "");
         b.textContent = lock ? "🔒 " + name : name;
-        b.addEventListener("click", ()=>{ if(lock){ toast(DRAGON_CLOTHES[val].hint); return; } changeLook(field, val); });
+        b.addEventListener("click", ()=>{ if(lock){ toast(DRAGON_CLOTHES[val] ? DRAGON_CLOTHES[val].hint : `🔒 마을이 레벨 ${LEVEL_CLOTHES[val]}이 되면 열려요`); return; } changeLook(field, val); });
         chips.appendChild(b);
       });
     } else {
@@ -3867,22 +3902,28 @@ function closeCloset(){
   updateCamera();
 }
 document.getElementById("closet-done").addEventListener("click", closeCloset);
-document.getElementById("closet-a").addEventListener("click", ()=>{ closetKey = "a"; renderCloset(); });
-document.getElementById("closet-b").addEventListener("click", ()=>{ closetKey = "b"; renderCloset(); });
+function closetPick(k){
+  if(sharedMode && k !== myPerson()){ toast(`🏡 함께 마을에서는 ${PERSON_NAMES[k]}의 옷은 ${PERSON_NAMES[k]}${josaIGa(PERSON_NAMES[k])} 골라요`); return; }
+  closetKey = k; renderCloset();
+}
+document.getElementById("closet-a").addEventListener("click", ()=> closetPick("a"));
+document.getElementById("closet-b").addEventListener("click", ()=> closetPick("b"));
 document.getElementById("wardrobe-open").addEventListener("click", ()=> openCloset(currentAvatar));
 
 /* ---------------- animals ---------------- */
 // cats are the headline attraction — lots of coat variety, each a little breed of its own
 const CAT_BREEDS = [
-  { name:"고등어 코숏", coat:0xaab0ae, patch:null, folded:false, eye:0x8a7650, tabby:true },
-  { name:"치즈냥이", coat:0xe8a34d, patch:null, folded:false, eye:0x5a9c4a },
-  { name:"턱시도냥이", coat:0x2b2622, patch:0xf4ead8, folded:false, eye:0xd9a441 },
-  { name:"올블랙냥이", coat:0x24201d, patch:null, folded:false, eye:0xd4c05a },
-  { name:"올화이트냥이", coat:0xf6f1e6, patch:null, folded:false, eye:0x6fb0c9 },
-  { name:"샴냥이", coat:0xe9dcc3, patch:0x5a4636, folded:false, eye:0x4f8fd1, pointed:true },
-  { name:"러시안블루냥이", coat:0x8893a0, patch:null, folded:false, eye:0x8fc97a },
-  { name:"캘리코냥이", coat:0xf2ece0, patch:0xd4782e, patch2:0x2c2622, folded:false, eye:0x6a8f4f },
-  { name:"스코티시폴드냥이", coat:0xcbb79a, patch:null, folded:true, eye:0xd9a441 },
+  // emoji: a sign of each breed's look (고등어 stripes, cheese orange, a tuxedo, a black cat, a white cloud,
+  // the Siamese blue eyes, the Russian Blue's grey-blue coat, calico's three colours, the fold's round owl face)
+  { name:"고등어 코숏", emoji:"🐟", coat:0xaab0ae, patch:null, folded:false, eye:0x8a7650, tabby:true },
+  { name:"치즈냥이", emoji:"🧀", coat:0xe8a34d, patch:null, folded:false, eye:0x5a9c4a },
+  { name:"턱시도냥이", emoji:"🤵", coat:0x2b2622, patch:0xf4ead8, folded:false, eye:0xd9a441 },
+  { name:"올블랙냥이", emoji:"🐈‍⬛", coat:0x24201d, patch:null, folded:false, eye:0xd4c05a },
+  { name:"올화이트냥이", emoji:"☁️", coat:0xf6f1e6, patch:null, folded:false, eye:0x6fb0c9 },
+  { name:"샴냥이", emoji:"💙", coat:0xe9dcc3, patch:0x5a4636, folded:false, eye:0x4f8fd1, pointed:true },
+  { name:"러시안블루냥이", emoji:"💠", coat:0x8893a0, patch:null, folded:false, eye:0x8fc97a },
+  { name:"캘리코냥이", emoji:"🎨", coat:0xf2ece0, patch:0xd4782e, patch2:0x2c2622, folded:false, eye:0x6a8f4f },
+  { name:"스코티시폴드냥이", emoji:"🦉", coat:0xcbb79a, patch:null, folded:true, eye:0xd9a441 },
 ];
 const ANIMAL_DEFS = [
   { key:"rabbit", name:"토끼", emoji:"🐇", color:0xe8dcc8, earColor:0xf3c9d2, scale:0.85, likes:"berry" },
@@ -3890,7 +3931,7 @@ const ANIMAL_DEFS = [
   { key:"fox",    name:"여우", emoji:"🦊", color:0xe08a3c, earColor:0x2c2117, scale:0.95, likes:"fish" },
   { key:"bird",   name:"파랑새", emoji:"🐦", color:0x5a8fd6, earColor:0x5a8fd6, scale:0.55, likes:"berry" },
 ].concat(CAT_BREEDS.map(b=> ({
-  key:"cat", breed:b, name:b.name, emoji:"🐱", color:b.coat, earColor:b.folded? b.coat : 0xd9a98a,
+  key:"cat", breed:b, name:b.name, emoji:b.emoji || "🐱", color:b.coat, earColor:b.folded? b.coat : 0xd9a98a,
   scale: rand(0.82,0.95), likes:"fish",
 })));
 
@@ -6840,7 +6881,9 @@ function onPeriodChange(key){
     if(rainOn){ return; }
     let kind = null;
     const auroraP = isSnowy() ? 0.16 : 0.05;   // mostly on clear winter nights
-    if(sharedMode){
+    let fest = false; try{ fest = ex.festDay && (ex.festDay === dayKey() || ex.festDay === dayKey(new Date(Date.now() - 12 * 3600e3))); }catch(e){}
+    if(fest) kind = "fireworks";
+    else if(sharedMode){
       let sd = ""; try{ sd = ex.seed; }catch(e){}
       const r = seeded("night:" + dayKey(new Date(Date.now() - 12 * 3600e3)) + ":" + sd)();
       kind = r < auroraP ? "aurora" : (r < auroraP + 0.33 ? "meteor" : (r < auroraP + 0.55 ? "fireworks" : null));
@@ -11072,8 +11115,18 @@ const LEVEL_REWARDS = {
   5: "🥗 새 요리법: 숲속 꽃 샐러드",
   6: "🌸 난초 세 포기",
 };
+// every tenth level opens something special: new clothes at 10, 20 and 30, then a keepers' festival night
+const LEVEL_CLOTHES = { orchidcrown:10, keepercape:20, catears:30 };
+const MILESTONE_TEXT = { 10:"👑 옷장에 난초 꽃관", 20:"🧥 옷장에 파수꾼 망토", 30:"🐾 옷장에 고양이 귀 머리띠" };
+function milestoneText(l){ return MILESTONE_TEXT[l] || "🎆 그날 밤 파수꾼 축제 불꽃놀이와 🌸 난초 다섯 포기"; }
+function levelClothOpen(val){ const need = LEVEL_CLOTHES[val]; return !need || gmMode || level >= need; }
 function exLevelRewards(lvl){
   if(!exReady) return "";
+  if(lvl >= 10 && lvl % 10 === 0){
+    if(lvl >= 40){ reviveOrchid(5); ex.festDay = dayKey(); saveEx(); if(lastPeriod === "night" && nightEvent !== "fireworks") setTimeout(()=> startNightEvent("fireworks"), 1500); return milestoneText(lvl); }
+    reviveOrchid(1);
+    return milestoneText(lvl) + " · 🌸 난초 한 포기";
+  }
   if(lvl === 2 || lvl === 4) reviveOrchid(2);
   if(lvl >= 6) reviveOrchid(lvl === 6 ? 3 : 1);
   return LEVEL_REWARDS[lvl] || (lvl > 6 ? "🌸 난초 한 포기" : "");
@@ -11350,16 +11403,19 @@ function renderJournal(){
   }
 
   if(journalTab === "friends"){
-    body.appendChild(txt("div", "room-note", "고양이 도감이에요. 마을에서 고양이를 탭하면 이름을 짓고 쓰다듬을 수 있어요."));
-    CAT_BREEDS.forEach((b, i)=>{
+    const shownCats = CAT_BREEDS.filter((b, i)=> i < unlockedCatCount || (gmMode ? false : !!ex.pets[b.name]) || animals.some(a=> a.def.name === b.name));
+    section(body, `🐾 고양이 ${shownCats.length}/${CAT_BREEDS.length}`);
+    body.appendChild(txt("div", "room-note", "레벨이 하나 오를 때마다 새 고양이가 한 마리씩 마을에 와요. 고양이를 탭하면 이름을 짓고 쓰다듬을 수 있어요."));
+    shownCats.forEach(b=>{
       const p = ex.pets[b.name];
-      const live = animals.find(a=> a.def.name === b.name);
-      if(!p && !live){ body.appendChild(row("❔", "아직 만나지 못한 고양이", i < unlockedCatCount ? "마을 어딘가에 있어요" : "레벨이 오르거나 손님으로 찾아오면 만날 수 있어요")); return; }
-      const a = live || { def:{ name:b.name, emoji:"🐱", key:"cat" }, prof:p, befriended: p && p.bf, friendship: p ? p.fr : 0 };
+      const live = animals.find(a=> a.def.name === b.name && !a.guest) || animals.find(a=> a.def.name === b.name);
+      if(!p && !live){ body.appendChild(row(b.emoji, b.name, "마을 어딘가에 있어요. 찾아가 보세요")); return; }
+      const a = live || { def:{ name:b.name, emoji:b.emoji, key:"cat" }, prof:p, befriended: p && p.bf, friendship: p ? p.fr : 0 };
       if(!a.prof && p) a.prof = p;
       const pr = persOf(a);
-      body.appendChild(row("🐱", `${p && p.nick ? p.nick + " (" + b.name + ")" : b.name}`, `${heartsOf(a)} · ${pr ? pr.name : ""} · ${stageOf(a).label}`));
+      body.appendChild(row(b.emoji, `${p && p.nick ? p.nick + " (" + b.name + ")" : b.name}`, `${heartsOf(a)} · ${pr ? pr.name : ""} · ${stageOf(a).label}`));
     });
+    if(shownCats.length < CAT_BREEDS.length) body.appendChild(row("❔", "다음 고양이", "레벨이 하나 더 오르면 마을에 와요"));
     section(body, `🎣 물고기 도감 ${Object.keys(ex.fishDex).length}/${TODAY_FISH.length}`);
     body.appendChild(txt("div", "room-note", TODAY_FISH.map(f=> ex.fishDex[f] ? `${f} ${ex.fishDex[f]}마리` : "???").join(" · ")));
     section(body, "📷 앨범");
@@ -11389,8 +11445,10 @@ function renderJournal(){
     body.appendChild(row("🪓", tl.name, nt ? `다음: ${nt.name} · ${costText(nt.cost)} · 나무와 돌을 한 번에 ${nt.bonus}개 더, 낚시 성공 구간도 넓어져요` : "가장 좋은 도구예요", nt ? "만들기" : null, upgradeTools, nt ? !canPay(nt.cost) : true));
     section(body, "레벨 보상");
     Object.keys(LEVEL_REWARDS).forEach(l=>{
-      body.appendChild(row(level >= +l ? "✅" : "🔒", `레벨 ${l}`, LEVEL_REWARDS[l] + " · 그리고 새 고양이 한 품종"));
+      body.appendChild(row(level >= +l ? "✅" : "🔒", `레벨 ${l}`, LEVEL_REWARDS[l] + " · 그리고 새 고양이 한 마리"));
     });
+    [10, 20, 30].forEach(l=> body.appendChild(row(level >= l ? "✅" : "🔒", `레벨 ${l}`, milestoneText(l))));
+    body.appendChild(row(level >= 40 ? "✅" : "🔒", "레벨 40, 50, 60…", milestoneText(40) + " · 열 레벨마다"));
     section(body, "난초밭");
     body.appendChild(txt("div", "room-note", `되살린 난초 ${ex.orchids}포기 · 부탁을 들어주고, 레벨을 올리고, 편지 선물로도 피어나요.`));
     return;
@@ -11878,7 +11936,7 @@ function tgChip(on){
   c.style.display = on ? "block" : "none";
   if(on && typeof fitHud === "function") fitHud();
 }
-let tgReloading = false;
+var tgReloading = false;
 function tgAfterBoot(){
   let note = null; try{ note = sessionStorage.getItem("tg:note"); sessionStorage.removeItem("tg:note"); }catch(e){}
   if(note) setTimeout(()=> toast(note === "solo" ? "🌿 이 휴대폰에서 혼자 한 진행은 '내 마을'에 그대로 옮겨 두었어요" : "📦 이 휴대폰에서 혼자 한 진행은 따로 보관해 두었어요"), 1500);
