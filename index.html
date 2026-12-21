@@ -7236,6 +7236,7 @@ sceneryGroup.add(meadow);
 })();
 
 // a band of wild grass just outside the village edge
+var wildBand = null;
 (function(){
   const COUNT = 1500, inner = WORLD/2 + 0.2, outer = WORLD/2 + 7;
   const wild = new THREE.InstancedMesh(bladeGeo, grassMat, COUNT);
@@ -7248,6 +7249,7 @@ sceneryGroup.add(meadow);
   }
   wild.count = n;
   sceneryGroup.add(wild);
+  wildBand = wild;
 })();
 
 // a ring of woodland around the village, and rolling hills that melt into the haze
@@ -7258,7 +7260,7 @@ sceneryGroup.add(meadow);
     const x = rand(-outer, outer), z = rand(-outer, outer);
     if(Math.abs(x) < inner && Math.abs(z) < inner) continue;
     const tree = makeTree(rand(1.0, 1.7), Math.random() < 0.6);
-    tree.position.set(x, GROUND_Y, z);
+    tree.position.set(x, GROUND_Y, z); tree.userData.ring = true;
     tree.rotation.y = rand(0, Math.PI*2);
     sceneryGroup.add(tree);
     placed++;
@@ -9894,7 +9896,7 @@ function stepRod(dt){
   const dx = wc.x - px, dz = wc.z - pz, dd = Math.hypot(dx, dz) || 1;
   turnToward(player, Math.atan2(dx, dz), dt, 6);
   // where the float lands: in the water, a little in from the edge nearest the player
-  const waterY = tileH(f.gx, f.gy) + 0.085;
+  const waterY = (f.river && riverGroup) ? tileH(GRID - 1, f.gy) - 0.27 : tileH(f.gx, f.gy) + 0.085;
   const tx = wc.x - dx / dd * Math.min(0.12, dd * 0.1), tz = wc.z - dz / dd * Math.min(0.12, dd * 0.1);
   f.castT += dt;
   if(f.done) f.doneT += dt;
@@ -9966,7 +9968,15 @@ function resolveFishing(){
     let n = 1, extra = "";
     if(exReady){
       sfx("splash");
-      if(Math.random() < 0.35){
+      if(fishing.river && Math.random() < 0.55){
+        // river fish: the small ones are common, the two found only in Korea are rare
+        const w = [30, 24, 20, 12, 8, 6], tot = w.reduce((a, b)=> a + b, 0); let x = Math.random() * tot, k = 0;
+        while(x > w[k]){ x -= w[k]; k++; }
+        const rf = RIVER_FISH[Math.min(k, RIVER_FISH.length - 1)];
+        ex.riverDex = ex.riverDex || {}; const first = !ex.riverDex[rf.n];
+        ex.riverDex[rf.n] = (ex.riverDex[rf.n] || 0) + 1; saveEx();
+        n += 1; extra = ` · 강에서 ${rf.n}${josaIGa(rf.n)} 걸렸어요!` + (first ? " (새 강 물고기)" : "");
+      } else if(Math.random() < 0.35){
         const nm = TODAY_FISH[ex.todayFish] || TODAY_FISH[0];
         ex.fishDex[nm] = (ex.fishDex[nm] || 0) + 1; saveEx();
         n += 1; extra = ` · 오늘만 잡히는 ${nm}도 걸렸어요!`;
@@ -15631,7 +15641,7 @@ document.querySelectorAll(".tool, .bagtool").forEach(b=> b.addEventListener("cli
 
 /* ---------------- the gather button ---------------- */
 let gatherTarget = null;
-const GATHER_LABEL = { forest:"🪓 나무 베기", rock:"⛏️ 돌 캐기", bush:"🫐 열매 따기", cane:"🎋 사탕수수 베기" };
+const GATHER_LABEL = { forest:"🪓 나무 베기", rock:"⛏️ 돌 캐기", bush:"🫐 열매 따기", cane:"🎋 사탕수수 베기", river:"🎣 강에서 낚시" };
 
 /* ---- 💃 dancing: one tap starts the next dance, and the partner joins in a beat later;
    walking anywhere, or a second tap, ends it. Cats close by hop along. ---- */
@@ -15659,6 +15669,7 @@ danceBtn.addEventListener("pointerdown", (e)=> e.stopPropagation());
 danceBtn.addEventListener("click", (e)=>{ e.stopPropagation(); if(danceOn) stopDance(); else startDance(); });
 const gatherBtn = document.getElementById("gather-btn");
 function gatherOk(t, type){
+  if(type === "river") return !!riverSpot();
   if(type === "cane") return caneAt(t) && caneReady(t);
   if(type === "thicket") return !!t && t.type === "locked" && !!t.thicket && !t.clearing && !gmMode;
   return !!t && t.type === type && !t.stumpUntil && !t.felling && !(type === "bush" && t.berries === 0) && (type !== "farm" || !!t.farm);
@@ -15807,15 +15818,83 @@ function harvestCane(t){
   }, "leaf");
 }
 
+/* ---- 🌊 강 지역: once the village reaches level 50 and its east edge is fully opened, a river is found
+   running past the far side of the land, with a quiet far bank of trees. You fish it from the east edge
+   tiles, and it has its own six river fish (real Korean freshwater species) in its own notebook page.
+   It lies outside the land grid, so no one's map, house or field is changed by it. ---- */
+const RIVER_LEVEL = 50;
+const RIVER_FISH = [
+  { n:"피라미", note:"맑은 여울에 떼 지어 사는 작은 물고기예요. 여름이면 수컷 몸에 분홍빛 혼인색이 돌아요." },
+  { n:"갈겨니", note:"피라미와 닮았지만 눈이 크고 옆구리에 굵은 검은 띠가 있어요. 그늘진 물가를 좋아해요." },
+  { n:"모래무지", note:"모래 바닥에 몸을 묻고 있다가 모래째 먹이를 머금어 걸러 먹어요." },
+  { n:"은어", note:"바다에서 자라 봄에 강을 거슬러 올라와요. 돌에 붙은 이끼를 갉아 먹고, 수박 같은 냄새가 난다고 해요." },
+  { n:"꺽지", note:"우리나라에만 사는 물고기예요. 바위틈에 숨어 살고, 아가미 뚜껑에 파란 눈 같은 점이 있어요." },
+  { n:"쏘가리", note:"우리나라에만 사는 물고기예요. 표범 같은 얼룩무늬를 두르고 바위가 많은 깊은 여울에 살아요." },
+];
+function riverEdgeOpen(){ for(let gy=1; gy<GRID-1; gy++){ const t = tileAt(GRID - 1, gy); if(!t || t.type === "locked") return false; } return true; }
+function riverOpen(){ return (gmMode || level >= RIVER_LEVEL) && riverEdgeOpen(); }
+let riverGroup = null, riverFlecks = [];
+function buildRiver(){
+  if(riverGroup) return;
+  riverGroup = new THREE.Group();
+  const edge = (GRID - 1 - CENTER + 0.5) * TILE, len = GRID * TILE + 8, h = tileH(GRID - 1, Math.round(CENTER));
+  const bank = toonMat({ color:0x8fc46a }), mud = toonMat({ color:0x9c7d56 }), far = toonMat({ color:0x86bd66 });
+  const shore = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.3, len), mud); shore.position.set(edge + 0.3, h - 0.2, 0); riverGroup.add(shore);
+  const water = new THREE.Mesh(new THREE.BoxGeometry(TILE * 2.6, 0.1, len), MAT.water); water.position.set(edge + 0.6 + TILE * 1.3, h - 0.32, 0); riverGroup.add(water);
+  const fb = new THREE.Mesh(new THREE.BoxGeometry(TILE * 4, 0.5, len), far); fb.position.set(edge + 0.6 + TILE * 2.6 + TILE * 2, h - 0.12, 0); riverGroup.add(fb);
+  const fbm = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.4, len), bank); fbm.position.set(edge + 0.6 + TILE * 2.6 + 0.2, h - 0.15, 0); riverGroup.add(fbm);
+  const r = mulberry32(TERRAIN_SEED ^ 0x41fe);
+  for(let i=0;i<14;i++){
+    const t = makeTree(0.8 + r() * 0.5, r() < 0.6);
+    t.position.set(edge + 0.6 + TILE * 2.6 + 0.8 + r() * TILE * 3, h + 0.13, (r() - 0.5) * (len - 4)); t.rotation.y = r() * 6.28; riverGroup.add(t);
+  }
+  for(let i=0;i<10;i++){ const reed = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.02, 0.6, 5), toonMat({ color:0x7a9a4a })); reed.position.set(edge + 0.5 + r() * 0.3, h - 0.05, (r() - 0.5) * (len - 4)); riverGroup.add(reed); }
+  const fleckM = new THREE.MeshBasicMaterial({ color:0xffffff, transparent:true, opacity:0.55 });
+  for(let i=0;i<26;i++){ const f = new THREE.Mesh(new THREE.PlaneGeometry(0.28, 0.05), fleckM); f.rotation.x = -Math.PI / 2; f.position.set(edge + 0.8 + r() * TILE * 2.2, h - 0.26, (r() - 0.5) * len); riverGroup.add(f); riverFlecks.push(f); }
+  riverGroup.traverse(o=>{ if(o.isMesh){ o.receiveShadow = true; } });
+  riverGroup.userData.len = len;
+  scene.add(riverGroup);
+  // the wild grass and the old ring of trees step back from the water
+  const x0 = edge + 0.3, x1 = edge + 0.6 + TILE * 2.6 + 0.3;
+  if(wildBand){ const m = new THREE.Matrix4(), pp = new THREE.Vector3(), q = new THREE.Quaternion(), sc = new THREE.Vector3();
+    for(let i=0;i<wildBand.count;i++){ wildBand.getMatrixAt(i, m); m.decompose(pp, q, sc); if(pp.x > x0 && pp.x < x1){ sc.set(0, 0, 0); m.compose(pp, q, sc); wildBand.setMatrixAt(i, m); } }
+    wildBand.instanceMatrix.needsUpdate = true; }
+  sceneryGroup.children.forEach(o=>{ if(o.userData.ring && o.position.x > x0 - 1 && o.position.x < x1 + 0.5) o.visible = false; });
+}
+let riverChecked = false, riverT = 0;
+function stepRiver(dt){
+  riverT -= dt;
+  if(riverT <= 0){
+    riverT = 3;
+    const open = riverOpen();
+    if(open && !riverGroup){
+      buildRiver();
+      if(exReady && !ex.riverFound){ ex.riverFound = dayKey(); saveEx(); setTimeout(()=> toast("🌊 동쪽 끝에서 물소리가 들려요. 마을 너머로 강이 흐르고 있었어요!"), 600); }
+    }
+    if(riverGroup) riverGroup.visible = open;
+  }
+  if(riverGroup && riverGroup.visible){
+    const L = riverGroup.userData.len;
+    riverFlecks.forEach((f, i)=>{ f.position.z += dt * (0.7 + (i % 5) * 0.12); if(f.position.z > L / 2) f.position.z -= L; });
+  }
+}
+// standing on the east edge and facing out over the water brings up the river rod
+function riverSpot(){
+  if(!riverGroup || !riverGroup.visible || playerState.gx !== GRID - 1) return null;
+  if(Math.sin(player.rotation.y) < 0.55) return null;
+  return { gx: GRID, gy: playerState.gy, type:"river" };
+}
+
 function stepGather(dt){
   let g = gatherTarget;
   let show = false;
-  if(g && !gatherOk(tileAt(g.gx, g.gy), g.type)) g = gatherTarget = null;
+  if(g && !gatherOk(g.type === "river" ? null : tileAt(g.gx, g.gy), g.type)) g = gatherTarget = null;
   const idle = !playerState.target && !(playerState.path && playerState.path.length);
   if(!roomOpen && !fishing && idle && !playerSwimming()){
-    if(g && !g.auto && playerDistTo(g.gx, g.gy) > INTERACT_DIST + 0.25 && !pendingAction) g = gatherTarget = null;   // walked off somewhere else
-    if(!g || g.auto) g = gatherTarget = nearestGather();
-    if(g && playerDistTo(g.gx, g.gy) <= INTERACT_DIST + 0.25) show = true;
+    if(g && !g.auto && g.type !== "river" && playerDistTo(g.gx, g.gy) > INTERACT_DIST + 0.25 && !pendingAction) g = gatherTarget = null;   // walked off somewhere else
+    if(!g || g.auto) g = gatherTarget = riverSpot() ? Object.assign(riverSpot(), { auto:true }) : nearestGather();
+    if(g && g.type === "river") show = true;
+    if(g && g.type !== "river" && playerDistTo(g.gx, g.gy) <= INTERACT_DIST + 0.25) show = true;
   }
   if(show){
     const fa = g.type === "farm" ? farmAction(tileAt(g.gx, g.gy)) : null;
@@ -15831,6 +15910,7 @@ gatherBtn.addEventListener("click", (e)=>{
   e.stopPropagation();
   const g = gatherTarget;
   if(!g) return;
+  if(g.type === "river"){ if(riverSpot()){ startFishing(null, GRID, playerState.gy); if(fishing) fishing.river = true; } return; }
   const t = tileAt(g.gx, g.gy);
   if(!t || ((g.type === "thicket" || g.type === "cane") ? !gatherOk(t, g.type) : t.type !== g.type)) return;
   if(playerDistTo(g.gx, g.gy) > INTERACT_DIST + 0.3){ walkTo(findApproachTile(g.gx, g.gy), "near", { gx:g.gx, gy:g.gy }); return; }
@@ -15844,6 +15924,7 @@ gatherBtn.addEventListener("click", (e)=>{
 function stepPlayer(dt){
   stepGather(dt);
   stepWild(dt);
+  stepRiver(dt);
   stepLandView(dt);
   const joySteer = joyStep(dt);
   if(joySteer){}
@@ -17588,6 +17669,10 @@ function renderJournal(){
     if(shownCats.length < CAT_BREEDS.length) body.appendChild(row("❔", "다음 고양이", nextCatLevel() ? `레벨 ${nextCatLevel()}이 되면 마을에 와요` : "곧 마을에 와요"));
     section(body, `🎣 물고기 도감 ${Object.keys(ex.fishDex).length}/${TODAY_FISH.length}`);
     body.appendChild(txt("div", "room-note", TODAY_FISH.map(f=> ex.fishDex[f] ? `${f} ${ex.fishDex[f]}마리` : "???").join(" · ")));
+    { const rd = ex.riverDex || {};
+      section(body, `🌊 강 물고기 ${Object.keys(rd).length}/${RIVER_FISH.length}`);
+      if(!riverGroup){ body.appendChild(txt("div", "room-note", `레벨 ${RIVER_LEVEL}이 넘고 마을 동쪽 끝까지 땅을 열면, 그 너머에서 강을 찾을 수 있어요.`)); }
+      else RIVER_FISH.forEach(f=> body.appendChild(row(rd[f.n] ? "🐟" : "❔", rd[f.n] ? `${f.n} ${rd[f.n]}마리` : "???", rd[f.n] ? f.note : "동쪽 끝 땅에서 강을 바라보고 낚시해 보세요"))); }
     section(body, "📷 앨범");
     if(!album.length) body.appendChild(txt("div", "room-note", "고양이를 탭해서 사진 찍기를 누르면 여기에 모여요."));
     else {
