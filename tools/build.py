@@ -36,6 +36,50 @@ if old_sync in inner and "tgBusy || tgReloading) return;" not in inner:
     inner = inner.replace(old_sync, "async function tgSync(apply){\n  if(!sharedMode || tgBusy || tgReloading) return;", 1)
     print("tgSync: 다시 여는 중에는 저장하지 않게 막음")
 
+# 3-2) 실시간 멀티 연결 고리 (web/live.js가 씀). 고리 자리를 하나라도 못 찾으면 실시간 없이 그대로 둬요.
+LIVE = [
+  ("function stepCompanion(dt){", "function stepCompanion(dt){\n  if(window.__nanchoLive && window.__nanchoLive.drive(dt)) return;   // 웹판: 상대가 접속해 있으면 실제 움직임으로"),
+  ("function gainRes(key, amount){", "function gainRes(key, amount){\n  if(__nlRemote) return 0;   // 웹판: 상대 행동을 보여 줄 때는 내 자원이 늘지 않게"),
+  ("function toast(msg){", "function toast(msg){\n  if(__nlRemote) return;"),
+  ("function craftXp(n, why){", "function craftXp(n, why){\n  if(__nlRemote) return;"),
+  ("function buzz(p){ ", "function buzz(p){ if(__nlRemote) return; "),
+  ("function chopTree(rec){", "function chopTree(rec){\n  if(!__nlRemote && window.__nanchoLive) window.__nanchoLive.act(\"tree\", rec);"),
+  ("function mineRock(rec){", "function mineRock(rec){\n  if(!__nlRemote && window.__nanchoLive) window.__nanchoLive.act(\"rock\", rec);"),
+  ("function harvestBush(rec){", "function harvestBush(rec){\n  if(!__nlRemote && window.__nanchoLive) window.__nanchoLive.act(\"bush\", rec);"),
+  ("function clearThicket(rec){", "function clearThicket(rec){\n  if(!__nlRemote && window.__nanchoLive) window.__nanchoLive.act(\"thicket\", rec);"),
+  ("  tgRev = rev;\n}", "  tgRev = rev;\n  if(window.__nanchoLive) window.__nanchoLive.saved(rev);\n}"),
+]
+EXPOSE = """
+// ---- 웹판 실시간 멀티 고리 (tools/build.py가 넣음) ----
+var __nlRemote = false;
+window.__nanchoGame = {
+  get player(){ return player; }, get companion(){ return companion; },
+  get playerState(){ return playerState; }, get companionState(){ return companionState; },
+  get people(){ return people; }, get avatar(){ return currentAvatar; },
+  get me(){ return myPerson(); }, get shared(){ return sharedMode; }, get roomOpen(){ return roomOpen; },
+  get swimming(){ return playerSwimming(); }, get STRIDE(){ return STRIDE; },
+  get names(){ return PERSON_NAMES; },
+  poseHuman(){ return poseHuman.apply(null, arguments); }, poseSwim(){ return poseSwim.apply(null, arguments); },
+  swimY(){ return swimY.apply(null, arguments); }, inWaterAt(){ return inWaterAt.apply(null, arguments); },
+  turnToward(){ return turnToward.apply(null, arguments); },
+  tileAt(gx, gy){ return tileAt(gx, gy); },
+  chopTree(r){ return chopTree(r); }, mineRock(r){ return mineRock(r); }, harvestBush(r){ return harvestBush(r); }, clearThicket(r){ return clearThicket(r); },
+  reveal(gx, gy, type){ createTile(gx, gy, type); settleTerrain(); refreshFrontier(gx, gy); },
+  sync(){ return tgSync(false); }, toast(m){ toast(m); },
+  remote(fn){ const r = Math.random; __nlRemote = true; Math.random = ()=> 0.999; try{ return fn(); } finally{ Math.random = r; __nlRemote = false; } }
+};
+"""
+ok = all(inner.count(a) == 1 for a, _ in LIVE) and inner.count("\nanimate();\n") == 1
+if ok:
+    for a, b in LIVE:
+        inner = inner.replace(a, b, 1)
+    inner = inner.replace("\nanimate();\n", EXPOSE + "\nanimate();\n", 1)
+    print("실시간 멀티 고리를 넣었어요")
+else:
+    print("주의: 실시간 멀티 고리 자리를 다 찾지 못해서 이번에는 넣지 않았어요")
+    for a, _ in LIVE:
+        print("  ", inner.count(a), a[:40])
+
 # 4) 홈 화면 앱 태그와 웹 연결 스크립트 넣기
 HEAD = """<!-- 웹판 전용 (tools/build.py가 넣음) -->
 <link rel="manifest" href="manifest.webmanifest">
@@ -48,6 +92,8 @@ HEAD = """<!-- 웹판 전용 (tools/build.py가 넣음) -->
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
 <script src="web/config.js"></script>
 <script src="web/web-shim.js"></script>
+<script src="web/supabase.min.js" defer></script>
+<script src="web/live.js" defer></script>
 """
 i = inner.lower().find("</head>")
 assert i > 0, "</head>를 찾지 못했어요"

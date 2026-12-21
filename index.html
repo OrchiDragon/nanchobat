@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,shrink-to-fit=no,viewport-fit=cover">
 <title>난초밭의 파수꾼</title>
-<meta name="claude:search" content="난초밭의 파수꾼 — 3D 쿼터뷰(아이소메트릭) 마을 가꾸기 데모 게임. 부드러운 셀 셰이딩과 수채화 같은 색감, 바람에 일렁이는 풀, 푸른 공기 원근감이 있는 탁 트인 들판 풍경 속에서 영역을 넓히고, 나무를 베고 바위를 캐고, 연못을 파서 낚시하고, 오두막을 짓고, 토끼·사슴·여우·새와 친해진다. 레벨이 오를 때마다 고등어 코숏부터 치즈냥이, 턱시도, 샴, 러시안블루, 캘리코, 스코티시폴드까지 새 고양이 품종이 해금된다. Three.js 브라우저 게임, 클릭/탭으로 조작.">
+<meta name="claude:search" content="난초밭의 파수꾼 — 3D 쿼터뷰(아이소메트릭) 마을 가꾸기 데모 게임. 부드러운 셀 셰이딩과 수채화 같은 색감, 바람에 일렁이는 풀, 푸른 공기 원근감이 있는 탁 트인 들판 풍경 속에서 영역을 넓히고, 나무를 베고 바위를 캐고, 연못을 파서 낚시하고, 오두막을 짓고, 마을 고양이들과 친해진다. 레벨이 오를 때마다 고등어 코숏부터 치즈냥이, 턱시도, 샴, 러시안블루, 캘리코, 스코티시폴드까지 새 고양이 품종이 해금된다. Three.js 브라우저 게임, 클릭/탭으로 조작.">
 <style>
   :root{
     --bg:#9fc6ae; --panel:#fffaf0; --panel-border:#e2d6b8; --ink:#3b3024; --ink-soft:#6b5d47;
@@ -434,6 +434,8 @@
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
 <script src="web/config.js"></script>
 <script src="web/web-shim.js"></script>
+<script src="web/supabase.min.js" defer></script>
+<script src="web/live.js" defer></script>
 </head>
 <body>
 
@@ -690,6 +692,7 @@ function writeSave(state){
 
 /* ---------------- toast ---------------- */
 function toast(msg){
+  if(__nlRemote) return;
   const wrap = document.getElementById("toasts");
   const el = document.createElement("div");
   el.className = "toast";
@@ -2656,6 +2659,7 @@ function refreshFrontier(gx0, gy0){
   }
 }
 function clearThicket(rec){
+  if(!__nlRemote && window.__nanchoLive) window.__nanchoLive.act("thicket", rec);
   if(rec.clearing || rec.type !== "locked" || !rec.thicket) return;
   const rock = rec.thicket === "rock", wp = tileToWorld(rec.gx, rec.gy);
   rec.hp -= 1;
@@ -2688,12 +2692,7 @@ function clearThicket(rec){
     spawnFloatText(wp, "NEW!", "#fff2c2");
     updateResBar(); save();
     checkLevelUp();
-    if(Math.random() < 0.18){
-      const cats = ANIMAL_DEFS.filter(dd=> dd.key === "cat").slice(0, unlockedCatCount);
-      const def = pick(ANIMAL_DEFS.filter(dd=> dd.key !== "cat").concat(cats));
-      const nt = tiles[rec.gy][rec.gx];
-      if(nt.type !== "water"){ spawnAnimal(def, rec.gx, rec.gy); setTimeout(()=> toast(`${def.emoji} ${def.name}${josaIGa(def.name)} 숲에서 나왔어요`), 600); }
-    }
+    // new cats come only with a new level, one at a time
   })();
 }
 function regenWorld(){
@@ -3781,6 +3780,7 @@ function stepSwimRing(m, pos, k, v, dt){
 function playerSwimming(){ return playerSwim > 0.5 || inWaterAt(playerState.pos.x, playerState.pos.z); }
 
 function stepCompanion(dt){
+  if(window.__nanchoLive && window.__nanchoLive.drive(dt)) return;   // 웹판: 상대가 접속해 있으면 실제 움직임으로
   // walk a little behind and beside whoever is being controlled, easing in and out like a person would
   const fwdX = Math.sin(player.rotation.y), fwdZ = Math.cos(player.rotation.y);
   const tx = playerState.pos.x - fwdX*0.85 + fwdZ*0.55;
@@ -4243,7 +4243,7 @@ function initialAnimals(){
     used.add(spot.gx+","+spot.gy);
     spawnAnimal(def, spot.gx, spot.gy);
   }
-  const counts = level <= EARLY_LEVEL ? { rabbit:1, deer:1, bird:1 } : { rabbit:2, deer:1, fox:1, bird:1 };   // a quieter start
+  const counts = {};   // cats only: the other animals are no longer in the village
   Object.keys(counts).forEach(key=>{
     const def = ANIMAL_DEFS.find(d=>d.key===key);
     for(let i=0;i<counts[key]; i++) placeOne(def);
@@ -4389,6 +4389,7 @@ refreshFrontier();
 initialAnimals();
 
 function gainRes(key, amount){
+  if(__nlRemote) return 0;   // 웹판: 상대 행동을 보여 줄 때는 내 자원이 늘지 않게
   if(gmMode){ res[key] = 999; return amount; }
   const cap = CARRY_CAP[key];
   const before = res[key];
@@ -4943,6 +4944,7 @@ function stepFloaters(dt){
 function now(){ return performance.now()/1000; }
 
 function chopTree(rec){
+  if(!__nlRemote && window.__nanchoLive) window.__nanchoLive.act("tree", rec);
   if(rec.felling) return;   // already falling: no second harvest from the same tree
   rec.hp -= 1;
   buzz(rec.hp <= 0 ? 28 : 10);
@@ -4996,6 +4998,7 @@ function chopTree(rec){
 }
 
 function mineRock(rec){
+  if(!__nlRemote && window.__nanchoLive) window.__nanchoLive.act("rock", rec);
   rec.hp -= 1;
   buzz(14);
   const rock = rec.decor;
@@ -5027,6 +5030,7 @@ function mineRock(rec){
 }
 
 function harvestBush(rec){
+  if(!__nlRemote && window.__nanchoLive) window.__nanchoLive.act("bush", rec);
   const bush = rec.decor;
   bush.scale.setScalar(0.001);
   rec.decor = null;
@@ -5122,17 +5126,7 @@ function unlockTile(rec){
   landUnlockCount += 1;
   updateResBar(); save();
   checkLevelUp();
-  // occasionally a new (already-unlocked) animal wanders in from the unlocked land
-  if(Math.random() < 0.35){
-    const cats = ANIMAL_DEFS.filter(d=>d.key==="cat").slice(0, unlockedCatCount);
-    const pool = ANIMAL_DEFS.filter(d=>d.key!=="cat").concat(cats);
-    const def = pick(pool);
-    const t = tiles[rec.gy][rec.gx];
-    if(t.type !== "water"){
-      spawnAnimal(def, rec.gx, rec.gy);
-      setTimeout(()=> toast(`${def.emoji} ${def.name}${josaIGa(def.name)} 마을에 찾아왔어요`), 500);
-    }
-  }
+  // new cats come only with a new level, one at a time
 }
 
 /* ---------------- animal interaction ---------------- */
@@ -5675,6 +5669,7 @@ try{ const raw = lsGet(CRAFT_KEY); if(raw){ const c = JSON.parse(raw); if(c && t
 function saveCraft(){ try{ lsSet(CRAFT_KEY, JSON.stringify(craft)); }catch(e){} }
 function craftKnows(k){ return craft.learned.includes(k); }
 function craftXp(n, why){
+  if(__nlRemote) return;
   if(gmMode || !n) return;   // GM never earns progress
   craft.xp += n; saveCraft();
   if(craftOpen) renderCraft();
@@ -7812,9 +7807,9 @@ const FLOORS = [
   { name:"검은 대리석", color:0xffffff, tex:"marbleDark", rep:[4.5, 4.5], sw:0x3a3b40, fam:"marble" }, { name:"벽돌 바닥", color:0xffffff, tex:"brickClay", rep:[3.3, 3.3], sw:0xc98a5e, fam:"brick" },
 ];
 const DISHES = [
-  { k:"jam",   name:"베리잼",    ico:"🫙", need:{ food:3 },          likes:"berry", note:"토끼, 사슴, 파랑새가 좋아해요" },
+  { k:"jam",   name:"베리잼",    ico:"🫙", need:{ food:3 },          likes:"berry", note:"편지에 선물로 담아 보낼 수 있어요" },
   { k:"pie",   name:"베리 파이", ico:"🥧", need:{ food:3, wood:1 },  likes:"berry", note:"장작으로 구운 따끈한 파이" },
-  { k:"grill", name:"생선구이",  ico:"🍢", need:{ fish:1, wood:1 },  likes:"fish",  note:"고양이와 여우가 좋아해요" },
+  { k:"grill", name:"생선구이",  ico:"🍢", need:{ fish:1, wood:1 },  likes:"fish",  note:"고양이들이 좋아해요" },
   { k:"stew",  name:"생선 스튜", ico:"🍲", need:{ fish:2, food:1 },  likes:"fish",  note:"베리를 넣어 새콤하게 끓인 스튜" },
   { k:"skewer", name:"베리 생선 꼬치", ico:"🍡", need:{ fish:1, food:2 }, likes:"fish", note:"레벨 3 보상 요리 · 고양이들이 아주 좋아해요", lvl:3 },
   { k:"salad",  name:"숲속 꽃 샐러드", ico:"🥗", need:{ food:4 },        likes:"berry", note:"레벨 5 보상 요리 · 난초 꽃잎을 살짝 얹었어요", lvl:5 },
@@ -10906,16 +10901,15 @@ function exOpenDrift(){
 
 /* the day's guest: a cat breed you haven't unlocked yet drops by for the day */
 let guestSpawnedFor = "";
+const GUEST_LEVEL = 3;   // a quiet start: one cat at level 1, guests from level 3
 function spawnGuest(){
   if(guestSpawnedFor === ex.lastDay) return;
-  guestSpawnedFor = ex.lastDay;
   const cats = ANIMAL_DEFS.filter(d=> d.key === "cat");
+  const locked = cats.slice(unlockedCatCount);
+  if(level < GUEST_LEVEL || !locked.length){ ex.guestName = ""; return; }
+  guestSpawnedFor = ex.lastDay;
   let def = cats[ex.guest % cats.length];
-  if(ex.guest < unlockedCatCount){
-    const locked = cats.slice(unlockedCatCount);
-    if(locked.length) def = locked[ex.guest % locked.length];
-    else def = ANIMAL_DEFS.find(d=> d.key === "bird");
-  }
+  if(ex.guest < unlockedCatCount) def = locked[ex.guest % locked.length];
   const spots = openTilesWithin(UNLOCK_RADIUS + 2);
   const spot = spots.length ? spots[Math.floor(hash3(ex.guest, 3, 9) * spots.length)] : null;
   if(!spot) return;
@@ -11376,7 +11370,7 @@ function renderJournal(){
       body.appendChild(r);
     });
     section(body, "오늘 마을에서는");
-    body.appendChild(row("🐱", `오늘의 손님: ${ex.guestName || "곧 도착해요"}`, "다가가서 탭하면 인사하고 쓰다듬을 수 있어요"));
+    if(ex.guestName) body.appendChild(row((CAT_BREEDS.find(b=> b.name === ex.guestName) || {}).emoji || "🐱", `오늘의 손님: ${ex.guestName}`, "다가가서 탭하면 인사하고 쓰다듬을 수 있어요"));
     body.appendChild(row("🎣", `오늘만 잡히는 물고기: ${TODAY_FISH[ex.todayFish]}`, `낚시에 성공하면 가끔 걸려요 · 도감 ${Object.keys(ex.fishDex).length}/${TODAY_FISH.length}`));
     body.appendChild(row("🍾", ex.drift && ex.drift.open ? "떠밀려 온 병은 오늘 이미 주웠어요" : "물가에 반짝이는 병이 떠밀려 왔어요", ex.drift && ex.drift.open ? "내일 또 무언가 떠밀려 올 거예요" : "물가를 둘러보세요. 걸어가서 탭하면 열어 볼 수 있어요"));
     const per = periodOf(dayTime).key;
@@ -11668,7 +11662,7 @@ var SET = Object.assign({}, SET_DEF);
 try{ const raw = localStorage.getItem(SET_KEY); if(raw) Object.assign(SET, JSON.parse(raw)); }catch(e){}
 function saveSettings(){ try{ localStorage.setItem(SET_KEY, JSON.stringify(SET)); }catch(e){} }
 function camSens(){ return SET ? clamp(SET.cam, 0.4, 2.2) : 1; }
-function buzz(p){ if(!SET || !SET.vibe || !navigator.vibrate) return; try{ navigator.vibrate(p); }catch(e){} }
+function buzz(p){ if(__nlRemote) return; if(!SET || !SET.vibe || !navigator.vibrate) return; try{ navigator.vibrate(p); }catch(e){} }
 /* When the game is drawn inside another app's window on a phone, the page can be laid out wider than
    the phone's screen and then shrunk to fit, which makes every button tiny. Measure that and grow the
    buttons and panels back by the same amount, on top of the size picked in settings. */
@@ -11884,7 +11878,7 @@ function tgMerge(P, L, R, path){
       const pm = {}, lm = {}, rm = {}; Pa.forEach(o=> pm[tgKeyOf(o)] = o); L.forEach(o=> lm[tgKeyOf(o)] = o); R.forEach(o=> rm[tgKeyOf(o)] = o);
       const order = [...R.map(tgKeyOf), ...L.map(tgKeyOf).filter(k=> !(k in rm))];
       const out = [];
-      order.forEach(k=>{ const v = tgMerge(pm[k], lm[k], rm[k], path + "[]"); if(v !== undefined) out.push(v); });
+      order.forEach(k=>{ const v = (pm[k] === undefined && lm[k] !== undefined && rm[k] !== undefined && !tgEq(lm[k], rm[k])) ? rm[k] : tgMerge(pm[k], lm[k], rm[k], path + "[]"); if(v !== undefined) out.push(v); });
       return out;
     }
     if(/\.(fell|regrow)\.[^.]+$/.test(path)) return L;   // one tree's or rock's timer: keep it whole
@@ -11902,6 +11896,61 @@ function tgMerge(P, L, R, path){
     return out;
   }
   return L;
+}
+// two people building on the same spot while apart: whatever reached the shared village first stays,
+// the later one is taken down and everything spent on it comes back, with a note saying who was first
+function tgCostOfBuild(b){
+  if(!b) return {};
+  if(b.type === "well") return WELL_COST;
+  if(b.type === "campfire") return CAMPFIRE_COST;
+  if(b.type === "storage") return STORAGE_COST;
+  if(b.type === "cathouse"){ const d = catHouseDef(b.v); return (d && d.cost) || {}; }
+  return {};
+}
+function tgCostOfHouse(h){
+  const out = {}, top = clamp((h.lvl | 0) + (h.build ? 1 : 0), 0, HOUSE_LEVELS.length - 1);
+  for(let i=0;i<=top;i++){ const c = HOUSE_LEVELS[i].cost || {}; for(const k in c) out[k] = (out[k] || 0) + c[k]; }
+  return out;
+}
+function tgResolve(P, L, R, M){
+  const K = "woodland-demo-save-v1";
+  const ps = (P && P[K]) || {}, ls = (L && L[K]) || {}, rs = (R && R[K]) || {}, ms = M && M[K];
+  if(!ms) return [];
+  const occ = {};
+  const mark = (tiles, who)=> tiles.forEach(([x, y])=>{ occ[x + "," + y] = who; });
+  (rs.houses || []).forEach(h=>{ try{ mark(houseTilesOf(h), "house:" + h.id); }catch(e){} });
+  (rs.builds || []).forEach(b=>{ if(b && b.gx != null) mark([[b.gx, b.gy]], "build:" + b.gx + "," + b.gy + ":" + b.type); });
+  const pHouse = new Set((ps.houses || []).map(h=> h.id)), rHouse = new Set((rs.houses || []).map(h=> h.id));
+  const pBuild = new Set((ps.builds || []).map(b=> b.gx + "," + b.gy));
+  const GRIDN = ms.gridSize || GRID;
+  // ground the other one changed (a pond dug, land filled) counts as taken too
+  if(typeof rs.land === "string" && typeof ps.land === "string" && rs.land.length === ps.land.length)
+    for(let i=0;i<rs.land.length;i++) if(rs.land[i] !== ps.land[i] && !occ[(i % GRIDN) + "," + Math.floor(i / GRIDN)]) occ[(i % GRIDN) + "," + Math.floor(i / GRIDN)] = "land";
+  const giveBack = tiles=>{ if(typeof ms.land !== "string" || typeof rs.land !== "string") return; const a = ms.land.split(""); tiles.forEach(([x, y])=>{ const i = y * GRIDN + x; if(i >= 0 && i < a.length) a[i] = rs.land[i]; }); ms.land = a.join(""); };
+  const back = {}, what = [];
+  const refund = c=>{ for(const k in c) back[k] = (back[k] || 0) + c[k]; };
+  (ls.houses || []).forEach(h=>{
+    if(pHouse.has(h.id) || rHouse.has(h.id)) return;
+    let tiles = []; try{ tiles = houseTilesOf(h); }catch(e){ tiles = [[h.gx, h.gy]]; }
+    if(!tiles.some(([x, y])=> occ[x + "," + y])) return;
+    ms.houses = (ms.houses || []).filter(x=> x.id !== h.id);
+    giveBack(tiles);
+    refund(tgCostOfHouse(h)); what.push("집");
+  });
+  (ls.builds || []).forEach(b=>{
+    if(!b || b.gx == null || pBuild.has(b.gx + "," + b.gy)) return;
+    const o = occ[b.gx + "," + b.gy];
+    if(!o || o === "build:" + b.gx + "," + b.gy + ":" + b.type && tgEq((rs.builds || []).find(x=> x.gx === b.gx && x.gy === b.gy), b)) return;
+    // the merge already kept the first one on this tile; take ours away if it is still there
+    ms.builds = (ms.builds || []).filter(x=> !(x.gx === b.gx && x.gy === b.gy) || (rs.builds || []).some(r=> r.gx === x.gx && r.gy === x.gy));
+    if(!(rs.builds || []).some(r=> r.gx === b.gx && r.gy === b.gy)) giveBack([[b.gx, b.gy]]);
+    if(b.type === "farm") return;
+    refund(tgCostOfBuild(b)); what.push(b.type === "cathouse" ? "고양이 집" : (b.type === "storage" ? "보관함" : (b.type === "well" ? "우물" : "모닥불")));
+  });
+  if(!what.length) return [];
+  ms.res = ms.res || {};
+  for(const k in back) ms.res[k] = (ms.res[k] || 0) + back[k];
+  return what;
 }
 function tgHasProgress(L){
   const v = L && L["woodland-demo-save-v1"];
@@ -11940,6 +11989,8 @@ var tgReloading = false;
 function tgAfterBoot(){
   let note = null; try{ note = sessionStorage.getItem("tg:note"); sessionStorage.removeItem("tg:note"); }catch(e){}
   if(note) setTimeout(()=> toast(note === "solo" ? "🌿 이 휴대폰에서 혼자 한 진행은 '내 마을'에 그대로 옮겨 두었어요" : "📦 이 휴대폰에서 혼자 한 진행은 따로 보관해 두었어요"), 1500);
+  let clashNote = null; try{ clashNote = sessionStorage.getItem("tg:clash"); sessionStorage.removeItem("tg:clash"); }catch(e){}
+  if(clashNote) setTimeout(()=> showPanel({ title:"🏡 같은 자리였어요", body: clashNote, okText:"알겠어요" }), 1800);
   if(!showIntro()) setTimeout(exCheckLetters, 1200);
 }
 function tgReload(){
@@ -11958,6 +12009,7 @@ async function tgGet(){
 async function tgPush(data, rev){
   await tgDb.doc(TG_DOC).set({ rev, by: tgDevice(), at: Date.now(), data });
   tgRev = rev;
+  if(window.__nanchoLive) window.__nanchoLive.saved(rev);
 }
 // one round: send this phone's changes, take in the other's. apply: also show them now (reload)
 async function tgSync(apply){
@@ -11974,6 +12026,8 @@ async function tgSync(apply){
     if(!R) M = L;
     else if(!P){ M = R; if(tgHasProgress(L) && !tgEq(L, R)) tgKeepAside(L); }   // first time on this phone: take the village as it is
     else M = tgMerge(P, L, R, "");
+    let clash = [];
+    if(R && P){ try{ clash = tgResolve(P, L, R, M); }catch(e){ clash = []; } }
     if(!R || !tgEq(M, R)){
       const myRev = rRev + 1;
       await tgPush(M, myRev);
@@ -11983,6 +12037,12 @@ async function tgSync(apply){
     tgSetPushed(P ? L : M);
     tgLastAt = Date.now(); tgState = "on";
     tgPending = tgEq(M, L) ? null : M;
+    if(clash.length && tgPending){
+      // show the village as it really is right away, so nobody keeps building on a spot that is taken
+      const other = PERSON_NAMES[myPerson() === "a" ? "b" : "a"];
+      try{ sessionStorage.setItem("tg:clash", `🏡 같은 자리에 ${other}${josaIGa(other)} 먼저 지었어요. 내가 지은 ${[...new Set(clash)].join(", ")}${josaEunNeun([...new Set(clash)].slice(-1)[0])} 거두고 쓴 재료를 돌려받았어요`); }catch(e){}
+      apply = true;
+    }
     if(tgPending && (apply || !P)){ tgWriteLocal(tgPending); tgSetPushed(tgPending); tgPending = null; tgBusy = false; tgReload(); return; }
     tgChip(!!tgPending);
     if(apply) toast("🏡 함께 마을을 맞췄어요");
@@ -12047,6 +12107,25 @@ if(!sharedMode) document.getElementById("loading").style.display = "none";
 else setTimeout(()=>{ document.getElementById("loading").style.display = "none"; }, 9000);   // never wait longer than this
 tgBoot();
 
+
+// ---- 웹판 실시간 멀티 고리 (tools/build.py가 넣음) ----
+var __nlRemote = false;
+window.__nanchoGame = {
+  get player(){ return player; }, get companion(){ return companion; },
+  get playerState(){ return playerState; }, get companionState(){ return companionState; },
+  get people(){ return people; }, get avatar(){ return currentAvatar; },
+  get me(){ return myPerson(); }, get shared(){ return sharedMode; }, get roomOpen(){ return roomOpen; },
+  get swimming(){ return playerSwimming(); }, get STRIDE(){ return STRIDE; },
+  get names(){ return PERSON_NAMES; },
+  poseHuman(){ return poseHuman.apply(null, arguments); }, poseSwim(){ return poseSwim.apply(null, arguments); },
+  swimY(){ return swimY.apply(null, arguments); }, inWaterAt(){ return inWaterAt.apply(null, arguments); },
+  turnToward(){ return turnToward.apply(null, arguments); },
+  tileAt(gx, gy){ return tileAt(gx, gy); },
+  chopTree(r){ return chopTree(r); }, mineRock(r){ return mineRock(r); }, harvestBush(r){ return harvestBush(r); }, clearThicket(r){ return clearThicket(r); },
+  reveal(gx, gy, type){ createTile(gx, gy, type); settleTerrain(); refreshFrontier(gx, gy); },
+  sync(){ return tgSync(false); }, toast(m){ toast(m); },
+  remote(fn){ const r = Math.random; __nlRemote = true; Math.random = ()=> 0.999; try{ return fn(); } finally{ Math.random = r; __nlRemote = false; } }
+};
 
 animate();
 
