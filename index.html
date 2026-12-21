@@ -9467,6 +9467,7 @@ function unlockTile(rec){
 
 /* ---------------- animal interaction ---------------- */
 function feedAnimal(a){
+  if(!__nlRemote && window.__nanchoLive) window.__nanchoLive.pet(a, "feed");
   try{ people[currentAvatar].userData.cheer = 1.6; }catch(e){}
   const need = a.def.likes;
   // a home-cooked dish that this animal likes counts for much more than plain berries or fish
@@ -14411,6 +14412,7 @@ function stepAnimals(dt){
   stepHousewarming(dt);
   animals.forEach(a=>{
     const gait = GAITS[a.def.key] || GAITS.cat;
+    if(window.__nanchoLive && window.__nanchoLive.drivePet(a, gait, dt)) return;   // 웹판: 고양이도 함께 같은 자리·같은 동작으로
     let maxV = gait.v;
     const hwg = hwGuest(a);
     const shelter = !hwg && (a.def.key === "cat" && (rainOn || (exReady && a.prof && a.prof.bond >= 70 && exIsNight()))) ? shelterSpotFor(a) : null;
@@ -15346,6 +15348,7 @@ function exAfterFeed(a, dish){
   saveEx();
 }
 function petAnimal(a){
+  if(!__nlRemote && window.__nanchoLive) window.__nanchoLive.pet(a, "pet");
   const nowMs = Date.now();
   const last = a.prof ? a.prof.petAt : (a.petAt || 0);
   if(nowMs - last < 40000){
@@ -16478,7 +16481,8 @@ window.__nanchoGame = {
   get people(){ return people; }, get avatar(){ return currentAvatar; },
   get me(){ return myPerson(); }, get shared(){ return sharedMode; }, get roomOpen(){ return roomOpen; },
   get swimming(){ return playerSwimming(); }, get STRIDE(){ return STRIDE; },
-  get names(){ return PERSON_NAMES; },
+  get names(){ return PERSON_NAMES; }, get animals(){ return animals; },
+  poseAnimal(){ return poseAnimal.apply(null, arguments); }, worldToTile(){ return worldToTile.apply(null, arguments); },
   poseHuman(){ return poseHuman.apply(null, arguments); }, poseSwim(){ return poseSwim.apply(null, arguments); },
   swimY(){ return swimY.apply(null, arguments); }, inWaterAt(){ return inWaterAt.apply(null, arguments); },
   turnToward(){ return turnToward.apply(null, arguments); },

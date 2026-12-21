@@ -10,7 +10,7 @@
  */
 (function(){
   "use strict";
-  var live = { drive: function(){ return false; }, act: function(){}, saved: function(){} };
+  var live = { drive: function(){ return false; }, act: function(){}, saved: function(){}, drivePet: function(){ return false; }, pet: function(){} };
   window.__nanchoLive = live;
 
   var cfg = window.NANCHO_CONFIG || {};
@@ -22,6 +22,7 @@
   var SESSION = Math.random().toString(36).slice(2, 10);
   var G = null, me = null, other = null, send = function(){}, ready = false;
   var peer = null, wasLive = false, swimK = 0, lastSend = 0, lastSent = null, syncT = null;
+  var catStates = {}, catSent = {}, catFullAt = 0;
 
   function now(){ return Date.now(); }
   function hex(buf){ return Array.prototype.map.call(new Uint8Array(buf), function(b){ return ("0" + b.toString(16)).slice(-2); }).join(""); }
@@ -44,6 +45,8 @@
     if(m.k === "bye"){ if(peer) peer.at = 0; return; }
     if(m.k === "a") return replayAct(m);
     if(m.k === "rv") return replayReveal(m);
+    if(m.k === "c") return gotCats(m);
+    if(m.k === "cp") return gotPet(m);
     if(m.k === "s"){
       clearTimeout(syncT);
       syncT = setTimeout(function(){ try{ G.sync(); }catch(e){} }, 900);
@@ -162,6 +165,77 @@
     return true;
   };
 
+
+  /* ---------- 고양이도 함께 ----------
+   * 둘 다 마을에 있으면 미르 쪽 화면이 고양이 움직임을 정하고, 난초 쪽은 그 자리·동작을 그대로 따라 그려요.
+   * 난초가 쓰다듬거나 밥을 주면 미르 쪽 고양이도 기뻐하고, 그 모습이 다시 둘 화면에 같이 보여요.
+   * 한 사람만 있으면 고양이는 예전처럼 각자 화면에서 스스로 움직여요. */
+  function partnerLive(){ return !!(peer && peer.at && now() - peer.at < 7000); }
+  function catHost(){ return me === "a" && partnerLive(); }
+  function catFollower(){ return me === "b" && partnerLive(); }
+  function catList(){ var out = []; try{ (G.animals || []).forEach(function(a){ if(a && a.def && a.def.key === "cat" && a.mesh && a.pos) out.push(a); }); }catch(e){} return out; }
+
+  function gotCats(m){
+    if(!Array.isArray(m.c)) return;
+    var t = now();
+    m.c.forEach(function(c){
+      if(!c || typeof c.n !== "string") return;
+      var s = catStates[c.n] || (catStates[c.n] = {});
+      s.x = +c.x; s.z = +c.z; s.r = +c.r; s.v = +c.v || 0; s.i = !!c.i; s.h = !!c.h; s.p = !!c.p; s.at = t;
+    });
+    // 바뀌지 않은 고양이는 보내지 않으니, 받은 지 오래되지 않았다면 그대로 살아 있는 것으로 봐요
+    if(m.full) Object.keys(catStates).forEach(function(n){ catStates[n].seen = t; });
+  }
+  function gotPet(m){
+    if(!catHost()) return;
+    catList().forEach(function(a){
+      if(a.def.name === m.n){ a.happyT = Math.max(a.happyT || 0, 2.2); if(m.t === "feed") a._hop = Math.max(a._hop || 0, 1); a.idle = 0; }
+    });
+  }
+  live.pet = function(a, how){
+    if(!ready || !a || !a.def || a.def.key !== "cat") return;
+    if(catFollower()) send({ k: "cp", n: a.def.name, t: how === "feed" ? "feed" : "pet" });
+  };
+
+  function tickCats(){
+    if(!ready || !G || !catHost()) return;
+    var t = now(), full = t - catFullAt > 3000, list = [];
+    catList().forEach(function(a){
+      var c = { n: a.def.name, x: +a.pos.x.toFixed(2), z: +a.pos.z.toFixed(2), r: +a.mesh.rotation.y.toFixed(2),
+        v: +((a.vel || 0).toFixed(2)), i: (a.idle || 0) > 2.5 ? 1 : 0, h: (a.happyT || 0) > 0.2 ? 1 : 0, p: (a._hop || 0) > 0.5 ? 1 : 0 };
+      var o = catSent[c.n];
+      if(full || !o || Math.abs(o.x - c.x) > 0.04 || Math.abs(o.z - c.z) > 0.04 || Math.abs(o.r - c.r) > 0.15 ||
+         o.i !== c.i || o.h !== c.h || o.p !== c.p || (o.v > 0.05) !== (c.v > 0.05)){
+        list.push(c); catSent[c.n] = c;
+      }
+    });
+    if(full) catFullAt = t;
+    if(list.length) send({ k: "c", c: list, full: full ? 1 : 0 });
+  }
+
+  live.drivePet = function(a, gait, dt){
+    if(!G || !a || !a.def || a.def.key !== "cat" || !catFollower()) return false;
+    var s = catStates[a.def.name];
+    if(!s || now() - Math.max(s.at || 0, s.seen || 0) > 4500) return false;
+    var dx = s.x - a.pos.x, dz = s.z - a.pos.z, d = Math.sqrt(dx * dx + dz * dz), step = 0;
+    if(d > 5){ a.pos.x = s.x; a.pos.z = s.z; }
+    else if(d > 0.001){ var k = 1 - Math.exp(-dt * 7); step = d * k; a.pos.x += dx * k; a.pos.z += dz * k; }
+    var speed = dt > 0 ? step / dt : 0;
+    a.vel = (a.vel || 0) + (speed - (a.vel || 0)) * (1 - Math.exp(-dt * 6));
+    a.phase = (a.phase || 0) + step / ((gait && gait.stride) || 0.3) * Math.PI * 2;
+    var turnRate = 0;
+    try{ turnRate = G.turnToward(a.mesh, s.r, dt, 8) || 0; }catch(e){}
+    if(s.i) a.idle = Math.max(a.idle || 0, 3);
+    else if(a.vel > 0.05) a.idle = 0;
+    else a.idle = Math.min((a.idle || 0) + dt, 2.0);
+    if(s.h) a.happyT = Math.max(a.happyT || 0, 0.4);
+    if(s.p) a._hop = Math.max(a._hop || 0, 0.7);
+    try{ var tt = G.worldToTile(a.pos.x, a.pos.z); a.gx = tt.gx; a.gy = tt.gy; }catch(e){}
+    if(a.target && a.target.set) a.target.set(a.pos.x, 0, a.pos.z);   // 혼자가 되면 그 자리에서 다시 스스로 움직여요
+    try{ G.poseAnimal(a, gait, turnRate, dt); }catch(e){}
+    return true;
+  };
+
   /* ---------- 연결 ---------- */
   function start(){
     me = G.me; other = me === "a" ? "b" : "a";
@@ -189,6 +263,7 @@
         window.__nanchoLiveChannel = ch;
       }
       setInterval(tickSend, 110);
+      setInterval(tickCats, 320);
       document.addEventListener("visibilitychange", function(){
         if(document.visibilityState === "hidden") send({ k: "bye" });
         else { lastSent = null; lastSend = 0; }

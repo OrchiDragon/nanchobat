@@ -49,6 +49,10 @@ LIVE = [
   ("function mineRock(rec){", "function mineRock(rec){\n  if(!__nlRemote && window.__nanchoLive) window.__nanchoLive.act(\"rock\", rec);"),
   ("function harvestBush(rec){", "function harvestBush(rec){\n  if(!__nlRemote && window.__nanchoLive) window.__nanchoLive.act(\"bush\", rec);"),
   ("function clearThicket(rec){", "function clearThicket(rec){\n  if(!__nlRemote && window.__nanchoLive) window.__nanchoLive.act(\"thicket\", rec);"),
+  ("    const gait = GAITS[a.def.key] || GAITS.cat;\n    let maxV = gait.v;\n    const hwg = hwGuest(a);",
+   "    const gait = GAITS[a.def.key] || GAITS.cat;\n    if(window.__nanchoLive && window.__nanchoLive.drivePet(a, gait, dt)) return;   // 웹판: 고양이도 함께 같은 자리·같은 동작으로\n    let maxV = gait.v;\n    const hwg = hwGuest(a);"),
+  ("function petAnimal(a){", "function petAnimal(a){\n  if(!__nlRemote && window.__nanchoLive) window.__nanchoLive.pet(a, \"pet\");"),
+  ("function feedAnimal(a){", "function feedAnimal(a){\n  if(!__nlRemote && window.__nanchoLive) window.__nanchoLive.pet(a, \"feed\");"),
   ("  tgRev = rev;\n}", "  tgRev = rev;\n  if(window.__nanchoLive) window.__nanchoLive.saved(rev);\n}"),
 ]
 EXPOSE = """
@@ -60,7 +64,8 @@ window.__nanchoGame = {
   get people(){ return people; }, get avatar(){ return currentAvatar; },
   get me(){ return myPerson(); }, get shared(){ return sharedMode; }, get roomOpen(){ return roomOpen; },
   get swimming(){ return playerSwimming(); }, get STRIDE(){ return STRIDE; },
-  get names(){ return PERSON_NAMES; },
+  get names(){ return PERSON_NAMES; }, get animals(){ return animals; },
+  poseAnimal(){ return poseAnimal.apply(null, arguments); }, worldToTile(){ return worldToTile.apply(null, arguments); },
   poseHuman(){ return poseHuman.apply(null, arguments); }, poseSwim(){ return poseSwim.apply(null, arguments); },
   swimY(){ return swimY.apply(null, arguments); }, inWaterAt(){ return inWaterAt.apply(null, arguments); },
   turnToward(){ return turnToward.apply(null, arguments); },
