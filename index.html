@@ -5546,12 +5546,14 @@ function limitSlopes(A, fixed, sweeps){
   HC.set(HB);
 })();
 function cornerH(cx, cy){ return HC[clamp(cy,0,GRID)*CN + clamp(cx,0,GRID)]; }
+const GROUND_TOP = 0.15;
 function groundH(x, z){
   const fx = clamp(x / TILE + CENTER + 0.5, 0, GRID), fz = clamp(z / TILE + CENTER + 0.5, 0, GRID);
   const i = Math.min(Math.floor(fx), GRID-1), j = Math.min(Math.floor(fz), GRID-1);
   const u = fx - i, v = fz - j;
   const a = HC[j*CN+i], b = HC[j*CN+i+1], c = HC[(j+1)*CN+i], d = HC[(j+1)*CN+i+1];
-  return (a*(1-u) + b*u)*(1-v) + (c*(1-u) + d*u)*v;
+  // the top of the ground: each tile's top face sits GROUND_TOP above its corner heights, so feet and paws stand on it
+  return (a*(1-u) + b*u)*(1-v) + (c*(1-u) + d*u)*v + GROUND_TOP;
 }
 function tileH(gx, gy){ return (cornerH(gx,gy) + cornerH(gx+1,gy) + cornerH(gx,gy+1) + cornerH(gx+1,gy+1)) / 4; }
 function cornerNormal(cx, cy, out){
@@ -7132,7 +7134,7 @@ function rebuildGrass(){
         const d = Math.sqrt(ox*ox + oz*oz);
         if(d < 0.5){ const k = 0.5 / Math.max(d, 0.01); ox *= k; oz *= k; }
       }
-      setBlade(grassMesh, n++, c.x+ox, 0.15 + groundH(c.x+ox, c.z+oz), c.z+oz, hash3(gx+3,gy+9,i), hash3(i,gx+5,gy), hash3(gx+11,i,gy+2));
+      setBlade(grassMesh, n++, c.x+ox, groundH(c.x+ox, c.z+oz), c.z+oz, hash3(gx+3,gy+9,i), hash3(i,gx+5,gy), hash3(gx+11,i,gy+2));
     }
   }
   grassMesh.count = n;
@@ -11876,7 +11878,7 @@ function stepShafts(dt, golden){
     ud.k = lerp(ud.k, want * fade * (i === 2 ? 0.7 : 1), 1 - Math.exp(-dt * 1.5));
     m.visible = ud.k > 0.01;
     if(!m.visible) return;
-    const gy = groundH(ud.ox, ud.oz) + 0.15;
+    const gy = groundH(ud.ox, ud.oz);
     m.quaternion.setFromUnitVectors(_up, _sunDir);
     m.position.set(ud.ox, gy, ud.oz).addScaledVector(_sunDir, 9);
     m.material.uniforms.uK.value = ud.k * 0.16;
@@ -11909,7 +11911,7 @@ function stepSplashes(dt){
       const t = worldToTile(sp.x, sp.z);
       const tile = t && tileAt(t.gx, t.gy);
       if(tile && tile.type === "water") sp.y = tileH(t.gx, t.gy) + 0.085;
-      else if(tile && tile.type !== "locked" && tile.type !== "house" && tile.type !== "housepart") sp.y = groundH(sp.x, sp.z) + 0.155;
+      else if(tile && tile.type !== "locked" && tile.type !== "house" && tile.type !== "housepart") sp.y = groundH(sp.x, sp.z) + 0.005;
       else sp.y = -50;
     }
     const f = sp.age / sp.life;
@@ -14695,7 +14697,7 @@ function stepFish(dt){
     const amp = 0.18 + f.vel * 0.5;
     f.mesh.userData.back.rotation.y = Math.sin(f.phase) * amp * 0.6;
     f.mesh.userData.tailP.rotation.y = Math.sin(f.phase - 1.1) * amp * 1.3;
-    f.mesh.position.set(f.pos.x, groundH(f.c.x, f.c.z) - 0.035 + Math.sin(f.phase * 0.3) * 0.008, f.pos.z);
+    f.mesh.position.set(f.pos.x, groundH(f.c.x, f.c.z) - GROUND_TOP - 0.035 + Math.sin(f.phase * 0.3) * 0.008, f.pos.z);
     // the side fins paddle when the fish is slow
     (f.mesh.userData.pect || []).forEach(pf=>{
       pf.rotation.y = pf.userData.side * (0.25 + Math.sin(f.phase * 1.7) * (0.35 - Math.min(f.vel, 0.6) * 0.4));
