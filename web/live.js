@@ -46,6 +46,7 @@
     if(m.k === "a") return replayAct(m);
     if(m.k === "rv") return replayReveal(m);
     if(m.k === "c") return gotCats(m);
+    if(m.k === "t" || m.k === "e") return gotChat(m);
     if(m.k === "cp") return gotPet(m);
     if(m.k === "s"){
       clearTimeout(syncT);
@@ -236,6 +237,145 @@
     return true;
   };
 
+
+  /* ---------- 채팅과 이모지 ----------
+   * 둘이 함께 마을에 있을 때만 💬 버튼이 보여요. 짧은 말이나 이모지를 보내면
+   * 보낸 사람 머리 위에 말풍선이 잠깐 떠요. 이모지를 보내면 캐릭터가 신나서 몸을 들썩여요.
+   * 받은 말은 글자 그대로만 보여 줘요(HTML로 해석하지 않아요). 대화는 이 기기에 최근 30개만 남아요. */
+  var EMOJIS = ["👋", "❤️", "😊", "😂", "🥺", "😴", "👍", "🐱", "🌸", "🐉", "✨", "🍓"];
+  var LOG_KEY = "nancho-chat-log", chatOpen = false, unread = 0, lastChatAt = 0, bubbles = { a: null, b: null };
+  var ui = {};
+  function chatLog(){ try{ return JSON.parse(localStorage.getItem(LOG_KEY) || "[]") || []; }catch(e){ return []; } }
+  function pushLog(who, kind, text){
+    var log = chatLog(); log.push({ w: who, k: kind, t: text, at: now() });
+    while(log.length > 30) log.shift();
+    try{ localStorage.setItem(LOG_KEY, JSON.stringify(log)); }catch(e){}
+    renderLog();
+  }
+  function cleanText(t){ return String(t == null ? "" : t).replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, 80); }
+  function nameOf(w){ try{ return G.names[w]; }catch(e){ return w === "a" ? "미르" : "난초"; } }
+  function cheer(w){ try{ G.people[w].userData.cheer = 1.6; }catch(e){} }
+
+  function gotChat(m){
+    var text = m.k === "e" ? (EMOJIS.indexOf(m.t) >= 0 ? m.t : "") : cleanText(m.t);
+    if(!text) return;
+    showBubble(other, text, m.k);
+    if(m.k === "e") cheer(other);
+    pushLog(other, m.k, text);
+    if(!chatOpen){ unread++; paintBtn(); }
+  }
+  function sendChat(kind, text){
+    if(!ready || !partnerLive()) return false;
+    var t = now(); if(t - lastChatAt < 350) return false; lastChatAt = t;
+    text = kind === "e" ? text : cleanText(text);
+    if(!text) return false;
+    send({ k: kind, t: text });
+    showBubble(me, text, kind);
+    if(kind === "e") cheer(me);
+    pushLog(me, kind, text);
+    return true;
+  }
+
+  var CSS = ".nl-btn{position:fixed;z-index:30;left:max(12px,env(safe-area-inset-left,0px));top:46%;width:50px;height:50px;border-radius:50%;" +
+    "border:2px solid #e2d6b8;background:rgba(255,250,240,.95);font-size:24px;box-shadow:0 4px 14px rgba(0,0,0,.18);display:none;padding:0;cursor:pointer}" +
+    ".nl-btn .nl-badge{position:absolute;top:-4px;right:-4px;min-width:18px;height:18px;border-radius:9px;background:#e8935a;color:#fff;font:600 11px/18px -apple-system,sans-serif;padding:0 4px;display:none}" +
+    ".nl-panel{position:fixed;z-index:31;left:max(70px,calc(env(safe-area-inset-left,0px) + 70px));top:50%;transform:translateY(-50%);width:min(300px,calc(100vw - 96px));max-height:min(380px,82vh);" +
+    "background:#fffaf0;border:2px solid #e2d6b8;border-radius:16px;box-shadow:0 8px 24px rgba(0,0,0,.22);display:none;flex-direction:column;font:14px -apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo',sans-serif;color:#3b3024;overflow:hidden}" +
+    ".nl-head{display:flex;align-items:center;justify-content:space-between;padding:8px 10px 4px;font-weight:600}.nl-x{border:0;background:none;font-size:18px;padding:2px 6px;color:#6b5d47}" +
+    ".nl-emo{display:grid;grid-template-columns:repeat(6,1fr);gap:4px;padding:4px 8px}.nl-emo button{border:0;background:#f3ead6;border-radius:10px;font-size:20px;padding:5px 0}" +
+    ".nl-log{flex:1;overflow:auto;padding:4px 10px;min-height:60px}.nl-row{margin:3px 0;line-height:1.35;word-break:break-word}.nl-row b{color:#6b5d47;font-weight:600;margin-right:4px}" +
+    ".nl-in{display:flex;gap:6px;padding:8px;border-top:1px solid #efe4cb}.nl-in input{flex:1;min-width:0;border:2px solid #e2d6b8;border-radius:10px;padding:8px;font:inherit;font-size:16px}" +
+    ".nl-in button{border:0;border-radius:10px;background:#e8935a;color:#fff;font:inherit;font-weight:600;padding:0 12px}.nl-in button:disabled{opacity:.45}" +
+    ".nl-note{padding:0 10px 6px;color:#8a7a60;font-size:12px}" +
+    ".nl-bub{position:fixed;z-index:25;transform:translate(-50%,-100%);max-width:180px;background:#fffaf0;border:2px solid #e2d6b8;border-radius:14px;padding:5px 10px;" +
+    "font:14px -apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo',sans-serif;color:#3b3024;box-shadow:0 3px 10px rgba(0,0,0,.18);pointer-events:none;white-space:normal;word-break:break-word;text-align:center;transition:opacity .3s}" +
+    ".nl-bub.emo{font-size:30px;padding:2px 8px;background:rgba(255,250,240,.9)}" +
+    ".nl-bub:after{content:'';position:absolute;left:50%;bottom:-8px;margin-left:-6px;border:6px solid transparent;border-top-color:#e2d6b8}";
+
+  function el(tag, cls, text){ var e = document.createElement(tag); if(cls) e.className = cls; if(text != null) e.textContent = text; return e; }
+  function stopAll(node){ ["pointerdown","pointerup","touchstart","touchend","mousedown","click","wheel","keydown","keyup"].forEach(function(ev){ node.addEventListener(ev, function(e){ e.stopPropagation(); }, { passive: true }); }); }
+
+  function buildUI(){
+    var st = el("style"); st.textContent = CSS; document.head.appendChild(st);
+    ui.btn = el("button", "nl-btn", "💬"); ui.btn.setAttribute("aria-label", "채팅");
+    ui.badge = el("span", "nl-badge"); ui.btn.appendChild(ui.badge);
+    ui.panel = el("div", "nl-panel");
+    var head = el("div", "nl-head"); ui.title = el("span", null, ""); var x = el("button", "nl-x", "✕"); x.setAttribute("aria-label", "닫기");
+    head.appendChild(ui.title); head.appendChild(x);
+    var emo = el("div", "nl-emo");
+    EMOJIS.forEach(function(e){ var b = el("button", null, e); b.addEventListener("click", function(){ sendChat("e", e); }); emo.appendChild(b); });
+    ui.log = el("div", "nl-log");
+    ui.note = el("div", "nl-note", "");
+    var row = el("div", "nl-in"); ui.input = el("input"); ui.input.maxLength = 80; ui.input.placeholder = "짧게 말 걸기";
+    ui.input.setAttribute("enterkeyhint", "send");
+    ui.sendBtn = el("button", null, "보내기");
+    row.appendChild(ui.input); row.appendChild(ui.sendBtn);
+    [head, emo, ui.log, ui.note, row].forEach(function(n){ ui.panel.appendChild(n); });
+    stopAll(ui.panel); stopAll(ui.btn);
+    document.body.appendChild(ui.btn); document.body.appendChild(ui.panel);
+    function doSend(){ if(sendChat("t", ui.input.value)) ui.input.value = ""; }
+    ui.sendBtn.addEventListener("click", doSend);
+    ui.input.addEventListener("keydown", function(e){ if(e.key === "Enter" && !e.isComposing){ e.preventDefault(); doSend(); } });
+    ui.btn.addEventListener("click", function(){ setOpen(!chatOpen); });
+    x.addEventListener("click", function(){ setOpen(false); });
+    renderLog();
+    setInterval(paintBtn, 600);
+    requestAnimationFrame(placeBubbles);
+  }
+  function setOpen(v){
+    chatOpen = v; ui.panel.style.display = v ? "flex" : "none";
+    if(v){ unread = 0; ui.log.scrollTop = ui.log.scrollHeight; }
+    paintBtn();
+  }
+  function paintBtn(){
+    if(!ui.btn) return;
+    var live = ready && partnerLive();
+    ui.btn.style.display = (live || chatOpen) ? "block" : "none";
+    ui.badge.style.display = unread > 0 ? "block" : "none"; ui.badge.textContent = unread > 9 ? "9+" : String(unread);
+    ui.title.textContent = (other === "a" ? "🐉 " : "🌸 ") + nameOf(other) + "에게";
+    ui.sendBtn.disabled = !live;
+    ui.note.textContent = live ? "" : nameOf(other) + "가 마을에 들어오면 보낼 수 있어요";
+    ui.note.style.display = live ? "none" : "block";
+  }
+  function renderLog(){
+    if(!ui.log) return;
+    ui.log.textContent = "";
+    chatLog().forEach(function(r){
+      var d = el("div", "nl-row"); var b = el("b", null, nameOf(r.w)); d.appendChild(b); d.appendChild(document.createTextNode(r.t)); ui.log.appendChild(d);
+    });
+    ui.log.scrollTop = ui.log.scrollHeight;
+  }
+
+  function showBubble(w, text, kind){
+    var old = bubbles[w]; if(old && old.node) old.node.remove();
+    var node = el("div", "nl-bub" + (kind === "e" ? " emo" : ""), text);
+    document.body.appendChild(node);
+    bubbles[w] = { node: node, until: now() + (kind === "e" ? 3500 : Math.min(9000, 3500 + text.length * 120)) };
+  }
+  var V3 = null;
+  function placeBubbles(){
+    requestAnimationFrame(placeBubbles);
+    if(!G) return;
+    ["a", "b"].forEach(function(w){
+      var b = bubbles[w]; if(!b) return;
+      var left = b.until - now();
+      if(left <= 0){ b.node.remove(); bubbles[w] = null; return; }
+      b.node.style.opacity = left < 400 ? String(left / 400) : "1";
+      try{
+        var obj = (w === G.avatar) ? G.player : G.companion;
+        var cam = G.camera, cv = G.canvas;
+        if(!V3) V3 = new window.THREE.Vector3();
+        V3.copy(obj.position); V3.y += 2.0;
+        V3.project(cam);
+        var r = cv.getBoundingClientRect();
+        var x = r.left + (V3.x + 1) / 2 * r.width, y = r.top + (1 - V3.y) / 2 * r.height;
+        var hidden = V3.z > 1 || (w !== G.avatar && G.companion.visible === false);
+        x = Math.max(r.left + 40, Math.min(r.right - 40, x)); y = Math.max(r.top + 60, Math.min(r.bottom - 10, y));
+        b.node.style.left = x + "px"; b.node.style.top = y + "px"; b.node.style.visibility = hidden ? "hidden" : "visible";
+      }catch(e){}
+    });
+  }
+
   /* ---------- 연결 ---------- */
   function start(){
     me = G.me; other = me === "a" ? "b" : "a";
@@ -264,6 +404,7 @@
       }
       setInterval(tickSend, 110);
       setInterval(tickCats, 320);
+      try{ buildUI(); }catch(e){}
       document.addEventListener("visibilitychange", function(){
         if(document.visibilityState === "hidden") send({ k: "bye" });
         else { lastSent = null; lastSend = 0; }
