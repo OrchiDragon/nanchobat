@@ -98,6 +98,15 @@
   #gather-btn.show{ display:flex; animation:gpop .22s ease-out; }
   #gather-btn:active{ transform:scale(0.94); background:rgba(255,255,255,.48); }
   body.tools-folded #gather-btn{ bottom:calc(max(14px, env(safe-area-inset-bottom,0px)) + 58px); }
+  /* 💃 dance: a small glass button in the bottom-left corner, opposite the gather button */
+  #dance-btn{ position:fixed; left:max(12px, env(safe-area-inset-left,0px)); bottom:calc(max(14px, env(safe-area-inset-bottom,0px)) + 92px + 212px); z-index:6;
+    display:flex; align-items:center; gap:4px; border-radius:18px; padding:10px 13px; font:inherit; font-size:14px; font-weight:800;
+    background:rgba(255,255,255,.32); color:#2b2418; border:1px solid rgba(255,255,255,.6);
+    -webkit-backdrop-filter:blur(12px) saturate(1.4); backdrop-filter:blur(12px) saturate(1.4);
+    box-shadow:0 6px 22px rgba(30,40,30,.18), inset 0 1px 0 rgba(255,255,255,.7); pointer-events:auto; cursor:pointer; touch-action:manipulation; -webkit-tap-highlight-color:transparent; }
+  #dance-btn.on{ background:rgba(255,226,150,.7); }
+  #dance-btn:active{ transform:scale(0.94); }
+  body.room-open #dance-btn, body.closet-open #dance-btn, body.fishing #dance-btn{ display:none; }
   @keyframes gpop{ from{ transform:scale(0.7); opacity:0; } to{ transform:scale(1); opacity:1; } }
   #tools-fold{ pointer-events:auto; align-self:flex-end; margin-right:6px; border:1px solid var(--panel-border); background:var(--panel); color:var(--ink);
     border-radius:14px; padding:8px 10px; font:inherit; font-size:12px; font-weight:800; box-shadow:var(--shadow); cursor:pointer; -webkit-tap-highlight-color:transparent; }
@@ -268,7 +277,7 @@
   .craft-row.locked{opacity:.55;}
   .craft-row.done b::after{content:" ✓"; color:var(--accent);}
   .craft-row.learning b::after{content:" ⏳";}
-  .ui-scaled .hud, .ui-scaled #toolbar, .ui-scaled .toast-wrap, .ui-scaled #panel, .ui-scaled #closet, .ui-scaled #room, .ui-scaled #journal, .ui-scaled #settings, .ui-scaled #stash, .ui-scaled #craft, .ui-scaled #fish-wrap, .ui-scaled #gather-btn, .ui-scaled #photo-btn, .ui-scaled #save-badge, .ui-scaled #sleep-veil > *{zoom:var(--ui-zoom,1);}
+  .ui-scaled .hud, .ui-scaled #toolbar, .ui-scaled .toast-wrap, .ui-scaled #panel, .ui-scaled #closet, .ui-scaled #room, .ui-scaled #journal, .ui-scaled #settings, .ui-scaled #stash, .ui-scaled #craft, .ui-scaled #fish-wrap, .ui-scaled #gather-btn, .ui-scaled #dance-btn, .ui-scaled #photo-btn, .ui-scaled #save-badge, .ui-scaled #sleep-veil > *{zoom:var(--ui-zoom,1);}
   .ui-scaled #skychip{ max-width:calc((100vw - 32px) / var(--ui-zoom,1)); }
   #full-btn{ display:none; }
   .can-full #full-btn{ display:flex; }
@@ -368,6 +377,7 @@
     .tool .ico, .bagtool .ico{ font-size:18px; }
     #hint{ bottom:max(10px, env(safe-area-inset-bottom,0px)); max-width:min(60vw,420px); }
     #gather-btn, body.tools-folded #gather-btn{ bottom:max(16px, env(safe-area-inset-bottom,0px)); right:calc(max(10px, env(safe-area-inset-right,0px)) + 76px); }
+    #dance-btn{ bottom:max(16px, env(safe-area-inset-bottom,0px)); }
     #tools-fold{ align-self:center; margin:0 0 6px 0; }
     #toolbar{ flex-direction:column; align-items:center; }
     #fish-wrap{ bottom:64px; }
@@ -414,6 +424,7 @@
     #camctl button{ width:30px; height:30px; font-size:15px; }
     #hint{ bottom:max(8px, env(safe-area-inset-bottom,0px)); font-size:11.5px; padding:6px 12px; max-width:min(50vw,380px); line-height:1.4; }
     #gather-btn, body.tools-folded #gather-btn{ right:calc(max(8px, env(safe-area-inset-right,0px)) + 60px); bottom:max(10px, env(safe-area-inset-bottom,0px)); padding:10px 14px; font-size:14px; }
+    #dance-btn{ bottom:calc(max(8px, env(safe-area-inset-bottom,0px)) + 44px); padding:7px 10px; font-size:13px; }
     #tg-chip, #land-legend{ top:calc(max(6px, env(safe-area-inset-top,0px)) + 66px); }
     #photo-btn{ right:calc(max(8px, env(safe-area-inset-right,0px)) + 60px); padding:8px 14px; font-size:13px; }
   }
@@ -519,6 +530,7 @@
 </div>
 
 <button id="gather-btn">🪓 나무 베기</button>
+<button id="dance-btn" title="춤추기">💃 춤</button>
 <button id="photo-btn">📷 미르 찍기</button>
 <div class="toast-wrap" id="toasts"></div>
 
@@ -7751,6 +7763,7 @@ function makeHuman(look){
   hg.position.y = HEAD_Y;
   hg.scale.setScalar(0.94);
   g.add(hg);
+  g.userData.headG = hg;
   const head = part(headGeo(), skin, 0, 0, 0, hg);
   head.scale.set(0.97, 1.01, 0.97);   // a round, young face
   const eyes = [], brows = [];
@@ -7877,10 +7890,13 @@ function poseHuman(model, phase, speedFrac, turnRate, dt){
   if(!model) return;
   const k = 1 - Math.exp(-dt*12);
   const ud = model.userData;
+  // take off last frame's motion offsets before easing the walk pose (stepMotion adds them back)
+  if(ud.mOff){ model.position.y -= ud.mOff.y; model.position.x -= ud.mOff.x; model.rotation.x -= ud.mOff.rx; model.rotation.z -= ud.mOff.rz; model.rotation.y -= ud.mOff.ry; ud.mOff = null; }
   ud.idleT = (ud.idleT || 0) + dt;
   const sf = clamp(speedFrac, 0, 1);
-  const legSwing = Math.sin(phase) * 0.62 * sf;
-  const armSwing = Math.sin(phase) * 0.5 * sf;
+  const legSwing = Math.sin(phase) * 0.66 * sf;
+  const armSwing = Math.sin(phase) * 0.6 * sf;
+  ud.walkNod = Math.abs(Math.cos(phase)) * 0.06 * sf - 0.02 * sf;   // the head nods a little with each footfall
   const L = ud.legs, A = ud.arms;
   if(L){ L[0].rotation.x = lerp(L[0].rotation.x, legSwing, k); L[1].rotation.x = lerp(L[1].rotation.x, -legSwing, k); }
   if(A){
@@ -7897,6 +7913,7 @@ function poseHuman(model, phase, speedFrac, turnRate, dt){
   model.scale.y = 0.92 * (1 + breathe);
   model.rotation.x = lerp(model.rotation.x, 0.07 * sf, k);
   model.rotation.z = lerp(model.rotation.z, Math.sin(phase) * 0.035 * sf + shift - clamp(turnRate, -6, 6) * 0.012 * sf, k);
+  stepMotion(model, dt);
   stepFace(ud, dt);
 }
 function stepFace(ud, dt){
@@ -7986,6 +8003,358 @@ function poseSwim(model, phase, sf, k, dt){
   model.rotation.x = lerp(model.rotation.x, (sf > 0.15 ? 0.45 : 0.12) * k, kk);
   model.position.y += Math.sin(tread * 2.4) * 0.012 * k;
 }
+/* ---------------- ✋ motion: work, petting, dancing, idle fidgets ----------------
+   Every move is written against a small rig, not against this particular model:
+     rig = { root, arms:[left, right], legs:[left, right], head (optional), hand (where a tool is held) }
+   rigOf(model) builds it from the procedural person; a model made in Blender only has to supply its
+   own rigOf with bones that mean the same thing, and every clip below keeps working.
+   A clip is a function of time u (0..1 of its length) that returns pose offsets; stepMotion blends
+   the pose in over the walk and idle pose that poseHuman already set this frame, then out again.
+   Work clips call onHit at the moment of contact, so the tree shakes and the chips fly as the axe lands. */
+function rigOf(model){
+  const ud = model && model.userData;
+  if(!ud || !ud.arms || !ud.legs) return null;
+  return { root: model, arms: ud.arms, legs: ud.legs, head: ud.headG || null, hand: ud.arms[1], handAt: [0, -0.418, 0.01] };
+}
+const easeIO = u=> u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2;
+const easeIn = u=> u * u;
+const easeOut = u=> 1 - (1 - u) * (1 - u);
+function segs(u, keys){
+  // keys: [[u0, v0], [u1, v1], ...] with an easing on each stretch
+  if(u <= keys[0][0]) return keys[0][1];
+  for(let i=1;i<keys.length;i++){
+    if(u <= keys[i][0]){
+      const a = keys[i - 1], b = keys[i], f = (u - a[0]) / Math.max(1e-4, b[0] - a[0]);
+      return lerp(a[1], b[1], (b[2] || easeIO)(clamp(f, 0, 1)));
+    }
+  }
+  return keys[keys.length - 1][1];
+}
+// a two-handed overhead swing: raise, strike fast, a beat of follow-through, come back
+function swingClip(hitAng, opt){
+  opt = opt || {};
+  const up = opt.up || -2.75, H = opt.hit || 0.56;
+  return u=>{
+    const ax = segs(u, [[0, 0.05], [0.42, up], [H, hitAng, easeIn], [0.7, hitAng + 0.12, easeOut], [1, 0.05]]);
+    return {
+      aR:[ax, 0.12], aL:[ax + 0.12, -0.38],
+      lL:-0.28, lR:0.22,
+      lean: segs(u, [[0, 0], [0.42, -0.1], [H, opt.lean || 0.2, easeIn], [1, 0]]),
+      drop: segs(u, [[0, 0], [H, -0.045, easeIn], [1, 0]]),
+      hx: segs(u, [[0, 0], [0.42, -0.08], [H, 0.22], [1, 0]]),
+      tool: opt.tool
+    };
+  };
+}
+function crouchReach(opt){
+  opt = opt || {};
+  const H = opt.hit || 0.45, low = opt.low || -0.12;
+  return u=>({
+    aR:[segs(u, [[0, 0.05], [H, -1.25], [0.72, -0.55], [1, 0.05]]), 0.1],
+    aL:[segs(u, [[0, 0.05], [H - 0.06, -1.05], [0.75, -0.4], [1, 0.05]]), -0.12],
+    lL:segs(u, [[0, 0], [0.3, -0.75], [0.8, -0.75], [1, 0]]), lR:segs(u, [[0, 0], [0.3, 0.45], [0.8, 0.45], [1, 0]]),
+    lean: segs(u, [[0, 0], [0.3, opt.lean || 0.42], [0.8, opt.lean || 0.42], [1, 0]]),
+    drop: segs(u, [[0, 0], [0.3, low], [0.8, low], [1, 0]]),
+    hx: segs(u, [[0, 0], [0.3, 0.4], [0.85, 0.35], [1, 0]]),
+    tool: opt.tool
+  });
+}
+const DANCES = [
+  // hop and wave: little bounces on the beat, hands up and waving
+  (t)=>{ const b = t * Math.PI * 2 * 1.9; return {
+    aL:[-2.55 + Math.sin(b) * 0.35, 0.45 + Math.sin(b) * 0.2], aR:[-2.55 - Math.sin(b) * 0.35, -0.45 - Math.sin(b) * 0.2],
+    lL:Math.max(0, Math.sin(b)) * -0.5, lR:Math.max(0, -Math.sin(b)) * -0.5,
+    lift: Math.abs(Math.sin(b)) * 0.07, roll: Math.sin(b) * 0.08, hx: -0.12, hy: Math.sin(b * 0.5) * 0.25 }; },
+  // side step and clap, then a full turn every four bars
+  (t)=>{ const b = t * Math.PI * 2 * 1.6, clap = Math.pow(Math.abs(Math.cos(b)), 6); const bar = (t * 1.6) % 4; return {
+    aL:[-1.35 - clap * 0.3, lerp(0.9, -0.55, clap)], aR:[-1.35 - clap * 0.3, lerp(-0.9, 0.55, clap)],
+    lL:Math.sin(b) * 0.35, lR:-Math.sin(b) * 0.35, roll: Math.sin(b) * 0.13, shift: Math.sin(b) * 0.12,
+    lift: Math.abs(Math.sin(b)) * 0.03, spin: bar > 3 ? easeIO(bar - 3) * Math.PI * 2 : 0, hy: -Math.sin(b) * 0.2 }; },
+  // groove: arms pumping in turn, knees bouncing, head nodding
+  (t)=>{ const b = t * Math.PI * 2 * 2.1; return {
+    aL:[-1.0 + Math.sin(b) * 0.55, 0.25], aR:[-1.0 - Math.sin(b) * 0.55, -0.25],
+    lL:-0.25 + Math.sin(b) * 0.2, lR:0.15 - Math.sin(b) * 0.2, drop: -0.03 - Math.abs(Math.sin(b)) * 0.035,
+    lean: 0.08, roll: Math.sin(b * 0.5) * 0.07, hx: Math.abs(Math.sin(b)) * 0.25 - 0.05, hy: Math.sin(b * 0.5) * 0.15 }; }
+];
+const CLIPS = {
+  axe:   { dur:0.66, hit:0.56, f: swingClip(-0.5, { tool:"axe" }) },
+  pick:  { dur:0.66, hit:0.56, f: swingClip(-0.18, { tool:"pick", lean:0.28 }) },
+  hoe:   { dur:0.72, hit:0.56, f: swingClip(-0.1, { tool:"hoe", up:-2.4, lean:0.3 }) },
+  build: { dur:0.5, hit:0.56, reps:3, f: swingClip(-0.6, { tool:"hammer", up:-2.2, lean:0.15 }) },
+  reach: { dur:0.8, hit:0.45, f: crouchReach() },
+  plant: { dur:0.95, hit:0.5, f: crouchReach({ low:-0.17, lean:0.5 }) },
+  refill:{ dur:0.95, hit:0.5, f: crouchReach({ low:-0.15, tool:"can" }) },
+  water: { dur:1.15, hit:0.35, f: u=>({
+    aR:[segs(u, [[0, 0.05], [0.25, -1.05], [0.85, -1.05], [1, 0.05]]), 0.05],
+    aL:[segs(u, [[0, 0.05], [0.25, -0.15], [0.85, -0.15], [1, 0.05]]), segs(u, [[0, -0.08], [0.25, 0.5], [0.85, 0.5], [1, -0.08]])],
+    lL:-0.15, lR:0.12, lean: 0.12, hx: 0.3, tool:"can", tilt: segs(u, [[0, 0], [0.3, 0], [0.42, 0.9], [0.8, 0.9], [0.92, 0]]) }) },
+  feed:  { dur:1.3, hit:0.3, f: u=>({
+    aR:[segs(u, [[0, 0.05], [0.3, -1.35], [0.8, -1.3], [1, 0.05]]), 0.05], aL:[0.1, -0.05],
+    lL:segs(u, [[0, 0], [0.3, -0.7], [0.8, -0.7], [1, 0]]), lR:segs(u, [[0, 0], [0.3, 0.4], [0.8, 0.4], [1, 0]]),
+    lean: segs(u, [[0, 0], [0.3, 0.38], [0.8, 0.38], [1, 0]]), drop: segs(u, [[0, 0], [0.3, -0.14], [0.8, -0.14], [1, 0]]),
+    hx: segs(u, [[0, 0], [0.3, 0.35], [1, 0]]), hy: Math.sin(u * 9) * 0.06 }) },
+  pet:   { dur:1.8, hit:0.25, f: u=>{ const s = Math.sin(u * Math.PI * 2 * 3.2); return {
+    aR:[segs(u, [[0, 0.05], [0.2, -1.15], [0.85, -1.15], [1, 0.05]]) + s * 0.16 * segs(u, [[0, 0], [0.22, 1], [0.82, 1], [0.9, 0]]), 0.08 + s * 0.12],
+    aL:[segs(u, [[0, 0.05], [0.2, -0.55], [0.85, -0.55], [1, 0.05]]), -0.1],
+    lL:segs(u, [[0, 0], [0.2, -0.85], [0.85, -0.85], [1, 0]]), lR:segs(u, [[0, 0], [0.2, 0.5], [0.85, 0.5], [1, 0]]),
+    lean: segs(u, [[0, 0], [0.2, 0.42], [0.85, 0.42], [1, 0]]), drop: segs(u, [[0, 0], [0.2, -0.17], [0.85, -0.17], [1, 0]]),
+    hx: segs(u, [[0, 0], [0.2, 0.42], [0.85, 0.4], [1, 0]]), hy: Math.sin(u * 5) * 0.08, roll: Math.sin(u * 4.4) * 0.03 }; } },
+  cook:  { dur:1.7, hit:0.5, f: u=>{ const w = u * Math.PI * 2 * 3; const e = segs(u, [[0, 0], [0.15, 1], [0.88, 1], [1, 0]]); return {
+    aR:[lerp(0.05, -0.95 + Math.sin(w) * 0.16, e), lerp(-0.08, 0.15 + Math.cos(w) * 0.16, e)],
+    aL:[lerp(0.05, -0.75, e), lerp(0.08, -0.35, e)], lean: 0.12 * e, hx: 0.32 * e, hy: Math.sin(w * 0.5) * 0.06, tool:"ladle" }; } },
+  // idle fidgets that keep someone standing around from looking frozen
+  look:  { dur:2.8, f: u=>({ hy: segs(u, [[0, 0], [0.25, 0.55], [0.5, 0.55], [0.75, -0.5], [0.9, -0.5], [1, 0]]), hx: segs(u, [[0, 0], [0.3, -0.05], [0.8, 0.05], [1, 0]]) }) },
+  stretch:{ dur:2.4, f: u=>{ const e = segs(u, [[0, 0], [0.35, 1], [0.7, 1], [1, 0]]); return { aL:[-2.95 * e, 0.25 * e], aR:[-2.95 * e, -0.25 * e], lean: -0.12 * e, lift: 0.025 * e, hx: -0.28 * e }; } },
+  scratch:{ dur:1.7, f: u=>{ const e = segs(u, [[0, 0], [0.3, 1], [0.75, 1], [1, 0]]); return { aR:[-2.3 * e + Math.sin(u * 40) * 0.08 * e, -0.75 * e], hy: 0.15 * e, hx: 0.08 * e, roll: 0.04 * e }; } },
+  bounce:{ dur:0.9, f: u=>({ lift: Math.sin(u * Math.PI * 2) > 0 ? Math.sin(u * Math.PI * 2) * 0.05 : 0, aL:[-0.3 * Math.sin(u * Math.PI), 0.35 * Math.sin(u * Math.PI)], aR:[-0.3 * Math.sin(u * Math.PI), -0.35 * Math.sin(u * Math.PI)] }) },
+  dance: { dur:4, loop:true, f: null }
+};
+// tools, made once and lent to whichever hand needs them
+const TOOL_MAKE = (function(){
+  const wood = charMat(0x8a6240), steel = charMat(0xb8c2c8), dark = charMat(0x55606a), red = charMat(0xc45a46), green = charMat(0x6aa56a);
+  const mk = (build)=>{ const g = new THREE.Group(), inner = new THREE.Group(); g.add(inner); build(inner); inner.rotation.x = 2.05; g.traverse(o=>{ if(o.isMesh) o.castShadow = true; }); g.userData.inner = inner; return g; };
+  const handle = (p, len, r)=> part(new THREE.CylinderGeometry(r || 0.013, (r || 0.013) * 1.15, len, 8), wood, 0, len / 2 - 0.06, 0, p);
+  return {
+    axe: ()=> mk(p=>{ handle(p, 0.52); const head = part(new THREE.BoxGeometry(0.03, 0.1, 0.13), steel, 0, 0.42, 0.05, p); head.scale.set(1, 1, 1);
+      part(new THREE.BoxGeometry(0.035, 0.07, 0.04), dark, 0, 0.42, -0.02, p); }),
+    pick: ()=> mk(p=>{ handle(p, 0.52); const h = part(new THREE.CylinderGeometry(0.012, 0.022, 0.34, 8), steel, 0, 0.43, 0, p); h.rotation.x = Math.PI / 2; }),
+    hoe: ()=> mk(p=>{ handle(p, 0.62, 0.012); const b = part(new THREE.BoxGeometry(0.12, 0.02, 0.09), steel, 0, 0.52, 0.04, p); b.rotation.x = 0.25; }),
+    hammer: ()=> mk(p=>{ handle(p, 0.32, 0.011); const h = part(new THREE.CylinderGeometry(0.026, 0.026, 0.1, 10), dark, 0, 0.25, 0, p); h.rotation.x = Math.PI / 2; }),
+    ladle: ()=> mk(p=>{ handle(p, 0.36, 0.008); part(new THREE.SphereGeometry(0.035, 10, 6, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), wood, 0, 0.3, 0.02, p); }),
+    can: ()=> (function(){ const g = new THREE.Group(), inner = new THREE.Group(); g.add(inner);
+      part(new THREE.CylinderGeometry(0.07, 0.08, 0.13, 14), green, 0, -0.07, 0.06, inner);
+      const sp = part(new THREE.CylinderGeometry(0.008, 0.014, 0.17, 8), green, 0, -0.04, 0.18, inner); sp.rotation.x = 1.05;
+      part(new THREE.TorusGeometry(0.05, 0.009, 6, 14, Math.PI), green, 0, 0.0, 0.06, inner).rotation.y = Math.PI / 2;
+      const nose = new THREE.Object3D(); nose.position.set(0, 0.02, 0.26); inner.add(nose); g.userData.spout = nose;
+      g.traverse(o=>{ if(o.isMesh) o.castShadow = true; }); g.userData.inner = inner; g.userData.can = true; return g; })()
+  };
+})();
+// small chips, leaves, clods and droplets that fly off when work lands
+const FX_MATS = { wood: toonMat({ color:0xa8763f }), leaf: toonMat({ color:0x79b452 }), stone: toonMat({ color:0xaeb3b5 }), dirt: toonMat({ color:0x7d5a3a }),
+  berry: toonMat({ color:0xd8455c }), water: new THREE.MeshBasicMaterial({ color:0xbfe6ff, transparent:true, opacity:0.85 }), dust: new THREE.MeshBasicMaterial({ color:0xd9c7a6, transparent:true, opacity:0.45, depthWrite:false }),
+  note: toonMat({ color:0xffd36b }) };
+const FX_GEO = { chip: new THREE.BoxGeometry(0.045, 0.03, 0.03), drop: new THREE.SphereGeometry(0.018, 6, 4), puff: new THREE.SphereGeometry(0.07, 8, 6) };
+const fxBits = [];
+function spawnBits(pos, kind, n, opt){
+  opt = opt || {};
+  if(typeof SET !== "undefined" && SET && SET.light) n = Math.ceil(n / 2);
+  for(let i=0;i<n && fxBits.length < 140;i++){
+    const puff = kind === "dust", drop = kind === "water";
+    const m = new THREE.Mesh(puff ? FX_GEO.puff : (drop ? FX_GEO.drop : FX_GEO.chip), FX_MATS[kind] || FX_MATS.dirt);
+    m.position.set(pos.x + rand(-0.08, 0.08), pos.y + rand(-0.04, 0.06), pos.z + rand(-0.08, 0.08));
+    const a = Math.random() * Math.PI * 2, sp = puff ? rand(0.2, 0.5) : rand(0.6, 1.6) * (opt.power || 1);
+    const v = new THREE.Vector3(Math.cos(a) * sp, puff ? rand(0.2, 0.5) : rand(1.2, 2.4) * (opt.up || 1), Math.sin(a) * sp);
+    if(opt.dir){ v.x += opt.dir.x * 0.8; v.z += opt.dir.z * 0.8; }
+    if(drop && opt.vel){ v.set(opt.vel.x + rand(-0.15, 0.15), opt.vel.y + rand(-0.2, 0.1), opt.vel.z + rand(-0.15, 0.15)); }
+    m.rotation.set(Math.random() * 3, Math.random() * 3, 0);
+    m.scale.setScalar(puff ? rand(0.6, 1.1) : rand(0.7, 1.3));
+    scene.add(m);
+    fxBits.push({ m, v, t:0, life: puff ? rand(0.5, 0.8) : rand(0.45, 0.8), puff, s0: m.scale.x });
+  }
+}
+function stepBits(dt){
+  for(let i=fxBits.length-1;i>=0;i--){
+    const b = fxBits[i]; b.t += dt;
+    if(b.t > b.life){ scene.remove(b.m); fxBits.splice(i, 1); continue; }
+    if(b.puff){ b.m.position.addScaledVector(b.v, dt); b.v.multiplyScalar(1 - dt * 2); b.m.scale.setScalar(b.s0 * (1 + b.t * 2.2) * (1 - b.t / b.life)); continue; }
+    b.v.y -= 7.5 * dt;
+    b.m.position.addScaledVector(b.v, dt);
+    const g = groundH(b.m.position.x, b.m.position.z);
+    if(b.m.position.y < g + 0.015){ b.m.position.y = g + 0.015; b.v.set(b.v.x * 0.4, Math.abs(b.v.y) * 0.25, b.v.z * 0.4); }
+    b.m.rotation.x += dt * 9; b.m.rotation.z += dt * 7;
+    const fade = clamp((b.life - b.t) / 0.2, 0, 1);
+    b.m.scale.setScalar(b.s0 * fade);
+  }
+}
+function holdTool(rig, name){
+  const ud = rig.root.userData;
+  ud.tools = ud.tools || {};
+  const want = name && TOOL_MAKE[name] ? (ud.tools[name] = ud.tools[name] || TOOL_MAKE[name]()) : null;
+  if(ud.toolHeld === want) return;
+  if(ud.toolHeld && ud.toolHeld.parent) ud.toolHeld.parent.remove(ud.toolHeld);
+  ud.toolHeld = null;
+  if(want){
+    want.position.set(rig.handAt[0], rig.handAt[1], rig.handAt[2]);
+    rig.hand.add(want);
+    ud.toolHeld = want;
+  }
+}
+// start a clip on a model. opts: { face:{x,z} to turn toward, onHit, onEnd, dance:index }
+function playMotion(model, name, opts){
+  const rig = rigOf(model), c = CLIPS[name];
+  if(!rig || !c) return false;
+  opts = opts || {};
+  const ud = model.userData;
+  if(ud.motion && ud.motion.onEnd && !ud.motion.ended){ const e = ud.motion.onEnd; ud.motion.onEnd = null; try{ e(true); }catch(err){} }
+  ud.motion = { name, t:0, dur:c.dur * (c.reps || 1), clip:c, w: ud.motion ? ud.motion.w : 0, hitDone: !opts.onHit, onHit: opts.onHit, onEnd: opts.onEnd, face: opts.face || null,
+    dance: name === "dance" ? (opts.dance != null ? opts.dance : (Math.random() * DANCES.length) | 0) : 0, notes: 0 };
+  return true;
+}
+function stopMotion(model){
+  const m = model && model.userData.motion;
+  if(!m) return;
+  m.stop = true;
+}
+function motionBusy(model){ const m = model && model.userData.motion; return !!(m && !m.stop && !m.ended && m.name !== "dance" && CLIPS[m.name] && CLIPS[m.name].f && m.clip.hit != null); }
+const _poseScratch = {};
+function stepMotion(model, dt){
+  const ud = model.userData, m = ud.motion, rig = rigOf(model);
+  if(!rig) return;
+  if(!m){
+    // ease the head back home
+    if(rig.head){ rig.head.rotation.x = lerp(rig.head.rotation.x, ud.walkNod || 0, 1 - Math.exp(-dt * 6)); rig.head.rotation.y = lerp(rig.head.rotation.y, 0, 1 - Math.exp(-dt * 6)); }
+    return;
+  }
+  const c = m.clip;
+  m.t += dt;
+  const total = m.dur;
+  const ending = m.stop || (!c.loop && m.t >= total);
+  m.w = ending ? Math.max(0, m.w - dt * 7) : Math.min(1, m.w + dt * 10);
+  if(ending && !m.ended){
+    m.ended = true;
+    const e = m.onEnd; m.onEnd = null;
+    if(e) try{ e(!!m.stop); }catch(err){}
+  }
+  if(ending && m.w <= 0){
+    holdTool(rig, null);
+    ud.motion = null;
+    return;
+  }
+  let u, pose;
+  if(m.name === "dance"){ pose = DANCES[m.dance % DANCES.length](m.t); }
+  else {
+    const one = c.dur, rep = Math.min(Math.floor(m.t / one), (c.reps || 1) - 1);
+    u = clamp((m.t - rep * one) / one, 0, 1);
+    pose = c.f(u);
+    // contact
+    if(!m.hitDone && !m.stop && c.hit != null && u >= c.hit){ m.hitDone = true; const h = m.onHit; m.onHit = null; if(h) try{ h(); }catch(err){ console.error(err); } }
+    if(c.reps > 1 && u >= c.hit && !m["rep" + rep]){ m["rep" + rep] = true; if(m.repHit) try{ m.repHit(rep); }catch(err){} }
+  }
+  if(m.face && !ending){
+    if(model.parent === player) turnToward(player, Math.atan2(m.face.x - playerState.pos.x, m.face.z - playerState.pos.z), dt, 12);
+  }
+  const w = m.w, k = 1 - Math.exp(-dt * 22);
+  holdTool(rig, w > 0.3 ? pose.tool : (ending ? null : pose.tool));
+  const A = rig.arms, L = rig.legs;
+  const armTo = (arm, pr, restZ)=>{
+    if(!pr) { arm.rotation.z = lerp(arm.rotation.z, restZ, k * 0.5); return; }
+    arm.rotation.x = lerp(arm.rotation.x, lerp(arm.rotation.x, pr[0], w), k);
+    arm.rotation.z = lerp(arm.rotation.z, lerp(restZ, restZ + pr[1], w), k);
+  };
+  armTo(A[0], pose.aL, 0.08);
+  armTo(A[1], pose.aR, -0.08);
+  if(pose.lL != null) L[0].rotation.x = lerp(L[0].rotation.x, lerp(L[0].rotation.x, pose.lL, w), k);
+  if(pose.lR != null) L[1].rotation.x = lerp(L[1].rotation.x, lerp(L[1].rotation.x, pose.lR, w), k);
+  // whole-body offsets are added on top of the walk pose and taken off again before the next frame
+  // (see the start of poseHuman), so they never pile up
+  const root = rig.root, off = { y: ((pose.drop || 0) + (pose.lift || 0)) * w, x: (pose.shift || 0) * w * 0.4, rx: (pose.lean || 0) * w, rz: (pose.roll || 0) * w, ry: (pose.spin || 0) * w };
+  root.position.y += off.y; root.position.x += off.x; root.rotation.x += off.rx; root.rotation.z += off.rz; root.rotation.y += off.ry;
+  ud.mOff = off;
+  if(rig.head){ rig.head.rotation.x = lerp(rig.head.rotation.x, (pose.hx || 0) * w, k); rig.head.rotation.y = lerp(rig.head.rotation.y, (pose.hy || 0) * w, k); }
+  // the watering can tips forward to pour
+  const tl = ud.toolHeld;
+  if(tl && tl.userData.inner){ const inn = tl.userData.inner; if(tl.userData.can){ inn.rotation.x = lerp(inn.rotation.x, -(pose.tilt || 0), k); } }
+  if(m.name === "water" && pose.tilt > 0.6 && tl){
+    m.dropT = (m.dropT || 0) - dt;
+    if(m.dropT <= 0){ m.dropT = 0.05; const sp = (tl.userData.spout || tl); sp.getWorldPosition(_fxV); spawnBits(_fxV, "water", 2, { vel:{ x: Math.sin(player.rotation.y) * 0.5, y:-0.6, z: Math.cos(player.rotation.y) * 0.5 } }); }
+  }
+  if(m.name === "dance"){
+    m.notes -= dt;
+    if(m.notes <= 0 && model === people[currentAvatar]){ m.notes = 1.1; model.getWorldPosition(_fxV); spawnFloatText(_fxV, Math.random() < 0.5 ? "♪" : "♫", "#fff3c4"); }
+  }
+}
+const _fxV = new THREE.Vector3();
+
+/* the player's work goes through here: turn to it, swing, and the work lands on the swing.
+   One more tap while a swing is under way waits its turn, so tapping steadily keeps a rhythm. */
+let workQueue = null;
+function workThen(kind, gx, gy, fn, fx){
+  if(danceOn) stopDance();
+  const model = people[currentAvatar];
+  if(!model || roomOpen || playerSwimming() || fishing || !CLIPS[kind]){ fn(); return; }
+  if(motionBusy(model)){ workQueue = { kind, gx, gy, fn, fx }; return; }
+  const w = tileToWorld(gx, gy);
+  playMotion(model, kind, {
+    face: { x:w.x, z:w.z },
+    onHit: ()=>{
+      if(playerState.target) return;          // walked off before it landed
+      fn();
+      workFx(kind, gx, gy, fx);
+      stepGather(0);
+    },
+    onEnd: (stopped)=>{
+      const q = workQueue; workQueue = null;
+      if(q && !stopped && !playerState.target) workThen(q.kind, q.gx, q.gy, q.fn, q.fx);
+    }
+  });
+  emitMotion(kind, gx, gy);
+}
+function workFx(kind, gx, gy, fx){
+  const w = tileToWorld(gx, gy);
+  const dir = { x: playerState.pos.x - w.x, z: playerState.pos.z - w.z }; const dl = Math.hypot(dir.x, dir.z) || 1; dir.x /= dl; dir.z /= dl;
+  const at = (y, pull)=> new THREE.Vector3(w.x + dir.x * (pull || 0.3), groundH(w.x, w.z) + y, w.z + dir.z * (pull || 0.3));
+  const kind2 = fx || kind;
+  if(kind2 === "axe"){ spawnBits(at(0.5, 0.25), "wood", 6, { dir }); spawnBits(at(0.9, 0.1), "leaf", 4, { up:0.4 }); }
+  else if(kind2 === "pick"){ spawnBits(at(0.2, 0.35), "stone", 7, { dir }); spawnBits(at(0.1, 0.35), "dust", 3); }
+  else if(kind2 === "hoe"){ spawnBits(at(0.03, 0.1), "dirt", 8, { power:0.7 }); spawnBits(at(0.03, 0.1), "dust", 3); }
+  else if(kind2 === "reach"){ spawnBits(at(0.25, 0.15), "leaf", 5, { power:0.6 }); }
+  else if(kind2 === "berry"){ spawnBits(at(0.25, 0.15), "leaf", 4, { power:0.6 }); spawnBits(at(0.25, 0.15), "berry", 3, { power:0.5 }); }
+  else if(kind2 === "plant"){ spawnBits(at(0.02, 0.05), "dirt", 4, { power:0.4, up:0.6 }); }
+  else if(kind2 === "refill"){ spawnBits(at(0.05, 0.3), "water", 6, { power:0.5 }); }
+}
+// lets a networked copy of the game show the other player's moves (the web version listens for this)
+function emitMotion(name, gx, gy, extra){
+  try{ window.dispatchEvent(new CustomEvent("nb:motion", { detail: Object.assign({ name, gx, gy, who: currentAvatar }, extra || {}) })); }catch(e){}
+}
+function playerMotion(name, at, extra){
+  if(danceOn) stopDance();
+  const model = people[currentAvatar];
+  if(!model || playerSwimming() || fishing) return;
+  playMotion(model, name, at ? { face: at } : {});
+  emitMotion(name, at ? worldToTile(at.x, at.z).gx : playerState.gx, at ? worldToTile(at.x, at.z).gy : playerState.gy, extra);
+}
+// idle fidgets: after standing still a while, people glance around, stretch or scratch their head
+function stepFidget(model, st, moving, dt){
+  if(!model) return;
+  const ud = model.userData;
+  if(moving || ud.motion){ ud.fidgetT = rand(7, 13); return; }
+  ud.fidgetT = (ud.fidgetT == null ? rand(7, 13) : ud.fidgetT) - dt;
+  if(ud.fidgetT <= 0){
+    ud.fidgetT = rand(9, 17);
+    const h = new Date().getHours();
+    const pick = (h >= 22 || h < 6) && Math.random() < 0.5 ? "stretch" : ["look", "look", "stretch", "scratch", "bounce"][(Math.random() * 5) | 0];
+    playMotion(model, pick, {});
+  }
+}
+window.nbMotion = { rigOf, play: playMotion, stop: stopMotion, busy: motionBusy, clips: Object.keys(CLIPS), dances: DANCES.length, spawnBits };
+
+var __nlOrig = { chopTree, mineRock, harvestBush, clearThicket };   // 웹판: 감싸기 전 원래 함수
+// the work itself stays where it was written; these wrappers only add the body that does it
+{ const o = chopTree; chopTree = rec=> workThen("axe", rec.gx, rec.gy, ()=> o(rec)); }
+{ const o = mineRock; mineRock = rec=> workThen("pick", rec.gx, rec.gy, ()=> o(rec)); }
+{ const o = harvestBush; harvestBush = rec=> workThen("reach", rec.gx, rec.gy, ()=> o(rec), "berry"); }
+{ const o = clearThicket; clearThicket = rec=>{ if(rec.clearing) return; workThen(rec.thicket === "rock" ? "pick" : "axe", rec.gx, rec.gy, ()=> o(rec)); }; }
+{ const o = tillSoil; tillSoil = rec=> workThen("hoe", rec.gx, rec.gy, ()=> o(rec)); }
+{ const o = doFarm; doFarm = t=>{
+  const a = farmAction(t), k = a && ({ clear:"hoe", water:"water", harvest:"reach" })[a.k];
+  if(k) workThen(k, t.gx, t.gy, ()=> o(t), a.k === "harvest" ? "reach" : (a.k === "water" ? "none" : null)); else o(t);
+}; }
+{ const o = refillCan; refillCan = ()=>{ o(); playerMotion("refill"); }; }
+{ const o = feedAnimal; feedAnimal = a=>{ o(a); if(a && a.pos) playerMotion("feed", { x:a.pos.x, z:a.pos.z }); }; }
+{ const o = petAnimal; petAnimal = a=>{ o(a); if(a && a.pos) playerMotion("pet", { x:a.pos.x, z:a.pos.z }); }; }
+{ const o = cookDish; cookDish = d=>{ const before = dishes[d.k]; o(d); if(dishes[d.k] > before){ const m = (roomPeople && roomPeople[currentAvatar]) || people[currentAvatar]; playMotion(m, "cook", {}); emitMotion("cook", playerState.gx, playerState.gy); } }; }
+["buildHouse", "buildCatHouse", "buildStorage", "buildThing"].forEach(nm=>{
+  const o = { buildHouse, buildCatHouse, buildStorage, buildThing }[nm];
+  const w = function(rec){
+    const before = rec && rec.type;
+    const r = o.apply(this, arguments);
+    const t = rec && tileAt(rec.gx, rec.gy);
+    if(t && t.type !== before){ const p = tileToWorld(rec.gx, rec.gy); playerMotion("build", { x:p.x, z:p.z }); const m = people[currentAvatar].userData.motion; if(m) m.repHit = ()=>{ spawnBits(new THREE.Vector3(p.x, groundH(p.x, p.z) + 0.1, p.z), "dust", 3); if(exReady) sfx("chop"); }; }
+    return r;
+  };
+  if(nm === "buildHouse") buildHouse = w; else if(nm === "buildCatHouse") buildCatHouse = w; else if(nm === "buildStorage") buildStorage = w; else buildThing = w;
+});
+
 const swimRingMat = new THREE.MeshBasicMaterial({ color:0xf4fbff, transparent:true, opacity:0, depthWrite:false });
 const swimRings = [0, 1].map(()=>{ const m = new THREE.Mesh(new THREE.RingGeometry(0.22, 0.27, 28), swimRingMat.clone()); m.rotation.x = -Math.PI / 2; m.visible = false; m.userData.t = 0; scene.add(m); return m; });
 function stepSwimRing(m, pos, k, v, dt){
@@ -8048,6 +8417,9 @@ function stepCompanion(dt){
   companionSwim = lerp(companionSwim, inWaterAt(companionState.pos.x, companionState.pos.z) ? 1 : 0, 1 - Math.exp(-dt * 5));
   companion.position.set(companionState.pos.x, swimY(companionState.pos.x, companionState.pos.z, companionSwim), companionState.pos.z);
   poseHuman(people[currentAvatar === "a" ? "b" : "a"], companionState.phase, companionState.vel / 3.1, turnRate, dt);
+  { const cm = people[currentAvatar === "a" ? "b" : "a"], cmm = cm && cm.userData.motion;
+    if(cmm && !cmm.stop && companionState.vel > 0.4) stopMotion(cm);
+    stepFidget(cm, null, companionState.vel > 0.05 || companionSwim > 0.3, dt); }
   if(companionSwim > 0.05) poseSwim(people[currentAvatar === "a" ? "b" : "a"], companionState.phase, companionState.vel / 1.4, companionSwim, dt);
   stepSwimRing(swimRings[1], companionState.pos, companionSwim, companionState.vel, dt);
 }
@@ -10370,6 +10742,7 @@ function plantSeed(t){
         onPick: ()=>{
           if(!ok){ toast(`${c.name}은 지금 철이 아니라 심지 않았어요`); return; }
           farmSeeds[c.k] -= 1;
+          { const pw = tileToWorld(t.gx, t.gy); playerMotion("plant", { x:pw.x, z:pw.z }); setTimeout(()=> workFx("plant", t.gx, t.gy), 450); }
           t.farm.c = c.k; t.farm.g = 0; t.farm.last = Date.now(); t.farm.dead = false;
           if(exReady) sfx("pick");
           toast(`🌱 ${c.name}을 심었어요. ${isWet(t.farm) ? "흙이 촉촉해서 바로 자라기 시작해요" : "💧 물을 주면 자라기 시작해요"}`);
@@ -14115,6 +14488,31 @@ document.querySelectorAll(".tool, .bagtool").forEach(b=> b.addEventListener("cli
 /* ---------------- the gather button ---------------- */
 let gatherTarget = null;
 const GATHER_LABEL = { forest:"🪓 나무 베기", rock:"⛏️ 돌 캐기", bush:"🫐 열매 따기" };
+
+/* ---- 💃 dancing: one tap starts the next dance, and the partner joins in a beat later;
+   walking anywhere, or a second tap, ends it. Cats close by hop along. ---- */
+const danceBtn = document.getElementById("dance-btn");
+let danceOn = false, danceIdx = -1;
+function startDance(){
+  const pm = people[currentAvatar];
+  if(!pm || roomOpen || playerSwimming() || fishing) return;
+  playerState.target = null; playerState.path = []; pendingAction = null;
+  danceIdx = (danceIdx + 1) % DANCES.length;
+  playMotion(pm, "dance", { dance: danceIdx });
+  danceOn = true; danceBtn.classList.add("on"); danceBtn.textContent = "🙇 그만";
+  const cm = people[currentAvatar === "a" ? "b" : "a"], di = danceIdx;
+  setTimeout(()=>{ if(danceOn && cm && Math.hypot(companionState.pos.x - playerState.pos.x, companionState.pos.z - playerState.pos.z) < 3.2) playMotion(cm, "dance", { dance: di }); }, 380);
+  animals.forEach(a=>{ if(a && a.pos && Math.hypot(a.pos.x - playerState.pos.x, a.pos.z - playerState.pos.z) < 3.5) a.happyT = Math.max(a.happyT || 0, 3); });
+  emitMotion("dance", playerState.gx, playerState.gy, { dance: di });
+}
+function stopDance(){
+  if(!danceOn) return;
+  danceOn = false; danceBtn.classList.remove("on"); danceBtn.textContent = "💃 춤";
+  [people.a, people.b].forEach(m=>{ const mm = m && m.userData.motion; if(mm && mm.name === "dance") stopMotion(m); });
+  emitMotion("dance-stop", playerState.gx, playerState.gy);
+}
+danceBtn.addEventListener("pointerdown", (e)=> e.stopPropagation());
+danceBtn.addEventListener("click", (e)=>{ e.stopPropagation(); if(danceOn) stopDance(); else startDance(); });
 const gatherBtn = document.getElementById("gather-btn");
 function gatherOk(t, type){
   if(type === "thicket") return !!t && t.type === "locked" && !!t.thicket && !t.clearing && !gmMode;
@@ -14222,6 +14620,10 @@ function stepPlayer(dt){
   playerSwim = lerp(playerSwim, inWaterAt(playerState.pos.x, playerState.pos.z) ? 1 : 0, 1 - Math.exp(-dt * 5));
   player.position.y = swimY(playerState.pos.x, playerState.pos.z, playerSwim);
   poseHuman(people[currentAvatar], playerState.bob, playerState.vel / playerState.speed, playerState.turnRate, dt);
+  { const pm = people[currentAvatar], mm = pm && pm.userData.motion;
+    if(mm && !mm.stop && (playerState.target || playerSwim > 0.5 || fishing)){ stopMotion(pm); if(mm.name === "dance") stopDance(); }
+    stepFidget(pm, null, !!playerState.target || playerState.vel > 0.05 || playerSwim > 0.3 || !!fishing, dt); }
+  stepBits(dt);
   if(playerSwim > 0.05) poseSwim(people[currentAvatar], playerState.bob, playerState.vel / (playerState.speed * 0.42), playerSwim, dt);
   stepSwimRing(swimRings[0], playerState.pos, playerSwim, playerState.vel, dt);
   stepRod(dt);
@@ -16477,6 +16879,7 @@ tgBoot();
 
 // ---- 웹판 실시간 멀티 고리 (tools/build.py가 넣음) ----
 var __nlRemote = false;
+var __nlOrig;   // v35 이전 버전에서는 비어 있어요
 window.__nanchoGame = {
   get player(){ return player; }, get companion(){ return companion; },
   get playerState(){ return playerState; }, get companionState(){ return companionState; },
@@ -16489,7 +16892,9 @@ window.__nanchoGame = {
   swimY(){ return swimY.apply(null, arguments); }, inWaterAt(){ return inWaterAt.apply(null, arguments); },
   turnToward(){ return turnToward.apply(null, arguments); },
   tileAt(gx, gy){ return tileAt(gx, gy); },
-  chopTree(r){ return chopTree(r); }, mineRock(r){ return mineRock(r); }, harvestBush(r){ return harvestBush(r); }, clearThicket(r){ return clearThicket(r); },
+  chopTree(r){ return (__nlOrig ? __nlOrig.chopTree : chopTree)(r); }, mineRock(r){ return (__nlOrig ? __nlOrig.mineRock : mineRock)(r); },
+  harvestBush(r){ return (__nlOrig ? __nlOrig.harvestBush : harvestBush)(r); }, clearThicket(r){ return (__nlOrig ? __nlOrig.clearThicket : clearThicket)(r); },
+  tileToWorld(){ return tileToWorld.apply(null, arguments); },
   reveal(gx, gy, type){ createTile(gx, gy, type); settleTerrain(); refreshFrontier(gx, gy); },
   sync(){ return tgSync(false); }, toast(m){ toast(m); },
   remote(fn){ const r = Math.random; __nlRemote = true; Math.random = ()=> 0.999; try{ return fn(); } finally{ Math.random = r; __nlRemote = false; } }

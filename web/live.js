@@ -47,6 +47,7 @@
     if(m.k === "rv") return replayReveal(m);
     if(m.k === "c") return gotCats(m);
     if(m.k === "t" || m.k === "e") return gotChat(m);
+    if(m.k === "m") return gotMotion(m);
     if(m.k === "cp") return gotPet(m);
     if(m.k === "s"){
       clearTimeout(syncT);
@@ -375,6 +376,38 @@
       }catch(e){}
     });
   }
+
+
+  /* ---------- 상대의 동작(도끼질·곡괭이·호미·쓰다듬기·춤…) ----------
+   * 게임이 내 캐릭터가 동작할 때마다 nb:motion 신호를 내요. 그걸 상대에게 보내고,
+   * 받은 쪽은 상대 캐릭터 모델에 같은 동작을 틀어요. 춤도 같은 춤 번호로 따라 춰요. */
+  var lastPeerDance = 0;
+  function gotMotion(m){
+    var nb = window.nbMotion; if(!nb || !G || typeof m.n !== "string") return;
+    var model = G.people && G.people[other]; if(!model) return;
+    if(m.n === "dance-stop"){
+      var cur = model.userData && model.userData.motion;
+      if(cur && cur.name === "dance"){ try{ nb.stop(model); }catch(e){} }
+      return;
+    }
+    if(!nb.clips || nb.clips.indexOf(m.n) < 0) return;
+    var opts = {};
+    if(m.n === "dance"){ lastPeerDance = now(); opts.dance = (m.dn | 0); }
+    else if(typeof m.gx === "number" && typeof m.gy === "number"){
+      try{ var w = G.tileToWorld(m.gx, m.gy); opts.face = { x: w.x, z: w.z }; }catch(e){}
+    }
+    try{ nb.play(model, m.n, opts); }catch(e){}
+  }
+  window.addEventListener("nb:motion", function(e){
+    var d = e && e.detail; if(!d || !ready || !partnerLive()) return;
+    if(d.who && d.who !== me) return;
+    send({ k: "m", n: String(d.name || "").slice(0, 20), gx: d.gx | 0, gy: d.gy | 0, dn: d.dance | 0 });
+    // 혼자일 때는 짝꿍이 따라 춤추지만, 함께일 때는 상대가 진짜로 출 때만 춰요
+    if(d.name === "dance") setTimeout(function(){
+      var model = G.people && G.people[other], cur = model && model.userData && model.userData.motion;
+      if(cur && cur.name === "dance" && now() - lastPeerDance > 2500){ try{ window.nbMotion.stop(model); }catch(err){} }
+    }, 520);
+  });
 
   /* ---------- 연결 ---------- */
   function start(){

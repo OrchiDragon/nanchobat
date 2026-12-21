@@ -58,6 +58,7 @@ LIVE = [
 EXPOSE = """
 // ---- 웹판 실시간 멀티 고리 (tools/build.py가 넣음) ----
 var __nlRemote = false;
+var __nlOrig;   // v35 이전 버전에서는 비어 있어요
 window.__nanchoGame = {
   get player(){ return player; }, get companion(){ return companion; },
   get playerState(){ return playerState; }, get companionState(){ return companionState; },
@@ -70,16 +71,23 @@ window.__nanchoGame = {
   swimY(){ return swimY.apply(null, arguments); }, inWaterAt(){ return inWaterAt.apply(null, arguments); },
   turnToward(){ return turnToward.apply(null, arguments); },
   tileAt(gx, gy){ return tileAt(gx, gy); },
-  chopTree(r){ return chopTree(r); }, mineRock(r){ return mineRock(r); }, harvestBush(r){ return harvestBush(r); }, clearThicket(r){ return clearThicket(r); },
+  chopTree(r){ return (__nlOrig ? __nlOrig.chopTree : chopTree)(r); }, mineRock(r){ return (__nlOrig ? __nlOrig.mineRock : mineRock)(r); },
+  harvestBush(r){ return (__nlOrig ? __nlOrig.harvestBush : harvestBush)(r); }, clearThicket(r){ return (__nlOrig ? __nlOrig.clearThicket : clearThicket)(r); },
+  tileToWorld(){ return tileToWorld.apply(null, arguments); },
   reveal(gx, gy, type){ createTile(gx, gy, type); settleTerrain(); refreshFrontier(gx, gy); },
   sync(){ return tgSync(false); }, toast(m){ toast(m); },
   remote(fn){ const r = Math.random; __nlRemote = true; Math.random = ()=> 0.999; try{ return fn(); } finally{ Math.random = r; __nlRemote = false; } }
 };
 """
+# v35부터 게임이 베기·캐기 등을 동작으로 감싸요. 상대 행동을 다시 보여 줄 때는 감싸기 전 원래 함수를 써야
+# 내 캐릭터가 대신 도끼질하지 않아요. 감싸는 자리를 찾으면 그 앞에서 원래 함수를 붙잡아 둬요(없으면 건너뜀).
+WRAP_AT = "// the work itself stays where it was written; these wrappers only add the body that does it"
 ok = all(inner.count(a) == 1 for a, _ in LIVE) and inner.count("\nanimate();\n") == 1
 if ok:
     for a, b in LIVE:
         inner = inner.replace(a, b, 1)
+    if inner.count(WRAP_AT) == 1:
+        inner = inner.replace(WRAP_AT, "var __nlOrig = { chopTree, mineRock, harvestBush, clearThicket };   // 웹판: 감싸기 전 원래 함수\n" + WRAP_AT, 1)
     inner = inner.replace("\nanimate();\n", EXPOSE + "\nanimate();\n", 1)
     print("실시간 멀티 고리를 넣었어요")
 else:
