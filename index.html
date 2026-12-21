@@ -358,6 +358,12 @@
   .jalbum{display:grid; grid-template-columns:repeat(3,1fr); gap:6px; margin-top:4px;}
   .jalbum figure{margin:0; font-size:10.5px; color:var(--ink-soft); text-align:center;}
   .jalbum img{width:100%; border-radius:8px; display:block;}
+  .jalbum figure.dexon{cursor:pointer;}
+  .jalbum .dexq{aspect-ratio:1; border-radius:8px; background:rgba(120,110,90,.12); display:flex; align-items:center; justify-content:center; font-size:26px;}
+  .jdexcard{background:rgba(255,250,235,.9); border-radius:14px; padding:10px; margin:6px 0 10px; box-shadow:0 2px 10px rgba(60,40,20,.12);}
+  .jdexcard img{width:100%; max-width:280px; display:block; margin:0 auto 6px; border-radius:10px;}
+  .jdexname{font-weight:800; font-size:15px; margin:2px 0;}
+  .jdextext{font-size:12.5px; line-height:1.5; margin:6px 0;}
   .flyicon{position:fixed; z-index:30; font-size:22px; pointer-events:none; transform:translate(-50%,-50%); transition:transform .7s cubic-bezier(.5,-0.3,.6,1), opacity .7s; margin:-11px 0 0 -11px;}
   .res.bump{transform:scale(1.18); transition:transform .12s;}
   .res{transition:transform .2s;}
@@ -449,6 +455,9 @@
 </style>
 <!-- 웹판 전용 (tools/build.py가 넣음) -->
 <link rel="manifest" href="manifest.webmanifest">
+<style>html,body,body *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}input,textarea,[contenteditable]{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}</style>
+<script>(function(){ var ok=function(t){ return t && t.closest && t.closest("input,textarea,[contenteditable]"); };
+  ["contextmenu","selectstart","dragstart"].forEach(function(ev){ document.addEventListener(ev, function(e){ if(!ok(e.target)) e.preventDefault(); }, { capture:true }); }); })();</script>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -10160,6 +10169,32 @@ function fillPond(rec){
   updateResBar(); save();
 }
 
+// 🌾 밭 메우기: to move a field, fill the plot back with earth; it stays bare for a little and the grass returns
+function askFillFarm(rec){
+  const f = rec.farm || {};
+  const ready = f.c && !f.dead && cropStage(f) === 3, growing = f.c && !f.dead && !ready;
+  const choices = [];
+  if(ready) choices.push({ label:`🧺 ${CROP[f.c].name} 먼저 거두고 메우기`, sub:"다 자란 작물을 바구니에 담은 뒤 흙으로 메워요", onPick: ()=>{ try{ doFarm(rec); }catch(e){} setTimeout(()=> fillFarm(rec), 900); } });
+  choices.push({ label:"🪨 흙으로 메우기", sub: (growing ? `자라는 ${CROP[f.c].name}은 씨앗 하나로 돌려받아요. ` : "") + (ready ? "다 자란 작물은 거두지 않고 흙에 묻혀요. " : "") + (f.fz ? "뿌린 퇴비도 함께 묻혀요. " : "") + "재료는 들지 않고, 메운 땅은 잠깐 맨흙으로 있다가 풀밭이 돼요", onPick: ()=> fillFarm(rec) });
+  showChoices({ title:"🌾 밭 메우기", body:"이 밭 칸을 흙으로 메워 원래 풀밭으로 되돌려요. 다른 자리에 새로 밭을 일구면 돼요.", choices });
+}
+function fillFarm(rec){
+  const t = tiles[rec.gy] && tiles[rec.gy][rec.gx];
+  if(!t || t.type !== "farm") return;
+  const f = t.farm || {};
+  if(f.c && !f.dead && cropStage(f) < 3) giveSeed(f.c, 1);
+  createTile(t.gx, t.gy, "grass");
+  const g = tiles[t.gy][t.gx];
+  const mud = makeRubble(); mud.position.copy(tileToWorld(t.gx, t.gy)); decorGroup.add(mud);
+  g.decor = mud; g.wasRock = true; g.rubbleUntil = Date.now() + 180000; g.filled = true;
+  settleTerrain();
+  if(exReady) sfx("stone");
+  buzz([12, 30, 12]);
+  spawnFloatText(tileToWorld(t.gx, t.gy), "메웠어요", "#f3e2c4");
+  toast("🌾 밭 한 칸을 메웠어요. 흙이 마르면 다시 풀이 돋아요");
+  updateResBar(); save();
+}
+
 function buildHouse(rec){
   const cost = houseBuildCost();
   if(!canPay(cost)){
@@ -10989,6 +11024,9 @@ const CROPS = [
   { k:"sweetpot", name:"고구마", ico:"🍠", seasons:["autumn"],          hours:3,   yield:3, form:"root",  col:0xb0506a },
   { k:"spinach",  name:"시금치", ico:"🌿", seasons:["winter","spring"], hours:2,   yield:2, form:"leafy", col:0x3f8a4a },
   { k:"garlic",   name:"마늘",   ico:"🧄", seasons:["winter","spring"], hours:4,   yield:3, form:"root",  col:0xf1ece0 },
+  // wild gifts, gathered and never planted: wild beehives on some trees, sugar cane on the pond banks
+  { k:"honey",    name:"꿀",     ico:"🍯", seasons:[], wild:true, hours:20, yield:1, form:"root", col:0xe8b23a },
+  { k:"cane",     name:"사탕수수", ico:"🎋", seasons:[], wild:true, hours:30, yield:2, form:"corn", col:0x9fbf5a },
 ];
 const CROP = {}; CROPS.forEach(c=> CROP[c.k] = c);
 var farmSeeds = {};          // seeds in hand, by crop
@@ -11220,6 +11258,8 @@ const GOODS = [
   { k:"chips",  name:"고구마 말랭이", ico:"🍠", need:{ sweetpot:3 },          hours:24, note:"찐 고구마를 썰어 하루 꾸덕하게 말려요" },
   { k:"pickle", name:"마늘장아찌",    ico:"🧄", need:{ garlic:3 },            hours:72, note:"간장에 담가 사흘 삭혀요" },
   { k:"sauce",  name:"토마토 소스",   ico:"🍅", need:{ tomato:3 },            hours:12, note:"졸인 토마토를 한나절 식혀 병에 담아요" },
+  { k:"jaggery", name:"사탕수수 조청", ico:"🎋", need:{ cane:4 },              hours:24, note:"사탕수수 즙을 졸여 옹기에서 하루 굳혀요" },
+  { k:"honeyberry", name:"딸기 꿀절임", ico:"🍯", need:{ berry:2, honey:1 },   hours:24, note:"딸기를 꿀에 재워 하루 두어요" },
 ];
 const GOOD = {}; GOODS.forEach(g=> GOOD[g.k] = g);
 const FARMKIT = {
@@ -11325,7 +11365,7 @@ function makeOrder(){
   picks.forEach((c, i)=>{ need[(star && i === 0) ? c.k + "*" : c.k] = (star && i === 0) ? 1 + ((Math.random() * 2) | 0) : 2 + ((Math.random() * (kinds > 1 ? 2 : 4)) | 0); });
   if(farmKits("jar").length && Math.random() < 0.3){ const g = GOODS[(Math.random() * GOODS.length) | 0]; need["g:" + g.k] = 1; }
   const b = CAT_BREEDS[(Math.random() * CAT_BREEDS.length) | 0];
-  const seedC = CROPS[(Math.random() * CROPS.length) | 0];
+  const sowable = CROPS.filter(c=> !c.wild), seedC = sowable[(Math.random() * sowable.length) | 0];
   const reward = { seed:{ [seedC.k]: 2 + ((Math.random() * 2) | 0) } };
   const rk = ["wood", "stone", "fish"][(Math.random() * 3) | 0];
   reward.res = { [rk]: 3 + ((Math.random() * 3) | 0) + (star ? 2 : 0) + (need[Object.keys(need).find(k=> k.indexOf("g:") === 0)] ? 2 : 0) };
@@ -12023,6 +12063,7 @@ function finishArrival(){
   else if(action === "fish" && rec && rec.type==="water") startFishing(null, targetGx, targetGy);
   else if(action === "pond" && rec && rec.type==="grass") digPond(rec);
   else if(action === "fill" && rec && rec.type==="water") askFillPond(rec);
+  else if(action === "fillfarm" && rec && rec.type==="farm") askFillFarm(rec);
   else if(action === "enter" && rec && rec.type==="house") openRoom(targetGx, targetGy);
   else if(action === "drift") exOpenDrift();
   else if(action === "build" && rec && rec.type==="grass") openBuildMenu(rec);
@@ -13608,6 +13649,8 @@ const DISHES = [
   { k:"corn",     name:"군옥수수",     ico:"🌽", need:{ "c:corn":2, wood:1 },                  likes:"crop", note:"모닥불에 돌려 가며 구워요" },
   { k:"porridge", name:"호박죽",       ico:"🎃", need:{ "c:pumpkin":1, "c:sweetpot":1 },       likes:"crop", note:"호박과 고구마를 푹 끓여요" },
   { k:"garden",   name:"텃밭 비빔밥",  ico:"🍚", need:{ "c:lettuce":2, "c:spinach":1, "g:kimchi":1 }, likes:"crop", note:"텃밭 채소와 백김치를 얹어요" },
+  { k:"honeycake", name:"꿀 베리 경단", ico:"🍡", need:{ food:2, "c:honey":1 },     likes:"berry", note:"베리를 꿀에 굴려 동글동글 빚어요" },
+  { k:"canefish",  name:"조청 생선조림", ico:"🐟", need:{ fish:1, "g:jaggery":1 },   likes:"fish",  note:"사탕수수 조청으로 달큰하게 졸여요" },
 ];
 
 // the floor is a fine grid of 30 cm cells. Each house size uses a centred square of one shared
@@ -15397,12 +15440,15 @@ function handleLongPress(e){
   if(rec.type === "water"){
     if(playerDistTo(rec.gx, rec.gy) > INTERACT_DIST + 0.6){ walkTo(findApproachTile(rec.gx, rec.gy), "fill", { gx:rec.gx, gy:rec.gy }); setHint("연못가로 걸어가는 중…", 2000); return; }
     askFillPond(rec);
+  } else if(rec.type === "farm"){
+    if(playerDistTo(rec.gx, rec.gy) > INTERACT_DIST + 0.6){ walkTo(findApproachTile(rec.gx, rec.gy), "fillfarm", { gx:rec.gx, gy:rec.gy }); setHint("밭으로 걸어가는 중…", 2000); return; }
+    askFillFarm(rec);
   } else if(rec.type === "house"){
     const h = houseAt(rec.gx, rec.gy);
     if(h) openHouseMenu(h);
   } else if(rec.type === "well" || rec.type === "campfire"){
     openThingMenu(rec);
-  } else toast("꾹 눌러서 옮길 수 있는 건 가구, 연못, 집, 우물, 캠프파이어예요");
+  } else toast("꾹 눌러서 옮기거나 메울 수 있는 건 가구, 연못, 밭, 집, 우물, 캠프파이어예요");
 }
 function houseMoveCost(h){
   if(!h.lvl) return {};   // a tent is just packed up and pitched again: no cost
@@ -15585,7 +15631,7 @@ document.querySelectorAll(".tool, .bagtool").forEach(b=> b.addEventListener("cli
 
 /* ---------------- the gather button ---------------- */
 let gatherTarget = null;
-const GATHER_LABEL = { forest:"🪓 나무 베기", rock:"⛏️ 돌 캐기", bush:"🫐 열매 따기" };
+const GATHER_LABEL = { forest:"🪓 나무 베기", rock:"⛏️ 돌 캐기", bush:"🫐 열매 따기", cane:"🎋 사탕수수 베기" };
 
 /* ---- 💃 dancing: one tap starts the next dance, and the partner joins in a beat later;
    walking anywhere, or a second tap, ends it. Cats close by hop along. ---- */
@@ -15613,6 +15659,7 @@ danceBtn.addEventListener("pointerdown", (e)=> e.stopPropagation());
 danceBtn.addEventListener("click", (e)=>{ e.stopPropagation(); if(danceOn) stopDance(); else startDance(); });
 const gatherBtn = document.getElementById("gather-btn");
 function gatherOk(t, type){
+  if(type === "cane") return caneAt(t) && caneReady(t);
   if(type === "thicket") return !!t && t.type === "locked" && !!t.thicket && !t.clearing && !gmMode;
   return !!t && t.type === type && !t.stumpUntil && !t.felling && !(type === "bush" && t.berries === 0) && (type !== "farm" || !!t.farm);
 }
@@ -15625,8 +15672,8 @@ function nearestGather(){
   for(let dy=-2; dy<=2; dy++) for(let dx=-2; dx<=2; dx++){
     const gx = playerState.gx + dx, gy = playerState.gy + dy;
     const t = tileAt(gx, gy);
-    const ty = t && t.type === "locked" ? "thicket" : (t && t.type);
-    if(!t || !(t.type in GATHER_LABEL || t.type === "farm" || ty === "thicket") || !gatherOk(t, ty)) continue;
+    const ty = t && t.type === "locked" ? "thicket" : (t && caneAt(t) && caneReady(t) ? "cane" : (t && t.type));
+    if(!t || !(ty in GATHER_LABEL || t.type === "farm" || ty === "thicket") || !gatherOk(t, ty)) continue;
     const d = playerDistTo(gx, gy);
     if(d > INTERACT_DIST + 0.25) continue;
     const w = tileToWorld(gx, gy);
@@ -15636,6 +15683,130 @@ function nearestGather(){
   }
   return best;
 }
+/* ---- wild gifts: now and then a tree carries a wild beehive, and sugar cane grows along the pond banks.
+   Both come back on the real clock (honey about a day, cane a day and a half) and go into the 🧺 basket,
+   where cooking and the crock stand can use them. Taking honey makes the bees buzz round in a fuss,
+   but nobody is ever stung: they settle again in a moment. ---- */
+const HONEY_HOURS = 20, CANE_HOURS = 30, HIVE_P = 0.08, CANE_P = 0.4;
+function wildRoll(kind, gx, gy){ let sd = ""; try{ sd = ex.seed || ""; }catch(e){} return seeded(kind + ":" + gx + "," + gy + ":" + sd)(); }
+function hiveAt(t){ return !!t && t.type === "forest" && !t.stumpUntil && !t.felling && !!t.decor && (gmMode || level >= 3) && wildRoll("hive", t.gx, t.gy) < HIVE_P; }
+function honeyReady(t){ const at = ex && ex.hives && ex.hives[t.gx + "," + t.gy]; return !at || Date.now() >= at; }
+function nearWater(gx, gy){ return [[1,0],[-1,0],[0,1],[0,-1]].some(([dx, dy])=>{ const n = tileAt(gx + dx, gy + dy); return n && n.type === "water"; }); }
+function caneAt(t){ return !!t && t.type === "grass" && !t.build && (gmMode || level >= 2) && nearWater(t.gx, t.gy) && wildRoll("cane", t.gx, t.gy) < CANE_P; }
+function caneReady(t){ const at = ex && ex.cane && ex.cane[t.gx + "," + t.gy]; return !at || Date.now() >= at; }
+const HIVE_MAT = toonMat({ color:0xd9a441 }), HIVE_BAND = toonMat({ color:0x8a5a2a }), BEE_MAT = toonMat({ color:0xf2c230 }), BEE_STRIPE = toonMat({ color:0x2a2420 }),
+  WING_MAT = new THREE.MeshBasicMaterial({ color:0xffffff, transparent:true, opacity:0.75 });
+const CANE_MAT = toonMat({ color:0x9fbf5a }), CANE_NODE = toonMat({ color:0x6f8f3a }), CANE_LEAF = toonMat({ color:0x7aab4a, side:THREE.DoubleSide });
+function makeBee(){
+  const b = new THREE.Group();
+  const body = part(new THREE.SphereGeometry(0.035, 8, 6), BEE_MAT, 0, 0, 0, b); body.scale.set(1, 0.85, 1.3);
+  part(new THREE.CylinderGeometry(0.031, 0.031, 0.012, 8), BEE_STRIPE, 0, 0, -0.008, b).rotation.x = Math.PI / 2;
+  [1, -1].forEach(s=>{ const w = part(new THREE.SphereGeometry(0.025, 6, 4), WING_MAT, 0.022 * s, 0.03, 0, b); w.scale.set(1, 0.25, 0.7); w.userData.wing = s; });
+  return b;
+}
+function makeHive(){
+  const g = new THREE.Group();
+  part(new THREE.CylinderGeometry(0.012, 0.012, 0.18, 5), MAT.trunk, 0, 0.1, 0, g);          // the twig it hangs from
+  for(let i=0;i<4;i++){ const r = [0.075, 0.1, 0.095, 0.06][i]; const m = part(new THREE.SphereGeometry(r, 12, 8), i % 2 ? HIVE_BAND : HIVE_MAT, 0, -i * 0.055, 0, g); m.scale.y = 0.62; m.castShadow = true; }
+  part(new THREE.CircleGeometry(0.022, 10), BEE_STRIPE, 0, -0.1, 0.098, g);                  // the little door
+  g.userData.bees = [];
+  for(let i=0;i<3;i++){ const b = makeBee(); b.userData.ph = i * 2.1; g.add(b); g.userData.bees.push(b); }
+  return g;
+}
+function makeCane(){
+  const g = new THREE.Group();
+  for(let i=0;i<6;i++){
+    const s = new THREE.Group(), h = 0.9 + Math.random() * 0.45;
+    s.position.set(rand(-0.28, 0.28), 0, rand(-0.28, 0.28)); s.rotation.set(rand(-0.08, 0.08), rand(0, 6.28), rand(-0.1, 0.1));
+    part(new THREE.CylinderGeometry(0.022, 0.026, h, 7), CANE_MAT, 0, h / 2, 0, s);
+    for(let y = 0.18; y < h; y += 0.2) part(new THREE.CylinderGeometry(0.028, 0.028, 0.018, 7), CANE_NODE, 0, y, 0, s);
+    [0.55, 0.8, 1.0].forEach((f, k)=>{ const lf = part(new THREE.PlaneGeometry(0.05, 0.36), CANE_LEAF, 0, h * f, 0, s); lf.rotation.set(0.9, k * 2.1, 0); lf.position.add(new THREE.Vector3(Math.sin(k * 2.1) * 0.1, 0.08, Math.cos(k * 2.1) * 0.1)); });
+    g.add(s);
+  }
+  g.traverse(o=>{ if(o.isMesh) o.castShadow = true; });
+  return g;
+}
+const wildHives = new Map(), wildCanes = new Map();
+let wildT = 0;
+function syncWild(){
+  if(typeof tiles === "undefined" || !tiles.length) return;
+  const seenH = new Set(), seenC = new Set();
+  for(let gy=0; gy<GRID; gy++) for(let gx=0; gx<GRID; gx++){
+    const t = tiles[gy] && tiles[gy][gx]; if(!t) continue;
+    const key = gx + "," + gy;
+    if(hiveAt(t)){
+      seenH.add(key);
+      let h = wildHives.get(key);
+      if(!h || h.parent !== t.decor){ if(h && h.parent) h.parent.remove(h); h = makeHive(); const a = wildRoll("hiveA", gx, gy) * Math.PI * 2; h.position.set(Math.sin(a) * 0.22, 0.66, Math.cos(a) * 0.22); t.decor.add(h); wildHives.set(key, h); }
+      const rd = honeyReady(t); h.userData.bees.forEach(b=> b.visible = rd);
+    }
+    if(caneAt(t)){
+      seenC.add(key);
+      let c = wildCanes.get(key);
+      if(!c){
+        c = makeCane();
+        const w = tileToWorld(gx, gy); let ox = 0, oz = 0;
+        [[1,0],[-1,0],[0,1],[0,-1]].forEach(([dx, dy])=>{ const n = tileAt(gx + dx, gy + dy); if(n && n.type === "water"){ ox += dx; oz += dy; } });
+        const l = Math.hypot(ox, oz) || 1;
+        c.position.set(w.x + ox / l * TILE * 0.28, groundH(w.x, w.z), w.z + oz / l * TILE * 0.28);
+        decorGroup.add(c); wildCanes.set(key, c);
+      }
+      const rd = caneReady(t), sy = rd ? 1 : 0.18;
+      c.scale.y = sy;
+    }
+  }
+  wildHives.forEach((h, k)=>{ if(!seenH.has(k)){ if(h.parent) h.parent.remove(h); wildHives.delete(k); } });
+  wildCanes.forEach((c, k)=>{ if(!seenC.has(k)){ if(c.parent) c.parent.remove(c); wildCanes.delete(k); } });
+}
+const swarm = [];
+function stepWild(dt){
+  wildT -= dt;
+  if(wildT <= 0){ wildT = 2; try{ syncWild(); }catch(e){ console.error(e); } }
+  const t = performance.now() / 1000;
+  wildHives.forEach(h=>{ h.rotation.z = Math.sin(t * 1.3 + h.position.x * 9) * 0.05;
+    h.userData.bees.forEach(b=>{ if(!b.visible) return; const p = b.userData.ph + t * 2.2; b.position.set(Math.cos(p) * 0.2, -0.1 + Math.sin(p * 1.7) * 0.06, Math.sin(p) * 0.2); b.rotation.y = -p;
+      b.children.forEach(c=>{ if(c.userData.wing) c.rotation.z = Math.sin(t * 60) * 0.6 * c.userData.wing; }); }); });
+  // a fussing swarm after the honey is taken: a few loops round the keeper, then home
+  for(let i = swarm.length - 1; i >= 0; i--){
+    const s = swarm[i]; s.t += dt;
+    const p = s.ph + s.t * 5.5, r = 0.45 + Math.sin(s.t * 3 + s.ph) * 0.12, home = s.t > 2.4;
+    const cx = home ? lerp(player.position.x, s.hx, clamp((s.t - 2.4) / 0.8, 0, 1)) : player.position.x, cz = home ? lerp(player.position.z, s.hz, clamp((s.t - 2.4) / 0.8, 0, 1)) : player.position.z;
+    s.m.position.set(cx + Math.cos(p) * r, player.position.y + 1.05 + Math.sin(p * 1.3) * 0.18, cz + Math.sin(p) * r);
+    s.m.rotation.y = -p;
+    s.m.children.forEach(c=>{ if(c.userData.wing) c.rotation.z = Math.sin(t * 60) * 0.6 * c.userData.wing; });
+    if(s.t > 3.2){ scene.remove(s.m); swarm.splice(i, 1); }
+  }
+}
+function collectHoney(t){
+  const key = t.gx + "," + t.gy, w = tileToWorld(t.gx, t.gy);
+  workThen("reach", t.gx, t.gy, ()=>{
+    if(!honeyReady(t)) return;
+    ex.hives = ex.hives || {};
+    ex.hives[key] = Date.now() + HONEY_HOURS * 3600000 * rand(0.85, 1.2);
+    const got = putBasket("honey", 1 + (Math.random() < 0.1 + luckLevel() * 0.04 ? 1 : 0));
+    saveEx(); save();
+    for(let i=0;i<5;i++){ const b = makeBee(); b.scale.setScalar(1.3); scene.add(b); swarm.push({ m:b, t:0, ph:i * 1.25, hx:w.x, hz:w.z }); }
+    emote(people[currentAvatar], "🐝");
+    setTimeout(()=>{ try{ playMotion(people[currentAvatar], "bounce", {}); }catch(e){} }, 350);
+    if(exReady) sfx("pick");
+    toast(got > 0 ? `🍯 꿀을 ${got}숟갈 땄어요. 벌들이 윙윙 놀랐다가 금세 돌아가요` : "🧺 바구니에 꿀 자리가 없어요");
+    syncWild(); updateResBar();
+  }, "leaf");
+}
+function harvestCane(t){
+  const key = t.gx + "," + t.gy;
+  workThen("reach", t.gx, t.gy, ()=>{
+    if(!caneReady(t)) return;
+    ex.cane = ex.cane || {};
+    ex.cane[key] = Date.now() + CANE_HOURS * 3600000 * rand(0.85, 1.2);
+    const got = putBasket("cane", 2);
+    saveEx(); save();
+    if(exReady) sfx("pick");
+    toast(got > 0 ? `🎋 사탕수수를 ${got}대 베었어요. 하루 반쯤 지나면 다시 자라요` : "🧺 바구니에 사탕수수 자리가 없어요");
+    syncWild(); updateResBar();
+  }, "leaf");
+}
+
 function stepGather(dt){
   let g = gatherTarget;
   let show = false;
@@ -15649,7 +15820,8 @@ function stepGather(dt){
   if(show){
     const fa = g.type === "farm" ? farmAction(tileAt(g.gx, g.gy)) : null;
     const tt = g.type === "thicket" ? tileAt(g.gx, g.gy) : null;
-    const lab = fa ? fa.label : (tt ? (tt.thicket === "rock" ? "⛏️ 바위 깨기" : "🪓 숲 헤치기") : GATHER_LABEL[g.type]);
+    const ht = g.type === "forest" ? tileAt(g.gx, g.gy) : null;
+    const lab = fa ? fa.label : (tt ? (tt.thicket === "rock" ? "⛏️ 바위 깨기" : "🪓 숲 헤치기") : (ht && hiveAt(ht) && honeyReady(ht) ? "🍯 꿀 따기" : GATHER_LABEL[g.type]));
     if(gatherBtn.textContent !== lab) gatherBtn.textContent = lab;
     if(!gatherBtn.classList.contains("show")) { gatherBtn.classList.add("show"); if(typeof fitHud === "function") fitHud(); }
   } else if(gatherBtn.classList.contains("show")) gatherBtn.classList.remove("show");
@@ -15660,17 +15832,18 @@ gatherBtn.addEventListener("click", (e)=>{
   const g = gatherTarget;
   if(!g) return;
   const t = tileAt(g.gx, g.gy);
-  if(!t || (g.type === "thicket" ? !gatherOk(t, "thicket") : t.type !== g.type)) return;
+  if(!t || ((g.type === "thicket" || g.type === "cane") ? !gatherOk(t, g.type) : t.type !== g.type)) return;
   if(playerDistTo(g.gx, g.gy) > INTERACT_DIST + 0.3){ walkTo(findApproachTile(g.gx, g.gy), "near", { gx:g.gx, gy:g.gy }); return; }
   // face it, then work
   const w = tileToWorld(g.gx, g.gy);
   player.rotation.y = Math.atan2(w.x - playerState.pos.x, w.z - playerState.pos.z);
-  if(g.type === "thicket") clearThicket(t); else if(g.type === "forest") chopTree(t); else if(g.type === "rock") mineRock(t); else if(g.type === "farm") doFarm(t); else harvestBush(t);
+  if(g.type === "thicket") clearThicket(t); else if(g.type === "cane") harvestCane(t); else if(g.type === "forest" && hiveAt(t) && honeyReady(t)) collectHoney(t); else if(g.type === "forest") chopTree(t); else if(g.type === "rock") mineRock(t); else if(g.type === "farm") doFarm(t); else harvestBush(t);
   stepGather(0);
 });
 
 function stepPlayer(dt){
   stepGather(dt);
+  stepWild(dt);
   stepLandView(dt);
   const joySteer = joyStep(dt);
   if(joySteer){}
@@ -16891,8 +17064,78 @@ function petAnimal(a){
   saveEx(); updateResBar(); save();
   if(journalOpen) renderJournal();
 }
+/* ---- 📕 고양이 도감: when a cat has become family (five hearts), a photo taken together with it becomes its
+   page. Each page has a few words about this one cat and a short note on its breed or coat. Fill all nine to
+   finish the book. The pictures stay on this device (like the album); the pages themselves are saved with the
+   village. Breed notes are kept to what is well established (coat genetics, origins). ---- */
+const DEX_KEY = "woodland-demo-dex-v1";
+let dexPics = {};
+try{ dexPics = JSON.parse(localStorage.getItem(DEX_KEY) || "{}") || {}; }catch(e){ dexPics = {}; }
+function saveDexPics(){ try{ localStorage.setItem(DEX_KEY, JSON.stringify(dexPics)); }catch(e){ toast("기기 저장 공간이 모자라 도감 사진을 담지 못했어요"); } }
+const BREED_NOTES = {
+  "고등어 코숏": "코리안 숏헤어는 따로 정해진 품종이라기보다 우리나라 골목에서 대를 이어 온 짧은 털 고양이를 부르는 이름이에요. 고등어 무늬는 생선 가시처럼 가는 줄이 나란히 내려오는 줄무늬예요.",
+  "치즈냥이": "주황 털은 X 염색체에 실린 유전자로 정해져요. 수컷은 X가 하나라 그 하나만 있으면 주황이 되어서, 치즈냥이는 수컷이 훨씬 많아요.",
+  "턱시도냥이": "품종이 아니라 털 무늬 이름이에요. 검은 털에 하얀 가슴과 발이 턱시도를 입은 것 같다고 붙었어요. 흰 무늬는 털 색을 군데군데 비우는 유전자로 생겨요.",
+  "올블랙냥이": "줄무늬를 드러내는 유전자가 쉬는 짝을 두 개 받으면 무늬 없이 온통 검은 털이 돼요. 햇볕을 오래 쬐면 털끝이 붉은 갈색으로 바래기도 해요.",
+  "올화이트냥이": "다른 색과 무늬를 모두 덮는 흰색 유전자로 온몸이 하얘요. 눈이 파란 흰 고양이는 귀가 잘 들리지 않는 경우가 있어서, 소리보다 몸짓으로 다가가면 좋아요.",
+  "샴냥이": "태국에서 온 오래된 품종이에요. 색을 만드는 효소가 따뜻하면 잘 일하지 않아서, 귀와 얼굴, 발, 꼬리처럼 몸에서 서늘한 곳만 짙어져요. 눈은 파랗고 목소리가 크고 수다스러워요.",
+  "러시안블루냥이": "러시아 북쪽 바닷가에서 배를 타고 건너왔다고 전해지는 품종이에요. 은빛이 도는 촘촘한 이중모를 가졌고, 아기 때 노란 눈이 자라면서 초록색으로 바뀌어요.",
+  "캘리코냥이": "흰색, 주황, 검정 세 가지 색이 섞인 털이에요. 주황과 검정은 두 X 염색체에서 함께 나와야 해서 거의 모두 암컷이에요. 수컷 삼색이는 아주 드물어요.",
+  "스코티시폴드냥이": "1961년 스코틀랜드 농장의 고양이 '수지'에게서 시작됐어요. 접힌 귀는 연골에 영향을 주는 유전자 때문이라, 관절이 뻣뻣하거나 아프지 않은지 늘 살펴 줘야 해요.",
+};
+function dexCount(){ return CAT_BREEDS.filter(b=> ex && ex.dex && ex.dex[b.name]).length; }
+function dexLine(a){
+  const p = a.prof || {}, pr = persOf(a), fav = DISHES.find(d=> d.k === p.fav);
+  const nm = p.nick ? `${p.nick}${josaEunNeun(p.nick)}` : `이 ${a.def.name}${josaEunNeun(a.def.name)}`;
+  return `${nm} ${pr ? pr.name + "예요. " + pr.note + "." : ""} 제일 좋아하는 음식은 ${fav ? fav.name : "생선"}${hasBatchim(fav ? fav.name : "생선") ? "이에요" : "예요"}.`;
+}
+// a framed photo of the keeper and the cat together, taken close and from the current side
+function dexPhoto(a){
+  const keep = camera.position.clone(), keepQ = camera.quaternion.clone();
+  const mx = (player.position.x + a.pos.x) / 2, mz = (player.position.z + a.pos.z) / 2, my = Math.max(groundH(player.position.x, player.position.z), player.position.y) + 0.62;
+  const sep = Math.hypot(player.position.x - a.pos.x, player.position.z - a.pos.z), d = 6 + sep * 1.2;
+  camera.position.set(mx + Math.sin(camYaw) * d * 0.88, my + d * 0.5, mz + Math.cos(camYaw) * d * 0.88);
+  camera.lookAt(mx, my, mz);
+  // trees and rocks between the camera and the two of them step aside for the photo
+  const tgt = new THREE.Vector3(mx, my, mz), view = tgt.clone().sub(camera.position), vl = view.length(); view.normalize();
+  const hid = [], v = new THREE.Vector3();
+  decorGroup.children.forEach(o=>{ if(!o.visible) return; v.copy(o.position).sub(camera.position); const along = v.dot(view); if(along < 0 || along > vl - 0.9) return;
+    const side = v.clone().sub(view.clone().multiplyScalar(along)).length(); if(side < 1.6){ o.visible = false; hid.push(o); } });
+  renderer.render(scene, camera);
+  hid.forEach(o=> o.visible = true);
+  const src = renderer.domElement, c = document.createElement("canvas");
+  const s = Math.min(src.width, src.height);
+  c.width = 280; c.height = 280;
+  c.getContext("2d").drawImage(src, (src.width - s) / 2, (src.height - s) / 2, s, s, 0, 0, 280, 280);
+  camera.position.copy(keep); camera.quaternion.copy(keepQ);
+  return c.toDataURL("image/jpeg", 0.75);
+}
+function dexTry(a){
+  if(!a || a.def.key !== "cat" || !a.prof) return false;
+  if(stageOf(a).n < 5) return false;
+  if(Math.hypot(playerState.pos.x - a.pos.x, playerState.pos.z - a.pos.z) > 3.2){ toast(`📕 ${petName(a)} 바로 곁에서 같이 찍으면 고양이 도감에 들어가요`); return false; }
+  const nm = a.def.name, first = !(ex.dex && ex.dex[nm]);
+  try{ dexPics[nm] = dexPhoto(a); saveDexPics(); }catch(e){ return false; }
+  ex.dex = ex.dex || {};
+  ex.dex[nm] = { day: dayKey(), nick: (a.prof && a.prof.nick) || "", who: currentAvatar };
+  const n = dexCount();
+  if(first) toast(`📕 ${petName(a)}의 도감 쪽이 채워졌어요 (${n}/${CAT_BREEDS.length})`);
+  else toast(`📕 ${petName(a)}의 도감 사진을 새로 바꿨어요`);
+  if(n >= CAT_BREEDS.length && !ex.dexDone){
+    ex.dexDone = dayKey(); reviveOrchid(5);
+    setTimeout(()=> toast("🎉 고양이 도감을 모두 채웠어요! 🌸 난초 다섯 포기가 피었어요"), 1600);
+  }
+  saveEx();
+  return true;
+}
+
 function takePhoto(a){
   try{
+    if(dexTry(a)){
+      sfx("ui"); const flash = document.getElementById("sleep-fade");
+      flash.classList.add("flash"); setTimeout(()=> flash.classList.remove("flash"), 160);
+      return;
+    }
     renderer.render(scene, camera);
     const src = renderer.domElement;
     const c = document.createElement("canvas");
@@ -16904,7 +17147,7 @@ function takePhoto(a){
     sfx("ui");
     const flash = document.getElementById("sleep-fade");
     flash.classList.add("flash"); setTimeout(()=> flash.classList.remove("flash"), 160);
-    toast("📷 찰칵! 수첩의 친구 탭 앨범에 넣었어요");
+    toast(a && a.def.key === "cat" && stageOf(a).n < 5 ? "📷 찰칵! 앨범에 넣었어요 · 하트 다섯 개(가족)가 되면 함께 찍은 사진이 고양이 도감에 들어가요" : "📷 찰칵! 수첩의 친구 탭 앨범에 넣었어요");
   }catch(e){ toast("사진을 찍지 못했어요"); }
 }
 function openAnimalCard(a){
@@ -16915,10 +17158,29 @@ function openAnimalCard(a){
 
 /* ---------------- 3. together: a scene for two, letters for each other ---------------- */
 let togetherFor = null;
+function exUnreadLetters(){
+  const me = sharedMode ? (meReady ? myPerson() : null) : currentAvatar;
+  if(!me || !ex || !Array.isArray(ex.letters)) return [];
+  return ex.letters.filter(x=> x && x.to === me && !x.read);
+}
+function exLetterKey(l){ return String(l.id || (l.from + "|" + l.day + "|" + l.text)).slice(0, 80); }
+// 받은 편지는 저절로 창을 띄우지 않아요. 새 편지는 이 기기에서 한 번만 짧게 알리고, 수첩 '오늘'에서 열어요.
 function exCheckLetters(){
+  const list = exUnreadLetters();
+  if(!list.length) return;
+  let told = [];
+  try{ told = JSON.parse(localStorage.getItem("nancho-letter-told") || "[]") || []; }catch(e){ told = []; }
+  const fresh = list.filter(l=> told.indexOf(exLetterKey(l)) < 0);
+  if(!fresh.length) return;
+  fresh.forEach(l=> told.push(exLetterKey(l)));
+  try{ localStorage.setItem("nancho-letter-told", JSON.stringify(told.slice(-60))); }catch(e){}
+  const fromName = PERSON_NAMES[fresh[0].from];
+  toast(`💌 ${fromName}${josaIGa(fromName)} 편지를 남겼어요 · 📖 수첩 '오늘'에서 열어요`);
+}
+function exOpenLetter(pick){
   const me = sharedMode ? (meReady ? myPerson() : null) : currentAvatar;
   if(!me) return;
-  const l = ex.letters.find(x=> x.to === me && !x.read);
+  const l = pick && !pick.read ? pick : null;
   if(!l) return;
   const fromName = PERSON_NAMES[l.from];
   const giftTxt = l.gift === "flower" ? " · 함께 온 선물: 🌸 난초 한 포기" : (l.gift === "jam" ? " · 함께 온 선물: 🫙 베리잼" : "");
@@ -16932,7 +17194,7 @@ function exCheckLetters(){
       if(l.gift === "jam"){ dishes.jam = Math.min(9, dishes.jam + 1); updateResBar(); save(); }
       saveEx();
       sfx("get");
-      setTimeout(exCheckLetters, 400);
+      try{ if(journalOpen) renderJournal(); }catch(e){}
     },
   });
 }
@@ -17152,7 +17414,7 @@ function importSave(code){
 }
 
 /* ---------------- the journal sheet ---------------- */
-let journalOpen = false, journalTab = "today", journalPet = null;
+let journalOpen = false, journalTab = "today", journalPet = null, journalDex = null;
 function openJournal(tab){
   if(closetOpen) closeCloset();
   if(roomOpen) closeRoom();
@@ -17258,6 +17520,9 @@ function renderJournal(){
     const per = periodOf(dayTime).key;
     body.appendChild(row("😴", "아침까지 자기", per === "night" || per === "dusk" ? "자는 동안 그루터기와 덤불이 다시 자라요" : "노을이 지고 밤이 되면 잘 수 있어요", "자기", ()=>{ closeJournal(); exSleep(); }, !(per === "night" || per === "dusk")));
     const other = currentAvatar === "a" ? "b" : "a";
+    { const un = exUnreadLetters();
+      if(un.length){ section(body, `💌 받은 편지 ${un.length}통`);
+        un.forEach(l=>{ const fn = PERSON_NAMES[l.from]; body.appendChild(row("💌", `${fn}${josaIGa(fn)} 남긴 편지`, `${l.day} · 열어서 읽어요`, "열기", ()=>{ closeJournal(); exOpenLetter(l); })); }); } }
     section(body, `💌 ${PERSON_NAMES[other]}에게 편지 남기기`);
     const ta = document.createElement("textarea");
     ta.className = "jinput jtext"; ta.maxLength = 200; ta.placeholder = "오늘 같이 본 노을 예뻤어. 내일은 연못 하나 더 파자!";
@@ -17279,6 +17544,35 @@ function renderJournal(){
   }
 
   if(journalTab === "friends"){
+    { const n = dexCount();
+      section(body, `📕 고양이 도감 ${n}/${CAT_BREEDS.length}` + (ex.dexDone ? " · 완성!" : ""));
+      body.appendChild(txt("div", "room-note", "하트 다섯 개(가족)가 된 고양이 곁에서 📷 사진 찍기를 누르면, 함께 찍은 사진이 그 고양이의 도감 쪽이 돼요. 쪽을 누르면 설명을 볼 수 있어요." + (ex.dexDone ? "" : " 아홉 쪽을 다 채우면 🌸 난초 다섯 포기가 피어요.")));
+      if(journalDex && ex.dex && ex.dex[journalDex]){
+        const b = CAT_BREEDS.find(x=> x.name === journalDex), d = ex.dex[journalDex];
+        const live = animals.find(a=> a.def.name === journalDex && !a.guest) || { def:{ name:journalDex, emoji:b.emoji, key:"cat" }, prof: ex.pets[journalDex], befriended:true };
+        if(!live.prof && ex.pets[journalDex]) live.prof = ex.pets[journalDex];
+        const card = el("div", "jdexcard");
+        if(dexPics[journalDex]){ const img = document.createElement("img"); img.src = dexPics[journalDex]; img.alt = journalDex; card.appendChild(img); }
+        else card.appendChild(txt("div", "room-note", "📷 사진은 찍은 기기에만 있어요"));
+        card.appendChild(txt("div", "jdexname", `${b.emoji} ${petName(live)}${live.prof && live.prof.nick ? " · " + journalDex : ""}`));
+        card.appendChild(txt("div", "room-note", `${d.day.slice(5).replace("-", "/")} · ${PERSON_NAMES[d.who] || ""}${d.who ? josaWaGwa(PERSON_NAMES[d.who]) + " 함께 찍었어요" : ""}`));
+        card.appendChild(txt("div", "jdextext", "🐾 " + dexLine(live)));
+        card.appendChild(txt("div", "jdextext", "📗 " + (BREED_NOTES[journalDex] || "")));
+        const cl = txt("button", "chip", "닫기"); cl.addEventListener("click", ()=>{ journalDex = null; renderJournal(); }); card.appendChild(cl);
+        body.appendChild(card);
+      }
+      const grid = el("div", "jalbum");
+      CAT_BREEDS.forEach(b=>{
+        const has = ex.dex && ex.dex[b.name];
+        const f = el("figure", has ? "dexon" : "dexoff");
+        if(has && dexPics[b.name]){ const img = document.createElement("img"); img.src = dexPics[b.name]; img.alt = b.name; f.appendChild(img); }
+        else f.appendChild(txt("div", "dexq", has ? b.emoji : "❔"));
+        f.appendChild(txt("figcaption", "", has ? b.name : "???"));
+        if(has) f.addEventListener("click", ()=>{ journalDex = b.name; renderJournal(); });
+        grid.appendChild(f);
+      });
+      body.appendChild(grid);
+    }
     const shownCats = CAT_BREEDS.filter((b, i)=> i < unlockedCatCount || (gmMode ? false : !!ex.pets[b.name]) || animals.some(a=> a.def.name === b.name));
     section(body, `🐾 고양이 ${shownCats.length}/${CAT_BREEDS.length}`);
     body.appendChild(txt("div", "room-note", "레벨 " + CAT_AT.slice(1).join("·") + "에 새 고양이가 한 마리씩 마을에 와요. 고양이를 탭하면 이름을 짓고 쓰다듬을 수 있어요."));
@@ -17495,6 +17789,12 @@ function stepExtras(dt){
 }
 
 /* ---------------- start-up ---------------- */
+// no long-press menu or text selection on the game itself; text fields work as usual
+{ const writable = el=> !!(el && el.closest && el.closest("input, textarea, [contenteditable='true']"));
+  document.addEventListener("contextmenu", e=>{ if(!writable(e.target)) e.preventDefault(); }, { capture:true });
+  document.addEventListener("selectstart", e=>{ if(!writable(e.target)) e.preventDefault(); }, { capture:true });
+  document.addEventListener("dragstart", e=>{ if(!writable(e.target)) e.preventDefault(); }, { capture:true });
+  document.addEventListener("selectionchange", ()=>{ const sel = window.getSelection && window.getSelection(); if(sel && sel.rangeCount && !writable(document.activeElement) && String(sel).length) sel.removeAllRanges(); }); }
 try{ catModelLoad(); }catch(e){}
 try{ personModelLoad(); }catch(e){}
 if(sharedMode && !gmMode && levelFromXp(villageXp) > level) checkLevelUp();

@@ -101,9 +101,54 @@ else:
     for a, _ in LIVE:
         print("  ", inner.count(a), a[:40])
 
+# 3-3) 편지 알림 (미르 요청 12월 22일): 접속하거나 함께 마을을 맞출 때마다 받은 편지 창이 화면을 가리며
+#      다시 뜨던 것을 바꿔요. 같은 편지는 이 기기에서 한 번만 짧게 알리고, 편지는 수첩 '오늘' 탭에서 열어요.
+#      원본에 같은 고침이 들어오면(exUnreadLetters가 있으면) 건드리지 않아요.
+LT_A = inner.find("function exCheckLetters(){")
+LT_B = inner.find("function sendLetter(", LT_A) if LT_A >= 0 else -1
+JR_AT = "    section(body, `💌 ${PERSON_NAMES[other]}에게 편지 남기기`);"
+if LT_A >= 0 and LT_B > LT_A and "exUnreadLetters" not in inner and inner.count(JR_AT) == 1:
+    old_fn = inner[LT_A:LT_B]
+    open_fn = old_fn.replace("function exCheckLetters(){", "function exOpenLetter(pick){", 1)
+    open_fn = open_fn.replace("  const l = ex.letters.find(x=> x.to === me && !x.read);", "  const l = pick && !pick.read ? pick : null;", 1)
+    open_fn = open_fn.replace("      setTimeout(exCheckLetters, 400);\n", "      try{ if(journalOpen) renderJournal(); }catch(e){}\n", 1)
+    new_fn = """function exUnreadLetters(){
+  const me = sharedMode ? (meReady ? myPerson() : null) : currentAvatar;
+  if(!me || !ex || !Array.isArray(ex.letters)) return [];
+  return ex.letters.filter(x=> x && x.to === me && !x.read);
+}
+function exLetterKey(l){ return String(l.id || (l.from + "|" + l.day + "|" + l.text)).slice(0, 80); }
+// 받은 편지는 저절로 창을 띄우지 않아요. 새 편지는 이 기기에서 한 번만 짧게 알리고, 수첩 '오늘'에서 열어요.
+function exCheckLetters(){
+  const list = exUnreadLetters();
+  if(!list.length) return;
+  let told = [];
+  try{ told = JSON.parse(localStorage.getItem("nancho-letter-told") || "[]") || []; }catch(e){ told = []; }
+  const fresh = list.filter(l=> told.indexOf(exLetterKey(l)) < 0);
+  if(!fresh.length) return;
+  fresh.forEach(l=> told.push(exLetterKey(l)));
+  try{ localStorage.setItem("nancho-letter-told", JSON.stringify(told.slice(-60))); }catch(e){}
+  const fromName = PERSON_NAMES[fresh[0].from];
+  toast(`💌 ${fromName}${josaIGa(fromName)} 편지를 남겼어요 · 📖 수첩 '오늘'에서 열어요`);
+}
+"""
+    inner = inner[:LT_A] + new_fn + open_fn + inner[LT_B:]
+    inner = inner.replace(JR_AT, """    { const un = exUnreadLetters();
+      if(un.length){ section(body, `💌 받은 편지 ${un.length}통`);
+        un.forEach(l=>{ const fn = PERSON_NAMES[l.from]; body.appendChild(row("💌", `${fn}${josaIGa(fn)} 남긴 편지`, `${l.day} · 열어서 읽어요`, "열기", ()=>{ closeJournal(); exOpenLetter(l); })); }); } }
+""" + JR_AT, 1)
+    print("편지 알림을 한 번만, 수첩에서 열기로 바꿨어요")
+elif "exUnreadLetters" in inner:
+    print("편지 알림: 원본에 이미 들어 있어요")
+else:
+    print("주의: 편지 알림 자리를 찾지 못해 그대로 두었어요")
+
 # 4) 홈 화면 앱 태그와 웹 연결 스크립트 넣기
 HEAD = """<!-- 웹판 전용 (tools/build.py가 넣음) -->
 <link rel="manifest" href="manifest.webmanifest">
+<style>html,body,body *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}input,textarea,[contenteditable]{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}</style>
+<script>(function(){ var ok=function(t){ return t && t.closest && t.closest("input,textarea,[contenteditable]"); };
+  ["contextmenu","selectstart","dragstart"].forEach(function(ev){ document.addEventListener(ev, function(e){ if(!ok(e.target)) e.preventDefault(); }, { capture:true }); }); })();</script>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
