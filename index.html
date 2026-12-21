@@ -402,6 +402,8 @@
     #resbar{ gap:3px; padding:4px 6px; } .res{ font-size:11.5px; gap:1px; } .res .ico{ font-size:12px; } .lvtxt{ display:none; }
     #avatar-toggle{ gap:3px; padding:3px; } .avatar-btn{ width:25px; height:25px; font-size:12px; }
   }
+  /* a phone held upright has no room for every count: dishes and luck are still in the 🧺 basket and the 📖 notebook */
+  @media (max-width: 440px) and (orientation: portrait){ #res-dish-wrap, #res-luck-wrap{ display:none !important; } }
   /* a phone on its side inside an app's window leaves only a short strip (about 320px): everything
      shrinks to fit it. One thin top row, the date row under it, an icon-only tool column on the right
      that fits the height (and scrolls if it must), camera buttons as a short row at the bottom left. */
@@ -466,6 +468,7 @@
     <div class="res"><span class="ico">🐟</span><span id="res-fish">0</span><span class="cap">/20</span></div>
     <div class="res" id="res-dish-wrap" style="display:none"><span class="ico">🍱</span><span id="res-dish">0</span></div>
     <div class="res" id="res-basket-wrap" style="display:none; cursor:pointer" title="바구니"><span class="ico">🧺</span><span id="res-basket">0</span></div>
+    <div class="res" id="res-luck-wrap" style="display:none; cursor:pointer" title="아기별 행운"><span class="ico">✨</span><span id="res-luck">0</span></div>
     <div class="res"><span class="ico">🤝</span><span id="res-friends">0</span></div>
     <div class="res"><span class="ico">⭐</span><span class="lvtxt">Lv.</span><span id="res-level">1</span></div>
   </div>
@@ -9136,7 +9139,11 @@ function updateResBar(){
   document.getElementById("res-basket").textContent = bt;
   document.getElementById("res-basket-wrap").style.display = (bt > 0 || (typeof farmStarted !== "undefined" && farmStarted)) ? "" : "none";
   if(typeof farmPanelOpen !== "undefined" && farmPanelOpen) renderFarmPanel();
+  let lk = 0; try{ lk = ex.babyStars | 0; }catch(e){}
+  document.getElementById("res-luck").textContent = lk;
+  document.getElementById("res-luck-wrap").style.display = lk > 0 ? "" : "none";
 }
+document.getElementById("res-luck-wrap").addEventListener("click", (e)=>{ e.stopPropagation(); toast(`✨ 아기별 행운 · ${luckText()}`); });
 document.getElementById("res-basket-wrap").addEventListener("click", (e)=>{ e.stopPropagation(); if(farmPanelOpen) closeFarmPanel(); else openFarmPanel(null); });
 document.getElementById("farmpanel-close").addEventListener("click", closeFarmPanel);
 updateResBar();
@@ -9489,7 +9496,7 @@ let fishing = null; // {t, speed, zoneStart, zoneW, onDone}
 
 function startFishing(onDone, gx, gy){
   if(fishing) return;
-  const zoneW = rand(14, 20) + (exReady ? exToolBonus() * 3 : 0);
+  const zoneW = rand(14, 20) + (exReady ? exToolBonus() * 3 : 0) + luckLevel() * 1.2;
   const zoneStart = rand(5, 95-zoneW);
   fishZone.style.left = zoneStart + "%";
   fishZone.style.width = zoneW + "%";
@@ -9776,7 +9783,7 @@ function harvestBush(rec){
   const got = gainRes("food", 2);
   if(got>0) spawnFloatText(tileToWorld(rec.gx,rec.gy), "+2 🍓", "#ffd9e0");
   toast(got>0 ? "🍓 베리를 수확했어요 (+2)" : "🍓 창고가 가득 차 있어요");
-  if(Math.random() < 0.25){ const ins = inSeasonCrops(); const c = ins[(Math.random() * ins.length) | 0]; if(c){ giveSeed(c.k, 1); setTimeout(()=> toast(`🌱 덤불 아래에서 ${c.name} 씨앗을 주웠어요`), 700); } }
+  if(Math.random() < 0.25 + luckLevel() * 0.03){ const ins = inSeasonCrops(); const c = ins[(Math.random() * ins.length) | 0]; if(c){ giveSeed(c.k, 1); setTimeout(()=> toast(`🌱 덤불 아래에서 ${c.name} 씨앗을 주웠어요`), 700); } }
   updateResBar(); save();
 }
 
@@ -10788,10 +10795,10 @@ function waterPlot(t){
 }
 function harvestPlot(t){
   const f = t.farm, c = CROP[f.c];
-  const stars = cropStars(f), n = c.yield + (f.fz ? 1 : 0);
+  const stars = cropStars(f), n = c.yield + (f.fz ? 1 : 0) + (Math.random() < luckLevel() * 0.04 ? 1 : 0);
   const got = putBasket(c.k, n, stars === 3);
   let extra = "";
-  if(Math.random() < 0.6){ const sn = 1 + (Math.random() < 0.3 ? 1 : 0); giveSeed(c.k, sn); extra = ` · ${c.name} 씨앗 ${sn}개`; }
+  if(Math.random() < 0.6 + luckLevel() * 0.03){ const sn = 1 + (Math.random() < 0.3 ? 1 : 0); giveSeed(c.k, sn); extra = ` · ${c.name} 씨앗 ${sn}개`; }
   if(c.regrow){ f.g = (c.hours - c.regrow) * HOUR; }
   else { f.c = null; f.g = 0; f.fz = false; }
   f.dry = 0;
@@ -11071,6 +11078,8 @@ function renderFarmPanel(){
     const gs = GOODS.filter(g=> goods[g.k] > 0);
     if(gs.length){ body.appendChild(fpNote("🏺 장독대에서 익힌 것")); gs.forEach(g=> body.appendChild(fpRow(g.ico, `${g.name} ${goods[g.k]}개`, g.note, []))); }
     if(compostBags > 0) body.appendChild(fpRow("🟫", `퇴비 ${compostBags}포대`, "🌱 밭 도구로 밭을 누르면 뿌릴 수 있어요", []));
+    { const dt = Object.values(dishes).reduce((a, b)=> a + b, 0); if(dt > 0) body.appendChild(fpRow("🍱", `만든 요리 ${dt}개`, DISHES.filter(d=> dishes[d.k] > 0).map(d=> `${d.ico}${d.name} ${dishes[d.k]}`).join(" · "), [])); }
+    if(luckLevel() > 0) body.appendChild(fpRow("✨", `아기별 ${luckLevel()}개`, luckText(), []));
     if(orders.length){ body.appendChild(fpNote("📋 게시판 주문 (게시판 앞에서 건네요)")); orders.forEach(o=> body.appendChild(fpRow("📋", `${o.from} · ${orderNeedText(o)}`, `남은 기한 ${orderLeft(o)}${orderReady(o) ? " · 다 모였어요" : ""}`, []))); }
     else if(!farmKits("board").length && farmStarted) body.appendChild(fpNote("🔨 짓기에서 📋 주문 게시판을 세우면 손님 고양이가 주문을 붙여요."));
     return;
@@ -11254,6 +11263,7 @@ function restoreLateBuilds(){
     if(typeof sf.next === "number") orderNext = sf.next;
     if(typeof sf.done === "number") ordersDone = Math.max(0, sf.done | 0);
   }
+  try{ updateResBar(); }catch(e){}
   if(!pendingLate || !pendingLate.length) return;
   const saved = { builds: pendingLate };
   if(Array.isArray(saved.builds)){
@@ -11287,6 +11297,7 @@ function restoreLateBuilds(){
     });
   }
   settleTerrain();
+  updateResBar();
 }
 
 /* ---------------- the storage shed ----------------
@@ -11944,12 +11955,13 @@ applySeasonLook();
 let snowCover = isSnowy() ? 0.4 : 0;
 function stepSeason(dt){
   const goal = !isSnowy() ? 0 : (rainOn ? 0.92 : 0.38);
-  const rate = goal > snowCover ? 0.03 : 0.006;
+  const rate = goal > snowCover ? 0.012 : 0.0025;   // snow settles over a minute or so and melts over several
   snowCover += clamp(goal - snowCover, -rate * dt, rate * dt);
   const day = 1 - env.night * 0.85;
   grassMat.uniforms.uSnow.value = snowCover * 0.85;
   grassTop.emissive.setRGB(0.62, 0.66, 0.72).multiplyScalar(snowCover * 0.55 * day);
-  grassTop.color.setRGB(1, 1, 1).lerp(_sc.setRGB(0.62, 0.66, 0.7), snowCover * 0.6);
+  grassTop.color.setRGB(1, 1, 1).lerp(_sc.setRGB(0.62, 0.66, 0.7), snowCover * 0.6).multiplyScalar(wetTint());
+  snowOnThings(snowCover, day);
   LEAF_KEYS.forEach(k=>{
     if(!MAT[k]) return;
     MAT[k].emissive.setRGB(0.7, 0.74, 0.8).multiplyScalar(snowCover * (k.startsWith("pine") ? 0.32 : 0.22) * day);
@@ -11995,6 +12007,187 @@ function stepSnow(dt){
     if(snowPos[i*3+1] < 0 || Math.abs(snowPos[i*3] - camTarget.x) > 19 || Math.abs(snowPos[i*3+2] - camTarget.z) > 19) respawnFlake(i, false);
   }
   snowGeo.attributes.position.needsUpdate = true;
+}
+
+/* ---------------- 🌧️ wet ground and puddles, ❄️ snow that settles, ⭐ baby stars ----------------
+   - Rain darkens the ground and the grass a little as it soaks in, and puddles gather in the low,
+     flat spots; rings open on them while it rains. After the rain the ground dries over a few minutes.
+     The puddle spots come from the rain spell's own number, so in the shared village both phones get
+     the same puddles in the same places.
+   - Snow settles slowly on the grass, the leaves, the roofs and the rocks, and melts slowly after.
+   - On a meteor-shower night a baby star now and then drops into a pond or onto the grass. Walk up to
+     it to pick it up. Each baby star you keep brings a little luck (up to seven): a wider catch window
+     when fishing, now and then one more crop at harvest, and seeds turning up a bit more often.
+     Which minute a star falls and where it lands is read from the clock and the village seed, so both
+     phones see the same star; once one of you picks it up it is gone for the other too. */
+let wetK = 0;
+const PUDDLE_N = 18;
+const puddleMat = new THREE.MeshBasicMaterial({ color:0x9fb6c6, transparent:true, opacity:0, depthWrite:false });
+const puddleRimMat = new THREE.MeshBasicMaterial({ color:0x6f8798, transparent:true, opacity:0, depthWrite:false });
+const puddleGeo = new THREE.CircleGeometry(1, 20);
+const puddles = [];
+for(let i=0;i<PUDDLE_N;i++){
+  const g = new THREE.Group();
+  const rim = new THREE.Mesh(puddleGeo, puddleRimMat); rim.rotation.x = -Math.PI / 2; rim.scale.set(1.08, 1.08, 1); g.add(rim);
+  const top = new THREE.Mesh(puddleGeo, puddleMat); top.rotation.x = -Math.PI / 2; top.position.y = 0.002; g.add(top);
+  g.visible = false; g.renderOrder = 1; scene.add(g);
+  puddles.push({ g, ring:null, ringT: Math.random() });
+}
+const rippleMat = new THREE.MeshBasicMaterial({ color:0xe8f4ff, transparent:true, opacity:0, depthWrite:false });
+const rippleGeo = new THREE.RingGeometry(0.82, 1, 20);
+puddles.forEach(p=>{ const r = new THREE.Mesh(rippleGeo, rippleMat.clone()); r.rotation.x = -Math.PI / 2; r.position.y = 0.006; p.g.add(r); p.ring = r; });
+let puddleSpell = null;
+function placePuddles(spell){
+  puddleSpell = spell;
+  let sd = ""; try{ sd = ex.seed || ""; }catch(e){}
+  const r = seeded("puddle:" + spell + ":" + sd);
+  const spots = [];
+  for(let y=0;y<GRID;y++) for(let x=0;x<GRID;x++){ const t = tiles[y][x]; if(t && (t.type === "grass" || t.type === "farm") && !t.decor) spots.push(t); }
+  puddles.forEach(p=>{
+    if(!spots.length){ p.g.visible = false; p.on = false; return; }
+    const t = spots.splice(Math.floor(r() * spots.length), 1)[0], w = tileToWorld(t.gx, t.gy);
+    const x = w.x + (r() - 0.5) * 1.1, z = w.z + (r() - 0.5) * 1.1, s = 0.28 + r() * 0.32;
+    p.g.position.set(x, groundH(x, z) + 0.012, z); p.g.scale.set(s * (1 + r() * 0.5), 1, s); p.g.rotation.y = r() * Math.PI;
+    p.on = true;
+  });
+}
+function rainSpellNo(){ return Math.floor(Date.now() / 240000); }
+const _wetC = new THREE.Color();
+function stepWet(dt){
+  const raining = rainOn && !isSnowy();
+  wetK = clamp(wetK + (raining ? dt / 40 : -dt / 300), 0, 1);
+  if(raining && (puddleSpell === null || !puddles.some(p=> p.on))) placePuddles(rainSpellNo());
+  const show = wetK > 0.02 && !isSnowy();
+  puddleMat.opacity = 0.62 * clamp(wetK * 1.4, 0, 1); puddleRimMat.opacity = 0.35 * clamp(wetK * 1.4, 0, 1);
+  // the puddle takes the sky's colour, a little darker
+  puddleMat.color.copy(env.top).lerp(env.hs || env.top, 0.3).multiplyScalar(0.92).lerp(_wetC.setHex(0x8aa2b4), 0.45);
+  puddles.forEach(p=>{
+    p.g.visible = show && p.on;
+    if(!p.g.visible) return;
+    const k = 0.55 + clamp(wetK, 0, 1) * 0.45;
+    p.g.children[1].scale.set(k, k, 1);
+    p.ringT += dt * (0.9 + (p.g.scale.x % 0.3));
+    if(p.ringT > 1){ p.ringT = 0; }
+    const rr = 0.15 + p.ringT * 0.75;
+    p.ring.scale.set(rr, rr, 1);
+    p.ring.material.opacity = raining ? 0.55 * (1 - p.ringT) * rainK : 0;
+  });
+  if(!raining && wetK <= 0) puddleSpell = null;
+}
+function wetTint(){ return 1 - wetK * 0.24; }
+// snow settles on roofs and rocks too
+function snowOnThings(cover, day){
+  const e = 0.62 * cover * day;
+  const mats = [MAT.roof, MAT.rock, MAT.rockDark, MAT.stump];
+  Object.keys(extMatCache).forEach(k=>{ if(k[0] === "r") mats.push(extMatCache[k]); });
+  mats.forEach(m=>{ if(m && m.emissive) m.emissive.setRGB(0.78, 0.82, 0.88).multiplyScalar(e); });
+}
+
+/* ---- baby stars ---- */
+const BSTAR_P = 0.015, BSTAR_MAX = 2, LUCK_MAX = 7;
+const babyStars = [];   // {id, x, z, water, mesh, fall}
+const BSTAR_MAT = new THREE.MeshBasicMaterial({ color:0xfff1a0 });
+const BSTAR_GLOW = new THREE.SpriteMaterial({ map: SNOW_TEX, color:0xffe58a, transparent:true, opacity:0.85, depthWrite:false, blending: THREE.AdditiveBlending });
+const BSTAR_GEO = (function(){
+  const sh = new THREE.Shape();
+  for(let i=0;i<10;i++){ const r = i % 2 ? 0.055 : 0.13, a = i / 10 * Math.PI * 2 + Math.PI / 2; const x = Math.cos(a) * r, y = Math.sin(a) * r; if(i) sh.lineTo(x, y); else sh.moveTo(x, y); }
+  sh.closePath();
+  const g = new THREE.ExtrudeGeometry(sh, { depth:0.04, bevelEnabled:true, bevelThickness:0.015, bevelSize:0.015, bevelSegments:2 });
+  g.center();
+  return g;
+})();
+function luckLevel(){ try{ return Math.min(LUCK_MAX, ex.babyStars | 0); }catch(e){ return 0; } }
+function luckText(){
+  const L = luckLevel();
+  return L ? `낚시 판정 칸 +${(L * 1.2).toFixed(1)}% · 거둘 때 하나 더 ${L * 4}% · 씨앗 찾을 확률 +${L * 3}%` : "아직 아기별이 없어요. 유성우가 내리는 밤에 연못이나 풀밭을 살펴봐요";
+}
+function makeBabyStar(){
+  const g = new THREE.Group();
+  const m = new THREE.Mesh(BSTAR_GEO, BSTAR_MAT); g.add(m);
+  const glow = new THREE.Sprite(BSTAR_GLOW); glow.scale.set(0.75, 0.75, 1); g.add(glow);
+  g.userData.star = m;
+  return g;
+}
+function bstarSpot(slot){
+  let sd = ""; try{ sd = ex.seed || ""; }catch(e){}
+  const r = seeded("bstarpos:" + slot + ":" + sd);
+  const shore = [], field = [];
+  for(let y=0;y<GRID;y++) for(let x=0;x<GRID;x++){
+    const t = tiles[y][x];
+    if(!t) continue;
+    if(t.type === "water" && [[1,0],[-1,0],[0,1],[0,-1]].some(([dx, dy])=>{ const n = tileAt(x + dx, y + dy); return n && isWalkable(n); })) shore.push(t);
+    else if(t.type === "grass" && !t.decor) field.push(t);
+  }
+  const water = shore.length && (r() < 0.55 || !field.length);
+  const list = water ? shore : field;
+  if(!list.length) return null;
+  const t = list[Math.floor(r() * list.length)], w = tileToWorld(t.gx, t.gy);
+  return { x: w.x + (r() - 0.5) * 0.8, z: w.z + (r() - 0.5) * 0.8, water: !!water };
+}
+function bstarTaken(id){ try{ return Array.isArray(ex.starsPicked) && ex.starsPicked.indexOf(id) >= 0; }catch(e){ return false; } }
+function addBabyStar(id, spot, fall){
+  if(babyStars.some(b=> b.id === id)) return;
+  const mesh = makeBabyStar();
+  const y = spot.water ? waterLevelAt(spot.x, spot.z) + 0.06 : groundH(spot.x, spot.z) + 0.2;
+  const b = { id, x: spot.x, z: spot.z, y, water: spot.water, mesh, t: Math.random() * 6, fall: fall ? 0 : 1 };
+  if(fall){ b.from = new THREE.Vector3(spot.x - 7, y + 11, spot.z - 4); mesh.position.copy(b.from); }
+  else mesh.position.set(spot.x, y, spot.z);
+  scene.add(mesh); babyStars.push(b);
+  if(fall) toast(`🌠 별똥별 하나가 ${spot.water ? "연못에" : "풀밭에"} 떨어졌어요. 가까이 가 보세요`);
+}
+function waterLevelAt(x, z){ const c = worldToTile(x, z); return tileH(c.gx, c.gy) + 0.06; }
+function removeBabyStar(b){ scene.remove(b.mesh); babyStars.splice(babyStars.indexOf(b), 1); }
+let bstarSlot = -1;
+function stepBabyStars(dt){
+  const meteorNight = nightEvent === "meteor";
+  const slot = Math.floor(Date.now() / 60000);
+  if(meteorNight && slot !== bstarSlot){
+    const first = bstarSlot < 0;
+    bstarSlot = slot;
+    let sd = ""; try{ sd = ex.seed || ""; }catch(e){}
+    // the stars of the last hour and a half that nobody has picked up yet, newest last
+    const want = [];
+    for(let s = slot - 90; s <= slot; s++) if(seeded("bstar:" + s + ":" + sd)() < BSTAR_P) want.push(s);
+    want.slice(-BSTAR_MAX).forEach(s=>{ const id = "s" + s; if(!bstarTaken(id)){ const sp = bstarSpot(s); if(sp) addBabyStar(id, sp, s === slot && !first); } });
+  }
+  if(!meteorNight && babyStars.length && env.night < 0.3){ babyStars.slice().forEach(removeBabyStar); bstarSlot = -1; }
+  if(!meteorNight && !babyStars.length) bstarSlot = -1;
+  for(let i=babyStars.length-1;i>=0;i--){
+    const b = babyStars[i];
+    if(bstarTaken(b.id)){ removeBabyStar(b); continue; }
+    b.t += dt;
+    if(b.fall < 1){
+      b.fall = Math.min(1, b.fall + dt / 1.5);
+      const e = b.fall * b.fall;
+      b.mesh.position.set(lerp(b.from.x, b.x, e), lerp(b.from.y, b.y, e), lerp(b.from.z, b.z, e));
+      if(Math.random() < 0.6) spawnBits(b.mesh.position, "note", 1, { power:0.15, up:0.1 });
+      if(b.fall >= 1){ spawnBits(new THREE.Vector3(b.x, b.y, b.z), b.water ? "water" : "dust", 8, { power:0.6 }); if(exReady) sfx("splash"); }
+      continue;
+    }
+    b.mesh.position.y = b.y + Math.sin(b.t * (b.water ? 1.6 : 2.4)) * (b.water ? 0.015 : 0.05);
+    b.mesh.userData.star.rotation.y += dt * 1.4;
+    b.mesh.children[1].material.opacity = 0.65 + Math.sin(b.t * 3) * 0.2;
+    const d = Math.hypot(playerState.pos.x - b.x, playerState.pos.z - b.z);
+    if(d < (b.water ? 1.45 : 0.9) && !roomOpen){
+      ex.babyStars = Math.min(LUCK_MAX, (ex.babyStars | 0) + 1);
+      if(!Array.isArray(ex.starsPicked)) ex.starsPicked = [];
+      ex.starsPicked.push(b.id); if(ex.starsPicked.length > 80) ex.starsPicked = ex.starsPicked.slice(-80);
+      if(window.__nanchoLive && window.__nanchoLive.star) window.__nanchoLive.star(b.id);
+      saveEx();
+      spawnFloatText(new THREE.Vector3(b.x, b.y, b.z), "✨ 아기별", "#fff3b0");
+      spawnBits(new THREE.Vector3(b.x, b.y + 0.1, b.z), "note", 6, { power:0.5 });
+      if(exReady) sfx("get");
+      buzz([10, 40, 10]);
+      playerMotion("bounce");
+      toast(`⭐ 아기별을 주웠어요 (${ex.babyStars}개). 행운이 따라요: ${luckText()}`);
+      removeBabyStar(b);
+      updateResBar();
+    }
+  }
+}
+function devBabyStar(){
+  const sp = { x: playerState.pos.x + 1.6, z: playerState.pos.z + 0.6, water:false };
+  addBabyStar("dev" + Date.now(), sp, true);
 }
 
 /* ---------------- night events: meteor showers and a fireworks festival ---------------- */
@@ -12778,6 +12971,8 @@ function stepSky(dt){
     else weatherTimer = rand(100, 200);
   }
   stepRain(dt);
+  stepWet(dt);
+  stepBabyStars(dt);
 
   sampleSky(dayTime);
   const wet = rainK * (isSnowy() ? 0.42 : 0.65);
@@ -12798,7 +12993,7 @@ function stepSky(dt){
   sun.target.position.copy(camTarget);
   scene.fog.color.copy(env.fog);
   scene.fog.far = lerp(HAZE_FAR_DRY, HAZE_FAR_WET, rainK);
-  grassMat.uniforms.uTint.value.copy(env.tint);
+  grassMat.uniforms.uTint.value.copy(env.tint).multiplyScalar(1 - wetK * 0.18);
   for(const em of EYE_MATS) em.color.copy(env.tint).lerp(_eyeW, 0.3);
   leafMatP.color.setHex(0xd6e79a).multiply(env.tint);
 
@@ -16584,6 +16779,8 @@ function renderJournal(){
       const r = row(q.done ? "✅" : def.ico, def.text(q.n), q.done ? `들어줬어요 · 보상 ${costText(def.reward)} 🌸` : `${q.have}/${q.n} · 보상 ${costText(def.reward)} 그리고 난초 한 포기`);
       body.appendChild(r);
     });
+    section(body, "⭐ 아기별과 행운");
+    body.appendChild(row("⭐", `아기별 ${luckLevel()}개 (최대 ${LUCK_MAX}개)`, luckText()));
     section(body, "오늘 마을에서는");
     if(ex.guestName) body.appendChild(row((CAT_BREEDS.find(b=> b.name === ex.guestName) || {}).emoji || "🐱", `오늘의 손님: ${ex.guestName}`, "다가가서 탭하면 인사하고 쓰다듬을 수 있어요"));
     body.appendChild(row("🎣", `오늘만 잡히는 물고기: ${TODAY_FISH[ex.todayFish]}`, `낚시에 성공하면 가끔 걸려요 · 도감 ${Object.keys(ex.fishDex).length}/${TODAY_FISH.length}`));
@@ -16826,6 +17023,7 @@ function stepExtras(dt){
 try{ catModelLoad(); }catch(e){}
 if(sharedMode && !gmMode && levelFromXp(villageXp) > level) checkLevelUp();
 exReady = true;
+try{ updateResBar(); }catch(e){}
 animals.forEach(attachProfile);
 const firstDay = rollDay();
 onNewDay(true);
@@ -17038,6 +17236,7 @@ function renderSettings(){
     btn("❄️ 눈", ()=>{ devSnow = true; setRain(true); weatherTimer = 600; });
     btn("🌤️ 맑게", ()=>{ setRain(false); weatherTimer = 600; });
     btn("🌠 유성우", ()=> night("meteor"));
+    btn("⭐ 아기별", ()=>{ const moved = toNight(); setTimeout(()=>{ if(nightEvent !== "meteor") startNightEvent("meteor"); devBabyStar(); }, moved ? 900 : 0); });
     btn("🌌 오로라", ()=> night("aurora"));
     btn("🎆 불꽃놀이", ()=> night("fireworks"));
     btn("🐉 하늘의 미르", ()=>{ const moved = toNight(); setTimeout(()=>{ if(nightEvent !== "meteor") startNightEvent("meteor"); dragonPending = null; if(!startDragon("fly")) toast("지금은 부를 수 없어요"); }, moved ? 900 : 0); });
@@ -17077,7 +17276,7 @@ function tgEq(a, b){ return a === b || (a !== undefined && b !== undefined && tg
 // three-way merge: P what this phone last sent, L this phone now, R what is stored now.
 // Counts of things you carry add up both people's changes; land opened tile by tile; houses, rooms,
 // trees and builds item by item; anything else takes whichever side changed it.
-const TG_ADD = /^woodland-demo-save-v1\.((res|stash|dishes)\.|landUnlockCount$|xp$|farm\.(basket|goods)\.|farm\.(compost|done)$)|^woodland-demo-extra-v1\.(fishDex\.[^.]+|orchids|quest\.list\[\]\.have|pets\.[^.]+\.fr)$/;
+const TG_ADD = /^woodland-demo-save-v1\.((res|stash|dishes)\.|landUnlockCount$|xp$|farm\.(basket|goods)\.|farm\.(compost|done)$)|^woodland-demo-extra-v1\.(fishDex\.[^.]+|orchids|babyStars|quest\.list\[\]\.have|pets\.[^.]+\.fr)$/;
 function tgKeyOf(o){ return o && typeof o === "object" ? (o.id != null ? "id:" + o.id : (o.gx != null && o.gy != null ? "at:" + o.gx + "," + o.gy : null)) : null; }
 function tgMerge(P, L, R, path){
   if(tgEq(L, P)) return R;
@@ -17346,6 +17545,9 @@ window.__nanchoGame = {
   chopTree(r){ return (__nlOrig ? __nlOrig.chopTree : chopTree)(r); }, mineRock(r){ return (__nlOrig ? __nlOrig.mineRock : mineRock)(r); },
   harvestBush(r){ return (__nlOrig ? __nlOrig.harvestBush : harvestBush)(r); }, clearThicket(r){ return (__nlOrig ? __nlOrig.clearThicket : clearThicket)(r); },
   tileToWorld(){ return tileToWorld.apply(null, arguments); },
+  get exSeed(){ try{ return ex.seed; }catch(e){ return null; } },
+  get starsPicked(){ try{ return (ex.starsPicked || []).slice(); }catch(e){ return []; } },
+  starTaken(id){ try{ if(!Array.isArray(ex.starsPicked)) ex.starsPicked = []; if(ex.starsPicked.indexOf(id) < 0){ ex.starsPicked.push(id); if(ex.starsPicked.length > 80) ex.starsPicked = ex.starsPicked.slice(-80); saveEx(); } }catch(e){} },
   reveal(gx, gy, type){ createTile(gx, gy, type); settleTerrain(); refreshFrontier(gx, gy); },
   sync(){ return tgSync(false); }, toast(m){ toast(m); },
   remote(fn){ const r = Math.random; __nlRemote = true; Math.random = ()=> 0.999; try{ return fn(); } finally{ Math.random = r; __nlRemote = false; } }

@@ -10,7 +10,7 @@
  */
 (function(){
   "use strict";
-  var live = { drive: function(){ return false; }, act: function(){}, saved: function(){}, drivePet: function(){ return false; }, pet: function(){} };
+  var live = { drive: function(){ return false; }, act: function(){}, saved: function(){}, drivePet: function(){ return false; }, pet: function(){}, star: function(){} };
   window.__nanchoLive = live;
 
   var cfg = window.NANCHO_CONFIG || {};
@@ -48,6 +48,12 @@
     if(m.k === "c") return gotCats(m);
     if(m.k === "t" || m.k === "e") return gotChat(m);
     if(m.k === "m") return gotMotion(m);
+    if(m.k === "bs"){   // 상대가 아기별을 주웠어요: 내 화면에서도 바로 사라져요(행운 개수는 저장을 맞출 때 함께 마을에 더해져요)
+      if(typeof m.id === "string" && /^[a-z0-9]{1,24}$/i.test(m.id)){
+        try{ G.starTaken(m.id); G.toast((other === "a" ? "🐉 " : "🌸 ") + nameOf(other) + "가 아기별을 주웠어요 ⭐"); }catch(e){}
+      }
+      return;
+    }
     if(m.k === "cp") return gotPet(m);
     if(m.k === "s"){
       clearTimeout(syncT);
@@ -103,6 +109,7 @@
       })();
     }
   };
+  live.star = function(id){ if(ready && partnerLive()) send({ k: "bs", id: String(id) }); };
   live.saved = function(rev){ if(ready) send({ k: "s", rev: rev }); };
 
   function tickSend(){

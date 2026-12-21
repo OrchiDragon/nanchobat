@@ -74,6 +74,9 @@ window.__nanchoGame = {
   chopTree(r){ return (__nlOrig ? __nlOrig.chopTree : chopTree)(r); }, mineRock(r){ return (__nlOrig ? __nlOrig.mineRock : mineRock)(r); },
   harvestBush(r){ return (__nlOrig ? __nlOrig.harvestBush : harvestBush)(r); }, clearThicket(r){ return (__nlOrig ? __nlOrig.clearThicket : clearThicket)(r); },
   tileToWorld(){ return tileToWorld.apply(null, arguments); },
+  get exSeed(){ try{ return ex.seed; }catch(e){ return null; } },
+  get starsPicked(){ try{ return (ex.starsPicked || []).slice(); }catch(e){ return []; } },
+  starTaken(id){ try{ if(!Array.isArray(ex.starsPicked)) ex.starsPicked = []; if(ex.starsPicked.indexOf(id) < 0){ ex.starsPicked.push(id); if(ex.starsPicked.length > 80) ex.starsPicked = ex.starsPicked.slice(-80); saveEx(); } }catch(e){} },
   reveal(gx, gy, type){ createTile(gx, gy, type); settleTerrain(); refreshFrontier(gx, gy); },
   sync(){ return tgSync(false); }, toast(m){ toast(m); },
   remote(fn){ const r = Math.random; __nlRemote = true; Math.random = ()=> 0.999; try{ return fn(); } finally{ Math.random = r; __nlRemote = false; } }
@@ -86,6 +89,9 @@ ok = all(inner.count(a) == 1 for a, _ in LIVE) and inner.count("\nanimate();\n")
 if ok:
     for a, b in LIVE:
         inner = inner.replace(a, b, 1)
+    STAR_AT = "      ex.starsPicked.push(b.id); if(ex.starsPicked.length > 80) ex.starsPicked = ex.starsPicked.slice(-80);"
+    if inner.count(STAR_AT) == 1:   # v37+: 아기별을 주우면 상대 화면에서도 바로 사라지게
+        inner = inner.replace(STAR_AT, STAR_AT + "\n      if(window.__nanchoLive && window.__nanchoLive.star) window.__nanchoLive.star(b.id);", 1)
     if inner.count(WRAP_AT) == 1:
         inner = inner.replace(WRAP_AT, "var __nlOrig = { chopTree, mineRock, harvestBush, clearThicket };   // 웹판: 감싸기 전 원래 함수\n" + WRAP_AT, 1)
     inner = inner.replace("\nanimate();\n", EXPOSE + "\nanimate();\n", 1)
