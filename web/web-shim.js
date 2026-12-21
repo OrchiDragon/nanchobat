@@ -132,10 +132,16 @@
   if(askKeyAtBoot) whenBody(function(){ askWho().then(askKey); });
 
   /* ---------- Supabase 저장소 (게임이 쓰던 doc().get/set/onSnapshot 모양 그대로) ---------- */
+  // 예전 anon 키(eyJ...)는 Authorization에도 넣고, 새 공개 키(sb_publishable_...)는 apikey에만 넣어요
+  function rpcHeaders(){
+    var k = cfg.supabaseAnonKey, h = { "apikey": k, "Content-Type": "application/json" };
+    if(!/^sb_/.test(k)) h["Authorization"] = "Bearer " + k;
+    return h;
+  }
   function rpc(name, body){
     return fetch(cfg.supabaseUrl.replace(/\/+$/, "") + "/rest/v1/rpc/" + name, {
       method: "POST",
-      headers: { "apikey": cfg.supabaseAnonKey, "Authorization": "Bearer " + cfg.supabaseAnonKey, "Content-Type": "application/json" },
+      headers: rpcHeaders(),
       body: JSON.stringify(body),
       cache: "no-store"
     }).then(function(r){
