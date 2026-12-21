@@ -170,6 +170,7 @@
     transition:opacity .3s ease, transform .3s ease;
   }
   #levelup.show{ opacity:1; transform:translateX(-50%) translateY(0) scale(1); }
+  #levelup, #levelup *{ pointer-events:none !important; }   /* the banner is only to read: taps go through to the buttons under it */
   .levelup-icon{ font-size:28px; line-height:1; }
   #levelup-title{ font-weight:800; font-size:14.5px; }
   #levelup-body{ font-size:12.5px; opacity:.85; margin-top:1px; }
@@ -217,6 +218,7 @@
   #skychip button:active{ background:var(--panel-border); }
   #rain-btn.on{ background:#b9cfe0; color:#21384a; }
   #save-btn, #sleep-btn{ background:rgba(255,255,255,.55) !important; box-shadow:inset 0 0 0 1px var(--panel-border); }
+  .avatar-btn.partner{ opacity:.55; filter:saturate(.7); }
   #tg-chip{ position:fixed; left:50%; transform:translateX(-50%); top:calc(max(12px, env(safe-area-inset-top,0px)) + 96px); z-index:8; display:none;
     border:none; border-radius:16px; padding:9px 14px; font:inherit; font-size:13px; font-weight:800; background:#ffe9a8; color:#4a3410; box-shadow:0 6px 18px rgba(0,0,0,.18); cursor:pointer; }
   #save-btn.saved{ background:#6cbf7c !important; color:#fff; transition:background .2s; }
@@ -385,6 +387,11 @@
     #avatar-toggle{ padding:4px; gap:4px; }
     .avatar-btn{ width:27px; height:27px; font-size:13px; }
   }
+  /* the narrowest phones: the top row keeps every number and both people in one line */
+  @media (max-width: 370px) and (orientation: portrait){
+    #resbar{ gap:3px; padding:4px 6px; } .res{ font-size:11.5px; gap:1px; } .res .ico{ font-size:12px; } .lvtxt{ display:none; }
+    #avatar-toggle{ gap:3px; padding:3px; } .avatar-btn{ width:25px; height:25px; font-size:12px; }
+  }
   /* a phone on its side inside an app's window leaves only a short strip (about 320px): everything
      shrinks to fit it. One thin top row, the date row under it, an icon-only tool column on the right
      that fits the height (and scrolls if it must), camera buttons as a short row at the bottom left. */
@@ -446,7 +453,7 @@
     <div class="res"><span class="ico">🐟</span><span id="res-fish">0</span><span class="cap">/20</span></div>
     <div class="res" id="res-dish-wrap" style="display:none"><span class="ico">🍱</span><span id="res-dish">0</span></div>
     <div class="res"><span class="ico">🤝</span><span id="res-friends">0</span></div>
-    <div class="res"><span class="ico">⭐</span>Lv.<span id="res-level">1</span></div>
+    <div class="res"><span class="ico">⭐</span><span class="lvtxt">Lv.</span><span id="res-level">1</span></div>
   </div>
   <div id="avatar-toggle">
     <button class="avatar-btn active" id="avatar-a" style="background:#f2b26b" title="미르">🧑</button>
@@ -4395,6 +4402,20 @@ function gmOpenLand(){
 function gmFill(){ Object.keys(CARRY_CAP).forEach(k=>{ res[k] = 999; }); applyBag(); updateResBar(); }
 let ownerKnown = false, ownerNow = false;   // is this the page's owner? (asked once the page is up)
 function ownerSees(){ return ownerKnown ? ownerNow : devDevice; }
+// in the shared village each phone plays its own person: the owner is 미르, anyone else 난초.
+// The answer is kept on the phone so it holds even when the page can't ask who is signed in.
+const ME_KEY = "woodland-me-v1";
+let mePerson = null, meReady = false;
+try{ const m = localStorage.getItem(ME_KEY); if(m === "a" || m === "b") mePerson = m; }catch(e){}
+function myPerson(){ return ownerKnown ? (ownerNow ? "a" : "b") : (mePerson || (devDevice ? "a" : "b")); }
+function pickAvatar(k){
+  if(sharedMode && k !== myPerson()){
+    const n = PERSON_NAMES[k];
+    toast(`🏡 함께 마을에서는 각자 자기 캐릭터로 놀아요. ${n}${josaEunNeun(n)} ${n}의 휴대폰에서 움직여요`);
+    return;
+  }
+  setAvatar(k);
+}
 function titleText(){ return gmMode ? "🛠️ 난초밭의 파수꾼 · GM" : (sharedMode ? "🏡 난초밭의 파수꾼 · 함께" : "🌿 난초밭의 파수꾼"); }
 function setGM(on){
   if(on && sharedMode){ toast("🏡 함께 마을에서는 GM을 켤 수 없어요. 설정에서 '내 마을'로 바꾸면 켤 수 있어요"); return; }
@@ -6819,7 +6840,12 @@ function onPeriodChange(key){
     if(rainOn){ return; }
     let kind = null;
     const auroraP = isSnowy() ? 0.16 : 0.05;   // mostly on clear winter nights
-    if(eventFirstNight){ const r = Math.random(); kind = r < auroraP ? "aurora" : (r < 0.6 ? "meteor" : "fireworks"); }
+    if(sharedMode){
+      let sd = ""; try{ sd = ex.seed; }catch(e){}
+      const r = seeded("night:" + dayKey(new Date(Date.now() - 12 * 3600e3)) + ":" + sd)();
+      kind = r < auroraP ? "aurora" : (r < auroraP + 0.33 ? "meteor" : (r < auroraP + 0.55 ? "fireworks" : null));
+    }
+    else if(eventFirstNight){ const r = Math.random(); kind = r < auroraP ? "aurora" : (r < 0.6 ? "meteor" : "fireworks"); }
     else { const r = Math.random(); kind = r < auroraP ? "aurora" : (r < auroraP + 0.25 ? "meteor" : (r < auroraP + 0.43 ? "fireworks" : null)); }
     eventFirstNight = false;
     if(kind) startNightEvent(kind);
@@ -7551,6 +7577,13 @@ function stepSky(dt){
 
   weatherTimer -= dt;
   if(weatherTimer <= 0 && SET && SET.weather === false){ if(rainOn) setRain(false); weatherTimer = 20; }
+  else if(weatherTimer <= 0 && sharedMode){
+    // rain in four-minute spells read from the clock, so both phones get wet together
+    let sd = ""; try{ sd = ex.seed; }catch(e){}
+    const want = seeded("rain:" + Math.floor(Date.now() / 240000) + ":" + sd)() < (isSnowy() ? 0.4 : 0.3);
+    if(want !== rainOn) setRain(want);
+    weatherTimer = 15;
+  }
   else if(weatherTimer <= 0){
     if(rainOn) setRain(false);
     else if(Math.random() < (isSnowy() ? 0.45 : 0.38)) setRain(true);
@@ -9743,7 +9776,7 @@ function stepGather(dt){
     const tt = g.type === "thicket" ? tileAt(g.gx, g.gy) : null;
     const lab = fa ? fa.label : (tt ? (tt.thicket === "rock" ? "⛏️ 바위 깨기" : "🪓 숲 헤치기") : GATHER_LABEL[g.type]);
     if(gatherBtn.textContent !== lab) gatherBtn.textContent = lab;
-    if(!gatherBtn.classList.contains("show")) gatherBtn.classList.add("show");
+    if(!gatherBtn.classList.contains("show")) { gatherBtn.classList.add("show"); if(typeof fitHud === "function") fitHud(); }
   } else if(gatherBtn.classList.contains("show")) gatherBtn.classList.remove("show");
 }
 gatherBtn.addEventListener("pointerdown", (e)=> e.stopPropagation());
@@ -10559,6 +10592,18 @@ if(!Array.isArray(ex.letters)) ex.letters = [];
 if(!ex.fishDex || typeof ex.fishDex !== "object") ex.fishDex = {};
 ex.toolLevel = clamp(ex.toolLevel|0, 0, 2);
 ex.orchids = clamp(ex.orchids|0, 0, 40);
+function tgId(str){ return Math.floor(seeded(str)() * 2176782336).toString(36); }
+ex.letters.forEach(l=>{ if(l && !l.id) l.id = "l" + tgId([l.from, l.to, l.day, l.text].join("|")); });
+if(ex.quest && Array.isArray(ex.quest.list)) ex.quest.list.forEach(q=>{ if(q && !q.id) q.id = (ex.lastDay || "") + ":" + q.t; if(q) q.have = Math.min(q.n, q.have | 0); });
+// sound and the first story are this phone's own, even in the shared village
+const SOUND_KEY = "woodland-sound-v1", INTRO_KEY = "woodland-intro-v1";
+try{ const sv = localStorage.getItem(SOUND_KEY); if(sv !== null) ex.sound = sv === "1"; }catch(e){}
+let introSeen = false;
+try{
+  const iv = localStorage.getItem(INTRO_KEY);
+  if(iv === null){ introSeen = sharedMode ? !!localStorage.getItem("tg:pushed") : !!ex.introDone; localStorage.setItem(INTRO_KEY, introSeen ? "1" : "0"); }
+  else introSeen = iv === "1";
+}catch(e){ introSeen = !!ex.introDone; }
 let album = [];
 try{ album = JSON.parse(localStorage.getItem(ALBUM_KEY) || "[]") || []; }catch(e){ album = []; }
 function saveEx(){ try{ lsSet(EX_KEY, JSON.stringify(ex)); }catch(e){} }
@@ -10677,7 +10722,7 @@ function makeQuests(r){
   while(out.length < 3 && pool.length){
     const q = pool.splice(Math.floor(r() * pool.length), 1)[0];
     const n = q.n[0] + Math.floor(r() * (q.n[1] - q.n[0] + 1));
-    out.push({ t:q.t, n, have:0, done:false });
+    out.push({ id: dayKey() + ":" + q.t, t:q.t, n, have:0, done:false });
   }
   return { list: out, allDone:false };
 }
@@ -10960,7 +11005,8 @@ function openAnimalCard(a){
 /* ---------------- 3. together: a scene for two, letters for each other ---------------- */
 let togetherFor = null;
 function exCheckLetters(){
-  const me = currentAvatar;
+  const me = sharedMode ? (meReady ? myPerson() : null) : currentAvatar;
+  if(!me) return;
   const l = ex.letters.find(x=> x.to === me && !x.read);
   if(!l) return;
   const fromName = PERSON_NAMES[l.from];
@@ -10986,12 +11032,13 @@ function sendLetter(text, gift){
     if(res.food < 3){ toast("베리잼을 만들 베리가 3개 필요해요"); return false; }
     res.food -= 3; updateResBar(); save();
   }
-  const to = currentAvatar === "a" ? "b" : "a";
-  ex.letters.push({ from: currentAvatar, to, text, gift: gift || "", day: dayKey(), read:false });
+  const from = sharedMode ? myPerson() : currentAvatar;
+  const to = from === "a" ? "b" : "a";
+  ex.letters.push({ id: "l" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), from, to, text, gift: gift || "", day: dayKey(), read:false });
   while(ex.letters.length > 30) ex.letters.shift();
   saveEx();
   sfx("get");
-  toast(`💌 ${PERSON_NAMES[to]}에게 편지를 남겼어요. ${PERSON_NAMES[to]}${josaRo(PERSON_NAMES[to])} 바꾸면 열려요`);
+  toast(sharedMode ? `💌 ${PERSON_NAMES[to]}에게 편지를 남겼어요. ${PERSON_NAMES[to]}${josaIGa(PERSON_NAMES[to])} 마을에 들어오면 열려요` : `💌 ${PERSON_NAMES[to]}에게 편지를 남겼어요. ${PERSON_NAMES[to]}${josaRo(PERSON_NAMES[to])} 바꾸면 열려요`);
   return true;
 }
 
@@ -11127,6 +11174,7 @@ function stepAudio(dt){
 }
 function setSound(on){
   ex.sound = !!on; saveEx();
+  try{ localStorage.setItem(SOUND_KEY, on ? "1" : "0"); }catch(e){}
   audioInit();
   if(actx && actx.state === "suspended") actx.resume();
   const b = document.getElementById("sound-btn");
@@ -11160,19 +11208,21 @@ const shakes = [];
 function exShake(obj){ shakes.push({ obj, t:0 }); }
 
 /* ---------------- 7. carry the save: export and import ---------------- */
+const CARRY_SKIP = ["woodland-demo-gm-v2"];
 function exportSave(){
   const out = {};
   for(let i=0;i<localStorage.length;i++){
     const k = localStorage.key(i);
-    if(k && k.indexOf("woodland-demo-") === 0) out[k] = localStorage.getItem(k);
+    if(k && k.indexOf("woodland-demo-") === 0 && SHARED_KEYS.indexOf(k) < 0 && CARRY_SKIP.indexOf(k) < 0) out[k] = localStorage.getItem(k);
   }
-  return btoa(unescape(encodeURIComponent(JSON.stringify({ v:1, at: dayKey(), data: out }))));
+  SHARED_KEYS.forEach(k=>{ const v = lsGet(k); if(v != null) out[k] = v; });
+  return btoa(unescape(encodeURIComponent(JSON.stringify({ v:2, at: dayKey(), world: sharedMode ? "shared" : "solo", data: out }))));
 }
 function importSave(code){
   try{
     const obj = JSON.parse(decodeURIComponent(escape(atob(code.trim()))));
     if(!obj || !obj.data || typeof obj.data !== "object") throw new Error("bad");
-    const keys = Object.keys(obj.data).filter(k=> k.indexOf("woodland-demo-") === 0);
+    const keys = Object.keys(obj.data).filter(k=> (k.indexOf("woodland-demo-") === 0 || k === "woodland-craft-v1") && CARRY_SKIP.indexOf(k) < 0);
     if(!keys.length) throw new Error("empty");
     return { keys, obj };
   }catch(e){ return null; }
@@ -11387,10 +11437,10 @@ function renderJournal(){
       if(!got){ toast("저장 코드를 읽지 못했어요. 처음부터 끝까지 다 붙여 넣었는지 봐 주세요"); return; }
       showPanel({
         title: "이 저장을 불러올까요?",
-        body: `${got.obj.at || ""}에 만든 저장이에요. 지금 이 기기의 진행은 불러온 저장으로 바뀌어요. 바꾸기 전에 지금 저장 코드를 먼저 만들어 두면 안전해요.`,
+        body: sharedMode ? `${got.obj.at || ""}에 만든 저장이에요. 불러온 저장은 '🌿 내 마을'로 들어가고, 함께 마을은 그대로 남아요. 이 휴대폰의 내 마을은 불러온 저장으로 바뀌니까, 먼저 내 마을에서 저장 코드를 만들어 두면 안전해요.` : `${got.obj.at || ""}에 만든 저장이에요. 지금 이 기기의 진행은 불러온 저장으로 바뀌어요. 바꾸기 전에 지금 저장 코드를 먼저 만들어 두면 안전해요.`,
         okText: "불러오기",
         onOk: ()=>{
-          try{ got.keys.forEach(k=> localStorage.setItem(k, got.obj.data[k])); }catch(e){ toast("저장 공간이 부족해서 불러오지 못했어요"); return; }
+          try{ got.keys.forEach(k=> localStorage.setItem(k, got.obj.data[k])); if(sharedMode) localStorage.setItem(WORLD_KEY, "solo"); }catch(e){ toast("저장 공간이 부족해서 불러오지 못했어요"); return; }
           toast("저장을 불러왔어요. 다시 시작할게요");
           setTimeout(()=> location.reload(), 700);
         },
@@ -11503,10 +11553,13 @@ function stepExtras(dt){
 }
 
 /* ---------------- start-up ---------------- */
+if(sharedMode && !gmMode && 1 + landUnlockCount > level) checkLevelUp();
 exReady = true;
 animals.forEach(attachProfile);
 const firstDay = rollDay();
 onNewDay(true);
+// a request the two of them finished between them while apart: hand out its reward once
+if(ex.quest && !gmMode) ex.quest.list.forEach(q=>{ if(!q.done && q.have >= q.n){ q.have = q.n - 1; questProgress(q.t, 1); } });
 refreshQuestChip();
 applyBag(); updateResBar();
 document.getElementById("sound-btn").textContent = ex.sound ? "🔊" : "🔇";
@@ -11518,7 +11571,9 @@ document.getElementById("journal-done").addEventListener("click", closeJournal);
   document.getElementById("jtab-" + t).addEventListener("click", ()=>{ journalTab = t; journalPet = null; renderJournal(); });
 });
 ["avatar-a","avatar-b"].forEach(id=> document.getElementById(id).addEventListener("click", ()=> setTimeout(exCheckLetters, 350)));
-if(!ex.introDone){
+function showIntro(){
+  if(introSeen) return false;
+  introSeen = true; try{ localStorage.setItem(INTRO_KEY, "1"); }catch(e){}
   setTimeout(()=>{
     showPanel({
       title: "🌿 난초밭의 파수꾼",
@@ -11528,17 +11583,18 @@ if(!ex.introDone){
     });
     ex.introDone = true; saveEx();
   }, 900);
-} else {
-  setTimeout(exCheckLetters, 1200);
+  return true;
 }
+// in the shared village the story waits until the village has come in from the shared store
+if(!sharedMode){ if(!showIntro()) setTimeout(exCheckLetters, 1200); }
 
 
 /* ---------------- init camera / UI bindings ---------------- */
 resize();
 updateCamera();
 
-document.getElementById("avatar-a").addEventListener("click", ()=> setAvatar("a"));
-document.getElementById("avatar-b").addEventListener("click", ()=> setAvatar("b"));
+document.getElementById("avatar-a").addEventListener("click", ()=> pickAvatar("a"));
+document.getElementById("avatar-b").addEventListener("click", ()=> pickAvatar("b"));
 
 sun.target.position.set(0,0,0);
 
@@ -11580,6 +11636,26 @@ function applyUiZoom(){
   if(typeof roomOpen !== "undefined" && roomOpen) try{ fitRoomCam(); }catch(e){}
 }
 window.addEventListener("resize", ()=> applyUiZoom());
+function fitHud(){
+  try{
+    const H = innerHeight;
+    const g = document.getElementById("gather-btn"), tb = document.getElementById("tools");
+    if(g && tb){
+      g.style.bottom = "";
+      const gr = g.getBoundingClientRect(), tr = tb.getBoundingClientRect();
+      const folded = document.body.classList.contains("tools-folded");
+      if(!folded && gr.width && tr.width && !(gr.right <= tr.left || tr.right <= gr.left || gr.bottom <= tr.top || tr.bottom <= gr.top)){
+        const z = parseFloat(getComputedStyle(g).zoom) || 1;
+        g.style.bottom = ((H - tr.top + 10) / z) + "px";
+      }
+    }
+    const c = document.getElementById("tg-chip"), sky = document.getElementById("skychip");
+    if(c && sky){ const sr = sky.getBoundingClientRect(); if(sr.height) c.style.top = Math.round(sr.bottom + 8) + "px"; }
+  }catch(e){}
+}
+window.addEventListener("resize", ()=> setTimeout(fitHud, 60));
+setInterval(fitHud, 1000);
+setTimeout(fitHud, 300);
 if(window.visualViewport) visualViewport.addEventListener("resize", ()=> applyUiZoom());
 // full screen, where the app around the game allows it
 (function(){
@@ -11653,7 +11729,7 @@ function renderSettings(){
     b1.addEventListener("click", ()=>{ if(!sharedMode) switchWorld("shared"); });
     b2.addEventListener("click", ()=>{ if(sharedMode) switchWorld("solo"); });
     wrap.appendChild(b1); wrap.appendChild(b2);
-    body.appendChild(settingsRow(sharedMode ? "지금: 함께 마을" : "지금: 내 마을", sharedMode ? `미르와 난초가 같은 마을에서 살아요. ${tgStatusText()}` : "이 휴대폰에만 있는 예전 마을이에요. 함께 마을로 가도 지워지지 않아요", wrap));
+    body.appendChild(settingsRow(sharedMode ? "지금: 함께 마을" : "지금: 내 마을", sharedMode ? `미르와 난초가 같은 마을에서 살아요. 이 휴대폰에서는 ${PERSON_NAMES[myPerson()]}${josaRo(PERSON_NAMES[myPerson()])} 놀아요. ${tgStatusText()}` : "이 휴대폰에만 있는 예전 마을이에요. 함께 마을로 가도 지워지지 않아요", wrap));
     if(sharedMode){
       const now = document.createElement("button"); now.className = "stash-btn"; now.textContent = "🔄 지금 맞추기";
       now.addEventListener("click", ()=>{ closeSettings(); tgSync(true); });
@@ -11724,11 +11800,13 @@ function tgReadLocal(){
 function tgWriteLocal(data){ SHARED_KEYS.forEach(k=>{ if(data[k] === undefined) LS.removeItem("tg:" + k); else LS.setItem("tg:" + k, typeof data[k] === "string" ? data[k] : JSON.stringify(data[k])); }); }
 function tgPushed(){ try{ const raw = LS.getItem("tg:pushed"); return raw ? JSON.parse(raw) : null; }catch(e){ return null; } }
 function tgSetPushed(d){ try{ LS.setItem("tg:pushed", JSON.stringify(d)); }catch(e){} }
-function tgEq(a, b){ return JSON.stringify(a) === JSON.stringify(b); }
+// compare by content, not by the order keys were written in (the shared store hands them back sorted)
+function tgStable(v){ return Array.isArray(v) ? "[" + v.map(tgStable).join(",") + "]" : (v && typeof v === "object" ? "{" + Object.keys(v).sort().filter(k=> v[k] !== undefined).map(k=> JSON.stringify(k) + ":" + tgStable(v[k])).join(",") + "}" : JSON.stringify(v === undefined ? null : v)); }
+function tgEq(a, b){ return a === b || (a !== undefined && b !== undefined && tgStable(a) === tgStable(b)); }
 // three-way merge: P what this phone last sent, L this phone now, R what is stored now.
 // Counts of things you carry add up both people's changes; land opened tile by tile; houses, rooms,
 // trees and builds item by item; anything else takes whichever side changed it.
-const TG_ADD = /^woodland-demo-save-v1\.(res|stash|dishes)\./;
+const TG_ADD = /^woodland-demo-save-v1\.((res|stash|dishes)\.|landUnlockCount$)|^woodland-demo-extra-v1\.(fishDex\.[^.]+|orchids|quest\.list\[\]\.have|pets\.[^.]+\.fr)$/;
 function tgKeyOf(o){ return o && typeof o === "object" ? (o.id != null ? "id:" + o.id : (o.gx != null && o.gy != null ? "at:" + o.gx + "," + o.gy : null)) : null; }
 function tgMerge(P, L, R, path){
   if(tgEq(L, P)) return R;
@@ -11751,6 +11829,7 @@ function tgMerge(P, L, R, path){
       order.forEach(k=>{ const v = tgMerge(pm[k], lm[k], rm[k], path + "[]"); if(v !== undefined) out.push(v); });
       return out;
     }
+    if(/\.(fell|regrow)\.[^.]+$/.test(path)) return L;   // one tree's or rock's timer: keep it whole
     if(L.every(x=> typeof x !== "object") && R.every(x=> typeof x !== "object")){
       const out = R.filter(x=> !(Pa.indexOf(x) >= 0 && L.indexOf(x) < 0));
       L.forEach(x=>{ if(Pa.indexOf(x) < 0 && out.indexOf(x) < 0) out.push(x); });
@@ -11765,6 +11844,22 @@ function tgMerge(P, L, R, path){
     return out;
   }
   return L;
+}
+function tgHasProgress(L){
+  const v = L && L["woodland-demo-save-v1"];
+  return !!(v && ((v.level | 0) > 1 || (v.landUnlockCount | 0) > 0 || (Array.isArray(v.houses) && v.houses.length)));
+}
+// progress made on this phone before it ever reached the shared store goes to '내 마을' when that is empty,
+// otherwise into a kept copy, so nothing anyone worked for is thrown away
+function tgKeepAside(L){
+  let where = "aside";
+  try{
+    if(!localStorage.getItem("woodland-demo-save-v1")){
+      SHARED_KEYS.forEach(k=>{ if(L[k] !== undefined) localStorage.setItem(k, typeof L[k] === "string" ? L[k] : JSON.stringify(L[k])); });
+      where = "solo";
+    } else localStorage.setItem("tg:aside", JSON.stringify({ at: Date.now(), data: L }));
+    sessionStorage.setItem("tg:note", where);
+  }catch(e){}
 }
 function tgStatusText(){
   if(tgState === "off") return "지금은 함께 저장소에 닿지 않아서 이 휴대폰에만 저장하고, 닿으면 합쳐요.";
@@ -11781,10 +11876,18 @@ function tgChip(on){
   }
   c.textContent = "🔄 함께 마을 소식이 왔어요 · 눌러서 받기";
   c.style.display = on ? "block" : "none";
+  if(on && typeof fitHud === "function") fitHud();
+}
+let tgReloading = false;
+function tgAfterBoot(){
+  let note = null; try{ note = sessionStorage.getItem("tg:note"); sessionStorage.removeItem("tg:note"); }catch(e){}
+  if(note) setTimeout(()=> toast(note === "solo" ? "🌿 이 휴대폰에서 혼자 한 진행은 '내 마을'에 그대로 옮겨 두었어요" : "📦 이 휴대폰에서 혼자 한 진행은 따로 보관해 두었어요"), 1500);
+  if(!showIntro()) setTimeout(exCheckLetters, 1200);
 }
 function tgReload(){
   let n = 0; try{ n = +(sessionStorage.getItem("tg:reloads") || 0); sessionStorage.setItem("tg:reloads", String(n + 1)); }catch(e){}
   if(n > 3){ toast("함께 마을을 여러 번 다시 불러왔어요. 잠시 뒤에 다시 시도할게요"); return false; }
+  tgReloading = true;
   document.getElementById("loading").style.display = "";
   setTimeout(()=> location.reload(), 150);
   return true;
@@ -11800,7 +11903,7 @@ async function tgPush(data, rev){
 }
 // one round: send this phone's changes, take in the other's. apply: also show them now (reload)
 async function tgSync(apply){
-  if(!sharedMode || tgBusy) return;
+  if(!sharedMode || tgBusy || tgReloading) return;
   if(!tgDb){ if(apply) toast("함께 저장소에 아직 닿지 않았어요. 이 휴대폰에는 잘 저장돼 있어요"); return; }
   tgBusy = true;
   try{
@@ -11811,13 +11914,13 @@ async function tgSync(apply){
     const R = got.val ? (got.val.data || {}) : null, rRev = got.val ? (got.val.rev | 0) : 0;
     let M;
     if(!R) M = L;
-    else if(!P) M = R;                                    // first time on this phone: take the village as it is
+    else if(!P){ M = R; if(tgHasProgress(L) && !tgEq(L, R)) tgKeepAside(L); }   // first time on this phone: take the village as it is
     else M = tgMerge(P, L, R, "");
     if(!R || !tgEq(M, R)){
       const myRev = rRev + 1;
       await tgPush(M, myRev);
       // someone else may have saved at the same moment: if their save won, send ours again next round
-      setTimeout(async ()=>{ try{ const g2 = await tgGet(); if(g2.val && g2.val.rev === myRev && g2.val.by !== tgDevice()) tgSetPushed(P || {}); }catch(e){} }, 2500);
+      setTimeout(async ()=>{ try{ const g2 = await tgGet(); if(P && g2.val && g2.val.rev === myRev && g2.val.by !== tgDevice()) tgSetPushed(P); }catch(e){} }, 2500);
     } else tgRev = rRev;
     tgSetPushed(P ? L : M);
     tgLastAt = Date.now(); tgState = "on";
@@ -11836,15 +11939,23 @@ async function tgBoot(){
     if(user){ ownerNow = !!(await user.isOwner()); ownerKnown = true; }
   }catch(e){}
   if(!ownerSees() && gmMode) setGM(false);
-  if(sharedMode && ownerKnown) setAvatar(ownerNow ? "a" : "b");
+  if(ownerKnown){ mePerson = ownerNow ? "a" : "b"; try{ localStorage.setItem(ME_KEY, mePerson); }catch(e){} }
+  if(sharedMode){
+    setAvatar(myPerson());
+    const other = myPerson() === "a" ? "b" : "a";
+    document.getElementById("avatar-" + other).classList.add("partner");
+  }
+  meReady = true;
   if(!sharedMode) return;
   try{
     tgDb = await Promise.race([claude.use("db"), new Promise(r=> setTimeout(()=> r(null), 12000))]);
   }catch(e){ tgDb = null; }
-  if(!tgDb){ tgState = "off"; document.getElementById("loading").style.display = "none"; toast("🏡 함께 저장소에 닿지 않아서 지금은 이 휴대폰에만 저장해요"); return; }
+  if(!tgDb){ tgState = "off"; document.getElementById("loading").style.display = "none"; toast("🏡 함께 저장소에 닿지 않아서 지금은 이 휴대폰에만 저장해요"); tgAfterBoot(); return; }
   await tgSync(false);
+  if(tgReloading) return;
   try{ sessionStorage.removeItem("tg:reloads"); }catch(e){}
   document.getElementById("loading").style.display = "none";
+  tgAfterBoot();
   try{
     tgDb.doc(TG_DOC).onSnapshot(snap=>{
       if(!snap || !snap.exists) return;

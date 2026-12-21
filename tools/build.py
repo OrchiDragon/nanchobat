@@ -29,6 +29,13 @@ inner, n = re.subn(r'<script src="https://cdnjs\.cloudflare\.com/ajax/libs/three
 if n != 1:
     print("주의: three.js CDN 줄을 찾지 못해 그대로 두었어요")
 
+# 3-1) 함께 마을을 받아서 다시 여는 순간(페이지가 가려질 때) 옛 화면 상태로 한 번 더 저장해
+#      방금 받은 내용을 되돌리던 문제 막기. 원본에 이미 같은 막음이 있으면 건드리지 않아요.
+old_sync = "async function tgSync(apply){\n  if(!sharedMode || tgBusy) return;"
+if old_sync in inner and "tgBusy || tgReloading) return;" not in inner:
+    inner = inner.replace(old_sync, "async function tgSync(apply){\n  if(!sharedMode || tgBusy || tgReloading) return;", 1)
+    print("tgSync: 다시 여는 중에는 저장하지 않게 막음")
+
 # 4) 홈 화면 앱 태그와 웹 연결 스크립트 넣기
 HEAD = """<!-- 웹판 전용 (tools/build.py가 넣음) -->
 <link rel="manifest" href="manifest.webmanifest">
