@@ -107,6 +107,17 @@
   #dance-btn.on{ background:rgba(255,226,150,.7); }
   #dance-btn:active{ transform:scale(0.94); }
   body.room-open #dance-btn, body.closet-open #dance-btn, body.fishing #dance-btn{ display:none; }
+  /* 🕹️ the floating joystick: shown only while a thumb steers in the lower-left corner */
+  #joy{ position:fixed; z-index:6; width:104px; height:104px; border-radius:50%; display:none; pointer-events:none;
+    background:radial-gradient(circle, rgba(255,255,255,.18) 0 55%, rgba(255,255,255,.32) 56% 100%); border:2px solid rgba(255,255,255,.7);
+    box-shadow:0 4px 18px rgba(30,40,30,.2); -webkit-backdrop-filter:blur(6px); backdrop-filter:blur(6px); }
+  #joy.show{ display:block; }
+  #joy-knob{ position:absolute; left:50%; top:50%; width:46px; height:46px; margin:-23px 0 0 -23px; border-radius:50%;
+    background:rgba(255,255,255,.85); box-shadow:0 3px 10px rgba(30,40,30,.25); transition:background .15s; }
+  #joy.walk #joy-knob{ background:rgba(255,228,160,.95); }
+  #joy.look{ border-color:rgba(170,215,255,.9); }
+  #joy.look #joy-knob{ background:rgba(200,230,255,.95); }
+  #joy.look #joy-knob::after{ content:"👀"; position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font-size:20px; }
   @keyframes gpop{ from{ transform:scale(0.7); opacity:0; } to{ transform:scale(1); opacity:1; } }
   #tools-fold{ pointer-events:auto; align-self:flex-end; margin-right:6px; border:1px solid var(--panel-border); background:var(--panel); color:var(--ink);
     border-radius:14px; padding:8px 10px; font:inherit; font-size:12px; font-weight:800; box-shadow:var(--shadow); cursor:pointer; -webkit-tap-highlight-color:transparent; }
@@ -494,7 +505,7 @@
 <div id="save-badge"></div>
 <div id="sleep-veil"><div class="zz">💤</div><b id="sleep-title">미르와 난초가 잠들었어요</b><div class="saved" id="sleep-saved"></div><div class="saved">게임을 닫아도 그대로예요. 다음에 열면 여기서 이어져요.<br>숲의 시간은 실제 시계대로 흘러요.</div><button id="sleep-wake">☀️ 일어나기</button></div>
 
-<div id="hint" class="hud">땅을 탭하면 걸어가요. 위아래로 끌면 각도가, 두 손가락을 벌리면 확대가 돼요. 캐릭터를 탭하면 옷장이, 오두막을 탭하면 집 안이 열려요. 위쪽 📜은 오늘의 부탁, 📖 수첩에는 친구와 이야기가 있어요.</div>
+<div id="hint" class="hud">땅을 탭하면 그 자리로 걸어가요. 왼쪽 아래를 누른 채 밀면 조이스틱이 떠요(살짝 밀면 방향만 돌고, 더 밀면 걸어요. 두 번 톡톡 누른 채 밀면 제자리에서 둘러봐요). 위아래로 끌면 각도가, 두 손가락을 벌리면 확대가 돼요. 캐릭터를 탭하면 옷장이, 오두막을 탭하면 집 안이 열려요. 위쪽 📜은 오늘의 부탁, 📖 수첩에는 친구와 이야기가 있어요.</div>
 
 <div id="fish-wrap">
   <div id="fish-track"><div id="fish-zone"></div><div id="fish-cursor"></div></div>
@@ -535,6 +546,7 @@
 
 <button id="gather-btn">🪓 나무 베기</button>
 <button id="dance-btn" title="춤추기">💃 춤</button>
+<div id="joy"><div id="joy-knob"></div></div>
 <button id="photo-btn">📷 미르 찍기</button>
 <div class="toast-wrap" id="toasts"></div>
 
@@ -8296,7 +8308,7 @@ function workThen(kind, gx, gy, fn, fx){
   playMotion(model, kind, {
     face: { x:w.x, z:w.z },
     onHit: ()=>{
-      if(playerState.target) return;          // walked off before it landed
+      if(playerState.target || joy.walking) return;          // walked off before it landed
       fn();
       workFx(kind, gx, gy, fx);
       stepGather(0);
@@ -10215,6 +10227,7 @@ function handleTap(e){
   for(let y=0; y<GRID; y++) for(let x=0; x<GRID; x++){ const t = tiles[y][x]; if(t.decor && (t.type==="cave"||t.type==="well"||t.type==="campfire"||t.type==="storage"||t.type==="cathouse"||t.type==="farmkit"||t.type==="house")) specials.push(t.decor); }
   const sHits = specials.length ? raycaster.intersectObjects(specials, true) : [];
   const hits = raycaster.intersectObjects(groundGroup.children, false);
+  tapGround = hits.length ? hits[0].point.clone() : null;
   if(!hits.length && !sHits.length){
     if(raycaster.intersectObject(meadow, false).length) toast("🌾 절벽 아래 들판은 마을 밖이라 아직 내려갈 수 없어요. 마을 안 땅만 걸을 수 있어요");
     return;
@@ -11650,9 +11663,26 @@ function setRoute(gx, gy){
   playerState.target = route[0];
   return true;
 }
+/* free footing: each tile is split into 4 × 4 spots half a metre across, and a tap walks to the spot
+   that was tapped, not just to the middle of the tile */
+var tapGround = null;
+const SUB = TILE / 4;
+function fineSpot(gx, gy, p){
+  const c = tileToWorld(gx, gy);
+  if(!p || Math.abs(p.x - c.x) > TILE / 2 + 0.01 || Math.abs(p.z - c.z) > TILE / 2 + 0.01) return null;
+  const sx = clamp(Math.floor((p.x - c.x + TILE / 2) / SUB), 0, 3), sz = clamp(Math.floor((p.z - c.z + TILE / 2) / SUB), 0, 3);
+  return { x: c.x - TILE / 2 + SUB * (sx + 0.5), z: c.z - TILE / 2 + SUB * (sz + 0.5) };
+}
 function walkToward(gx, gy, isAnimalTarget){
   pendingAction = null; gatherTarget = null;
-  setRoute(gx, gy);
+  const spot = fineSpot(gx, gy, tapGround);
+  tapGround = null;
+  if(!setRoute(gx, gy)) return;
+  if(spot){
+    const last = playerState.path.length ? playerState.path[playerState.path.length - 1] : playerState.target;
+    if(last && last.gx === gx && last.gy === gy){ last.fx = spot.x; last.fz = spot.z; }
+    else if(!last && gx === playerState.gx && gy === playerState.gy) playerState.target = { gx, gy, fx: spot.x, fz: spot.z };
+  }
 }
 function walkTo(approachTile, action, targetTile){
   pendingAction = null;
@@ -11803,6 +11833,100 @@ dom.addEventListener("wheel", (e)=>{
   if(roomOpen){ roomZoomBy(Math.exp(e.deltaY * 0.0015)); return; }
   zoomBy(Math.exp(e.deltaY * 0.0015 * camSens()));
 }, { passive:true });
+/* ---------------- 🕹️ a floating joystick in the lower-left corner ----------------
+   Press anywhere in the lower-left part of the field and slide: a joystick appears under the thumb.
+   A small push only turns the character where they stand (to look along a path or at a view);
+   pushing further walks that way, faster the further it goes. Let go and it disappears.
+   A plain tap there still walks to the spot as before, and a drag that starts elsewhere still
+   turns the camera. Directions follow the camera, so up on the stick is always into the screen. */
+const joyEl = document.getElementById("joy"), joyKnob = document.getElementById("joy-knob");
+const JOY_R = 52, JOY_TURN = 0.2, JOY_WALK = 0.55;
+const joy = { cand:null, id:null, on:false, x0:0, y0:0, jx:0, jy:0, mag:0, wx:0, wz:0, walking:false, look:false, lastDown:0 };
+// press twice quickly and hold to look around: the body stays put while the view turns
+// left and right and tilts up and down, and the character faces wherever you look
+function joyZone(x, y){ return x < window.innerWidth * 0.5 && y > window.innerHeight * 0.42; }
+function joyBlocked(){ return roomOpen || closetOpen || landView || placeMode || (typeof farmPanelOpen !== "undefined" && farmPanelOpen) || !!fishing || (typeof sleeping !== "undefined" && sleeping); }
+dom.addEventListener("pointerdown", (e)=>{
+  const t = e.timeStamp || performance.now(), look = t - joy.lastDown < 450 && joyZone(e.clientX, e.clientY);
+  joy.lastDown = t;
+  if(joy.on || activePointers.size > 0 || joyBlocked() || !joyZone(e.clientX, e.clientY)) return;
+  if(e.pointerType === "mouse" && e.button !== 0) return;
+  joy.cand = { id:e.pointerId, x:e.clientX, y:e.clientY, look };
+}, true);
+function joyStart(c){
+  joy.on = true; joy.id = c.id; joy.x0 = c.x; joy.y0 = c.y; joy.cand = null; joy.look = !!c.look;
+  joyEl.classList.toggle("look", joy.look);
+  // hand the finger over from the camera and tap handlers
+  clearTimeout(lpTimer); longPressed = false; didDrag = true; dragStart = null;
+  activePointers.delete(c.id); pinchDist = 0;
+  joyEl.style.left = (c.x - JOY_R) + "px"; joyEl.style.top = (c.y - JOY_R) + "px";
+  joyEl.classList.add("show");
+  if(danceOn) stopDance();
+}
+function joyMove(x, y){
+  let dx = x - joy.x0, dy = y - joy.y0;
+  const d = Math.hypot(dx, dy);
+  if(d > JOY_R){ dx *= JOY_R / d; dy *= JOY_R / d; }
+  joy.jx = dx / JOY_R; joy.jy = dy / JOY_R; joy.mag = Math.min(1, d / JOY_R);
+  joyKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+  joyEl.classList.toggle("walk", joy.mag >= JOY_WALK && !joy.look);
+  // screen right and screen up, laid on the ground as the camera sees it
+  const rx = Math.cos(camYaw), rz = -Math.sin(camYaw), fx = -Math.sin(camYaw), fz = -Math.cos(camYaw);
+  joy.wx = rx * joy.jx - fx * joy.jy; joy.wz = rz * joy.jx - fz * joy.jy;
+}
+function joyEnd(){
+  joy.on = false; joy.id = null; joy.mag = 0; joy.walking = false; joy.cand = null;
+  joyEl.classList.remove("show", "walk", "look"); joyKnob.style.transform = ""; joy.look = false;
+}
+window.addEventListener("pointermove", (e)=>{
+  if(joy.cand && e.pointerId === joy.cand.id && !joy.on){
+    if(Math.hypot(e.clientX - joy.cand.x, e.clientY - joy.cand.y) > (joy.cand.look ? 4 : 10) && activePointers.size <= 1 && !joyBlocked()) joyStart(joy.cand);
+    else return;
+  }
+  if(joy.on && e.pointerId === joy.id){ e.stopPropagation(); joyMove(e.clientX, e.clientY); }
+}, true);
+function joyUp(e){
+  if(joy.cand && e.pointerId === joy.cand.id) joy.cand = null;
+  if(joy.on && e.pointerId === joy.id){ e.stopPropagation(); joyEnd(); }
+}
+window.addEventListener("pointerup", joyUp, true);
+window.addEventListener("pointercancel", joyUp, true);
+// called from stepPlayer: true while the stick is steering, so tap-walking waits
+function joyStep(dt){
+  if(!joy.on || joy.mag < JOY_TURN){ joy.walking = false; return false; }
+  if(joyBlocked()){ joyEnd(); return false; }
+  playerState.target = null; playerState.path = []; pendingAction = null;
+  if(joy.look){
+    // look around on the spot
+    joy.walking = false;
+    camYaw -= joy.jx * Math.abs(joy.jx) * dt * 2.4;
+    tiltBy(joy.jy * Math.abs(joy.jy) * dt * 1.4);
+    playerState.turnRate = turnToward(player, Math.atan2(-Math.sin(camYaw), -Math.cos(camYaw)), dt, 10);
+    playerState.vel = lerp(playerState.vel, 0, 1 - Math.exp(-dt * 9));
+    const hd = people[currentAvatar] && people[currentAvatar].userData.headG;
+    if(hd) hd.rotation.x = lerp(hd.rotation.x, clamp(joy.jy * 0.45, -0.45, 0.4), 1 - Math.exp(-dt * 8));
+    return true;
+  }
+  const ang = Math.atan2(joy.wx, joy.wz);
+  playerState.turnRate = turnToward(player, ang, dt, joy.mag >= JOY_WALK ? 12 : 9);
+  if(joy.mag >= JOY_WALK){
+    joy.walking = true;
+    const k = clamp((joy.mag - JOY_WALK) / (1 - JOY_WALK), 0, 1);
+    const want = playerState.speed * (playerSwim > 0.5 ? 0.42 : 1) * (0.4 + 0.6 * k);
+    playerState.vel = lerp(playerState.vel, want, 1 - Math.exp(-dt * 8));
+    const l = Math.hypot(joy.wx, joy.wz) || 1;
+    const step = playerState.vel * dt;
+    guardedStep(playerState.pos, joy.wx / l * step, joy.wz / l * step, 0.22, true, true);
+    playerState.bob += step / STRIDE * Math.PI * 2;
+    const c = worldToTile(playerState.pos.x, playerState.pos.z);
+    if(tileAt(c.gx, c.gy)){ playerState.gx = c.gx; playerState.gy = c.gy; }
+  } else {
+    joy.walking = false;
+    playerState.vel = lerp(playerState.vel, 0, 1 - Math.exp(-dt * 9));
+  }
+  return true;
+}
+
 document.getElementById("cam-in").addEventListener("click", ()=> zoomBy(0.8));
 document.getElementById("cam-out").addEventListener("click", ()=> zoomBy(1.25));
 document.getElementById("cam-up").addEventListener("click", ()=> tiltBy(0.14));
@@ -15211,8 +15335,11 @@ gatherBtn.addEventListener("click", (e)=>{
 function stepPlayer(dt){
   stepGather(dt);
   stepLandView(dt);
-  if(playerState.target){
+  const joySteer = joyStep(dt);
+  if(joySteer){}
+  else if(playerState.target){
     const dest = tileToWorld(playerState.target.gx, playerState.target.gy);
+    if(playerState.target.fx != null){ dest.x = playerState.target.fx; dest.z = playerState.target.fz; }
     const dx = dest.x - playerState.pos.x, dz = dest.z - playerState.pos.z;
     const d = Math.sqrt(dx*dx+dz*dz);
     const more = playerState.path && playerState.path.length > 0;
@@ -15248,7 +15375,7 @@ function stepPlayer(dt){
       playerState.bob += step / STRIDE * Math.PI * 2;
     }
   }
-  if(!playerState.target){
+  if(!playerState.target && !joySteer){
     playerState.vel = lerp(playerState.vel, 0, 1 - Math.exp(-dt * 9));
     playerState.turnRate = 0;
   }
@@ -15258,8 +15385,8 @@ function stepPlayer(dt){
   player.position.y = swimY(playerState.pos.x, playerState.pos.z, playerSwim);
   poseHuman(people[currentAvatar], playerState.bob, playerState.vel / playerState.speed, playerState.turnRate, dt);
   { const pm = people[currentAvatar], mm = pm && pm.userData.motion;
-    if(mm && !mm.stop && (playerState.target || playerSwim > 0.5 || fishing)){ stopMotion(pm); if(mm.name === "dance") stopDance(); }
-    stepFidget(pm, null, !!playerState.target || playerState.vel > 0.05 || playerSwim > 0.3 || !!fishing, dt); }
+    if(mm && !mm.stop && (playerState.target || joy.walking || playerSwim > 0.5 || fishing)){ stopMotion(pm); if(mm.name === "dance") stopDance(); }
+    stepFidget(pm, null, !!playerState.target || joy.on || playerState.vel > 0.05 || playerSwim > 0.3 || !!fishing, dt); }
   stepBits(dt);
   if(playerSwim > 0.05) poseSwim(people[currentAvatar], playerState.bob, playerState.vel / (playerState.speed * 0.42), playerSwim, dt);
   stepSwimRing(swimRings[0], playerState.pos, playerSwim, playerState.vel, dt);

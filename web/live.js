@@ -119,8 +119,8 @@
     var t = now();
     var cur = { x: +ps.pos.x.toFixed(2), z: +ps.pos.z.toFixed(2), r: +pl.rotation.y.toFixed(2), v: +((ps.vel || 0).toFixed(2)), s: G.swimming ? 1 : 0, i: G.roomOpen ? 1 : 0 };
     var changed = !lastSent || Math.abs(cur.x - lastSent.x) > 0.03 || Math.abs(cur.z - lastSent.z) > 0.03 ||
-      Math.abs(cur.r - lastSent.r) > 0.12 || cur.s !== lastSent.s || cur.i !== lastSent.i || (lastSent.v > 0.05) !== (cur.v > 0.05);
-    if((changed && t - lastSend >= 220) || t - lastSend >= 3000){
+      Math.abs(cur.r - lastSent.r) > 0.06 || cur.s !== lastSent.s || cur.i !== lastSent.i || (lastSent.v > 0.05) !== (cur.v > 0.05);
+    if((changed && t - lastSend >= 160) || t - lastSend >= 3000){
       cur.k = "p"; cur.d = SESSION;
       send(cur); lastSent = cur; lastSend = t;
     }
