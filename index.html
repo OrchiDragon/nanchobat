@@ -4927,10 +4927,14 @@ function updateCamera(){
     camTarget.z + Math.cos(camYaw) * h
   );
   camera.lookAt(camTarget.x, camTarget.y + (1 - camPitchNow/CAM_PITCH_MAX) * 0.6, camTarget.z);
+  // a small kick when a pick or axe lands, so the blow is felt
+  if(hitKick > 0.001){ const t = performance.now() / 1000; camera.position.x += Math.sin(t * 71) * hitKick * 0.05; camera.position.y += Math.sin(t * 53 + 1) * hitKick * 0.06; }
 }
+var hitKick = 0;
 // ease the camera toward the wanted zoom and tilt, so pinches and buttons glide instead of jumping
 function easeCamera(dt){
   const k = 1 - Math.exp(-dt * 9);
+  hitKick = Math.max(0, hitKick - dt * 5);
   camDistNow = lerp(camDistNow, camDist, k);
   camPitchNow = lerp(camPitchNow, camPitch, k);
 }
@@ -7972,6 +7976,39 @@ const GL_MAP = {
   cook: { clip:"Pet", ts:1.1, hit:0.5 },
   bounce:{ clip:"Dance2", ts:1.0 },
 };
+/* ---- 옷 한 벌: whole outfits for the Blender people, opened by level. Each entry says which parts of the
+   숲 파수꾼 body it hides, which colours it paints, and which small pieces it adds on the bones (bone frames are
+   the model's: +X forward, +Y up, in the model's own units where 미르 is 1.0 tall). Add a new outfit by adding
+   an entry here; the closet and the level rewards list read this table. ---- */
+const OUTFITS = {
+  keeper: { name:"🌲 숲 파수꾼", lv:1 },
+  field:  { name:"🌾 들판 일꾼", lv:14, hide:["hood", "capelet", "clasp", "cord"],
+    colors:{ a:{ topColor:0xefe6d2, bottomColor:0x5a7ea6, shoes:0xc8473a }, b:{ topColor:0xf6eedd, bottomColor:0x9b6b8e, shoes:0x6b4a32 } },
+    parts:{ a:["strawhat", "necktowel", "overall"], b:["headscarf", "apron", "gloves"] } },
+};
+function outfitOpen(id){ const o = OUTFITS[id]; return !!o && (gmMode || level >= o.lv); }
+function outfitOf(look){ const id = look.outfit || "keeper"; return (OUTFITS[id] && outfitOpen(id)) ? id : "keeper"; }
+const OUTFIT_PART = {
+  strawhat(B, look){ if(!B.head || (look.hat && look.hat !== "none")) return;
+    const hg = new THREE.Group(); hg.position.set(0, 0.075, 0); hg.rotation.y = Math.PI / 2; hg.scale.setScalar(0.86);
+    buildHat(hg, { hat:"straw" }, charMat(0xe3c98e)); B.head.add(hg); },
+  necktowel(B){ if(!B.neck) return; const m = charMat(0xf6f1e6);
+    const ring = part(new THREE.TorusGeometry(0.058, 0.02, 8, 20), m, 0, 0.005, 0, B.neck); ring.rotation.x = Math.PI / 2; ring.scale.set(1.05, 1, 0.92);
+    const tail = part(new THREE.BoxGeometry(0.014, 0.07, 0.035), m, 0.07, -0.04, 0.02, B.neck); tail.rotation.z = -0.25; },
+  overall(B){ if(!B.chest) return; const m = charMat(0x5a7ea6), btn = charMat(0xe8c86a);
+    part(new THREE.BoxGeometry(0.014, 0.1, 0.11), m, 0.088, -0.045, 0, B.chest);
+    [1, -1].forEach(sd=>{ const s = part(new THREE.BoxGeometry(0.01, 0.13, 0.018), m, 0.06, 0.03, 0.04 * sd, B.chest); s.rotation.z = 0.55;
+      part(new THREE.SphereGeometry(0.009, 8, 6), btn, 0.096, 0.0, 0.04 * sd, B.chest); }); },
+  headscarf(B){ if(!B.head) return; const m = charMat(0xe58f9c), dot = charMat(0xf8efe6);
+    const cap = part(new THREE.SphereGeometry(0.142, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.52), m, -0.008, 0.075, 0, B.head); cap.scale.set(1.02, 0.95, 1.06);
+    for(let i=0;i<7;i++){ const a = i / 7 * Math.PI * 2; part(new THREE.SphereGeometry(0.012, 6, 4), dot, Math.cos(a) * 0.12 - 0.008, 0.12, Math.sin(a) * 0.12, B.head); }
+    part(new THREE.SphereGeometry(0.026, 8, 6), m, -0.14, 0.07, 0, B.head);
+    [1, -1].forEach(sd=>{ const t = part(new THREE.BoxGeometry(0.012, 0.07, 0.03), m, -0.15, 0.03, 0.018 * sd, B.head); t.rotation.x = 0.35 * sd; }); },
+  apron(B){ const m = charMat(0xf3e2bd), pk = charMat(0xd9b98a);
+    if(B.chest) part(new THREE.BoxGeometry(0.012, 0.1, 0.12), m, 0.1, -0.03, 0, B.chest);
+    if(B.hips){ part(new THREE.BoxGeometry(0.012, 0.17, 0.17), m, 0.118, -0.03, 0, B.hips); part(new THREE.BoxGeometry(0.008, 0.045, 0.07), pk, 0.126, -0.05, 0, B.hips); } },
+  gloves(B){ const m = charMat(0xf2d36b); ["handL", "handR"].forEach(n=>{ if(B[n]) part(new THREE.SphereGeometry(0.03, 10, 8), m, 0, 0.01, 0, B[n]).scale.set(1, 1.15, 0.9); }); },
+};
 function makeGltfPerson(key, look){
   const src = PERSON_MODEL.gltf[key];
   const g = new THREE.Group(), inner = THREE.SkeletonUtils.clone(src.scene);
@@ -7979,16 +8016,18 @@ function makeGltfPerson(key, look){
   inner.scale.setScalar(1.3 / 0.92);          // a touch taller than the old person, who is scaled 0.92
   g.add(inner);
   const fc = look.fc || {}, props = {}, bones = {};
+  const outfit = OUTFITS[outfitOf(look)], oc = (outfit.colors && outfit.colors[key]) || {}, hide = outfit.hide || [];
   inner.traverse(o=>{
     if(o.isBone) bones[o.name] = o;
     if(!o.isMesh) return;
     o.castShadow = true; o.frustumCulled = false;
     const nm = o.name || "";
     if(nm.indexOf("Prop_") === 0){ const base = nm.replace(/^Prop_/, "").replace(/(\d{3})?(_\d+)?$/, ""); (props[base] = props[base] || []).push(o); o.visible = false; }
+    if(hide.indexOf(nm.replace(/^(mir|nancho)_/, "")) >= 0) o.visible = false;
     const one = m=>{
       const part = ((m && m.name) || nm).replace(/^(mir|nancho)_/, "");
       const field = pmFieldOf(part);
-      const hex = field && fc[field] != null ? fc[field] : m.color.clone().convertLinearToSRGB().getHex();
+      const hex = field && fc[field] != null ? fc[field] : (field && oc[field] != null ? oc[field] : m.color.clone().convertLinearToSRGB().getHex());
       return pmMat(hex, /^face_(eye|white|mouth)$/.test(part), !!o.isSkinnedMesh);
     };
     o.material = Array.isArray(o.material) ? o.material.map(one) : one(o.material);
@@ -7996,11 +8035,13 @@ function makeGltfPerson(key, look){
   // hats from the closet sit on the head bone (its frame is the model's: +X forward, +Y up)
   if(look.hat && look.hat !== "none" && bones.head){
     const hg = new THREE.Group();
-    hg.position.set(0, 0.085, 0); hg.rotation.y = Math.PI / 2; hg.scale.setScalar(0.76);
+    hg.position.set(0, 0.08, 0); hg.rotation.y = Math.PI / 2; hg.scale.setScalar(0.84);
     buildHat(hg, look, charMat(look.hatColor));
     hg.traverse(o=>{ if(o.isMesh) o.castShadow = true; });
     bones.head.add(hg);
   }
+  ((outfit.parts && outfit.parts[key]) || []).forEach(p=>{ try{ OUTFIT_PART[p](bones, look); }catch(e){ console.error(e); } });
+  inner.traverse(o=>{ if(o.isMesh && !o.isSkinnedMesh) o.castShadow = true; });
   // a holder for the fishing rod in the right hand, turned so it works in the old arm's frame
   const rodHand = new THREE.Group(), toolHolder = new THREE.Group();
   if(bones.handR){
@@ -8052,7 +8093,7 @@ function stepGltfPerson(model, phase, sf, dt){
   G.mixer.update(dt);
   // the head proxy carries glances (idle looks, the look-around joystick); the Blender clips own the rest
   const B = G.bones, hp = ud.headG;
-  if(B.head && hp && (!m || m.name === "look" || m.name === "scratch" || m.name === "stretch")){
+  if(B.head && hp && (!m || m.name === "look" || m.name === "scratch" || m.name === "stretch" || m.name === "yawn" || m.name === "wipe")){
     B.head.rotateY(hp.rotation.y); B.head.rotateZ(-hp.rotation.x);
   }
   // blink by squashing the eyes bone
@@ -8310,7 +8351,10 @@ const CLIPS = {
   stretch:{ dur:2.4, f: u=>{ const e = segs(u, [[0, 0], [0.35, 1], [0.7, 1], [1, 0]]); return { aL:[-2.95 * e, 0.25 * e], aR:[-2.95 * e, -0.25 * e], lean: -0.12 * e, lift: 0.025 * e, hx: -0.28 * e }; } },
   scratch:{ dur:1.7, f: u=>{ const e = segs(u, [[0, 0], [0.3, 1], [0.75, 1], [1, 0]]); return { aR:[-2.3 * e + Math.sin(u * 40) * 0.08 * e, -0.75 * e], hy: 0.15 * e, hx: 0.08 * e, roll: 0.04 * e }; } },
   bounce:{ dur:0.9, f: u=>({ lift: Math.sin(u * Math.PI * 2) > 0 ? Math.sin(u * Math.PI * 2) * 0.05 : 0, aL:[-0.3 * Math.sin(u * Math.PI), 0.35 * Math.sin(u * Math.PI)], aR:[-0.3 * Math.sin(u * Math.PI), -0.35 * Math.sin(u * Math.PI)] }) },
-  dance: { dur:4, loop:true, f: null }
+  dance: { dur:4, loop:true, f: null },
+  // tired but happy: a wipe of the brow, a big yawn
+  wipe:  { dur:1.4, f: u=>{ const e = segs(u, [[0, 0], [0.3, 1], [0.75, 1], [1, 0]]); return { aR:[-2.45 * e, -0.95 * e + Math.sin(u * 14) * 0.12 * e], hx: -0.12 * e, hy: Math.sin(u * 14) * 0.05 * e }; } },
+  yawn:  { dur:2.3, f: u=>{ const e = segs(u, [[0, 0], [0.35, 1], [0.7, 1], [1, 0]]); return { aR:[-2.05 * e, -0.55 * e], aL:[-0.4 * e, 0.3 * e], hx: -0.32 * e, lift: 0.012 * e, lean: -0.08 * e }; } }
 };
 // tools, made once and lent to whichever hand needs them
 const TOOL_MAKE = (function(){
@@ -8335,7 +8379,7 @@ const TOOL_MAKE = (function(){
 // small chips, leaves, clods and droplets that fly off when work lands
 const FX_MATS = { wood: toonMat({ color:0xa8763f }), leaf: toonMat({ color:0x79b452 }), stone: toonMat({ color:0xaeb3b5 }), dirt: toonMat({ color:0x7d5a3a }),
   berry: toonMat({ color:0xd8455c }), water: new THREE.MeshBasicMaterial({ color:0xbfe6ff, transparent:true, opacity:0.85 }), dust: new THREE.MeshBasicMaterial({ color:0xd9c7a6, transparent:true, opacity:0.45, depthWrite:false }),
-  note: toonMat({ color:0xffd36b }) };
+  note: toonMat({ color:0xffd36b }), spark: new THREE.MeshBasicMaterial({ color:0xfff1b0 }) };
 const FX_GEO = { chip: new THREE.BoxGeometry(0.045, 0.03, 0.03), drop: new THREE.SphereGeometry(0.018, 6, 4), puff: new THREE.SphereGeometry(0.07, 8, 6) };
 const fxBits = [];
 function spawnBits(pos, kind, n, opt){
@@ -8412,7 +8456,8 @@ function stepMotion(model, dt){
     return;
   }
   const c = m.clip;
-  m.t += dt;
+  // a hit-stop: the swing holds for a blink at the moment of contact, which is what makes a blow feel heavy
+  if(m.freeze > 0){ m.freeze -= dt; } else m.t += dt;
   const total = m.dur;
   const ending = m.stop || (!c.loop && m.t >= total);
   m.w = ending ? Math.max(0, m.w - dt * 7) : Math.min(1, m.w + dt * 10);
@@ -8434,7 +8479,7 @@ function stepMotion(model, dt){
     pose = c.f(u);
     const hitU = m.hitU != null ? m.hitU : c.hit;
     // contact
-    if(!m.hitDone && !m.stop && hitU != null && u >= hitU){ m.hitDone = true; const h = m.onHit; m.onHit = null; if(h) try{ h(); }catch(err){ console.error(err); } }
+    if(!m.hitDone && !m.stop && hitU != null && u >= hitU){ m.hitDone = true; if(m.name === "pick" || m.name === "axe") m.freeze = m.name === "pick" ? 0.08 : 0.06; const h = m.onHit; m.onHit = null; if(h) try{ h(); }catch(err){ console.error(err); } }
     if(c.reps > 1 && u >= hitU && !m["rep" + rep]){ m["rep" + rep] = true; if(m.repHit) try{ m.repHit(rep); }catch(err){} }
   }
   if(m.face && !ending){
@@ -8473,6 +8518,40 @@ function stepMotion(model, dt){
 }
 const _fxV = new THREE.Vector3();
 
+/* ---- 기운: work has a feel but never a limit. After a lot of work the keeper wipes their brow and, standing
+   about, yawns. Sleeping or eating a dish you cooked turns that into a small bonus on the next few gathers.
+   Nothing is ever taken away: no cap on work, no slower swings, only a little extra for resting. ---- */
+const ENERGY = { sweatAt:30, yawnAt:60, decayPerHour:6, perWork:1, max:100 };
+function workLoad(){
+  if(typeof ex === "undefined" || !ex) return 0;
+  const now = Date.now(), at = ex.workAt || now;
+  const v = Math.max(0, (ex.work || 0) - (now - at) / 3600000 * ENERGY.decayPerHour);
+  return v;
+}
+function addWork(n){
+  if(!exReady || gmMode) return;
+  ex.work = Math.min(ENERGY.max, workLoad() + n); ex.workAt = Date.now();
+}
+function restBonus(n, why){
+  if(!exReady) return;
+  const load = workLoad();
+  ex.work = Math.max(0, load - (why === "sleep" ? 100 : 40)); ex.workAt = Date.now();
+  const give = why === "sleep" ? (load >= 20 ? 3 : 1) : n;
+  ex.treat = Math.max(ex.treat || 0, give);
+  saveEx();
+  return ex.treat;
+}
+// the gather after a rest gets one more of what it gives
+function treatOnGather(fx){
+  if(!exReady || !(ex.treat > 0)) return;
+  const key = fx === "axe" ? "wood" : (fx === "pick" ? "stone" : (fx === "berry" ? "food" : null));
+  if(!key) return;
+  const got = gainRes(key, 1);
+  ex.treat -= 1; saveEx();
+  if(got > 0){ try{ const w = player.position.clone(); w.y += 1.7; spawnFloatText(w, "🍙 덤 +1 " + RES_ICONS[key], "#fff2c2"); }catch(e){} updateResBar(); }
+}
+function emote(model, txt){ try{ const w = new THREE.Vector3(); model.getWorldPosition(w); w.y += 1.55; spawnFloatText(w, txt, "#ffffff"); }catch(e){} }
+
 /* the player's work goes through here: turn to it, swing, and the work lands on the swing.
    One more tap while a swing is under way waits its turn, so tapping steadily keeps a rhythm. */
 let workQueue = null;
@@ -8488,11 +8567,15 @@ function workThen(kind, gx, gy, fn, fx){
       if(playerState.target || joy.walking) return;          // walked off before it landed
       fn();
       workFx(kind, gx, gy, fx);
+      treatOnGather(fx || kind);
+      addWork(ENERGY.perWork);
       stepGather(0);
     },
     onEnd: (stopped)=>{
       const q = workQueue; workQueue = null;
-      if(q && !stopped && !playerState.target) workThen(q.kind, q.gx, q.gy, q.fn, q.fx);
+      if(q && !stopped && !playerState.target){ workThen(q.kind, q.gx, q.gy, q.fn, q.fx); return; }
+      // after a good deal of work, a wipe of the brow now and then (only a look; nothing slows down)
+      if(!stopped && !q && workLoad() >= ENERGY.sweatAt && Math.random() < 0.3){ playMotion(model, "wipe", {}); emote(model, "💦"); }
     }
   });
   emitMotion(kind, gx, gy);
@@ -8502,8 +8585,8 @@ function workFx(kind, gx, gy, fx){
   const dir = { x: playerState.pos.x - w.x, z: playerState.pos.z - w.z }; const dl = Math.hypot(dir.x, dir.z) || 1; dir.x /= dl; dir.z /= dl;
   const at = (y, pull)=> new THREE.Vector3(w.x + dir.x * (pull || 0.3), groundH(w.x, w.z) + y, w.z + dir.z * (pull || 0.3));
   const kind2 = fx || kind;
-  if(kind2 === "axe"){ spawnBits(at(0.5, 0.25), "wood", 6, { dir }); spawnBits(at(0.9, 0.1), "leaf", 4, { up:0.4 }); }
-  else if(kind2 === "pick"){ spawnBits(at(0.2, 0.35), "stone", 7, { dir }); spawnBits(at(0.1, 0.35), "dust", 3); }
+  if(kind2 === "axe"){ spawnBits(at(0.5, 0.25), "wood", 6, { dir }); spawnBits(at(0.9, 0.1), "leaf", 4, { up:0.4 }); if(!(SET && SET.light)) hitKick = 0.6; buzz(10); }
+  else if(kind2 === "pick"){ spawnBits(at(0.2, 0.35), "stone", 9, { dir, power:1.2 }); spawnBits(at(0.25, 0.35), "spark", 6, { dir, power:1.4, up:0.8 }); spawnBits(at(0.1, 0.35), "dust", 4); if(!(SET && SET.light)) hitKick = 1; buzz(18); }
   else if(kind2 === "hoe"){ spawnBits(at(0.03, 0.1), "dirt", 8, { power:0.7 }); spawnBits(at(0.03, 0.1), "dust", 3); }
   else if(kind2 === "reach"){ spawnBits(at(0.25, 0.15), "leaf", 5, { power:0.6 }); }
   else if(kind2 === "berry"){ spawnBits(at(0.25, 0.15), "leaf", 4, { power:0.6 }); spawnBits(at(0.25, 0.15), "berry", 3, { power:0.5 }); }
@@ -8530,8 +8613,10 @@ function stepFidget(model, st, moving, dt){
   if(ud.fidgetT <= 0){
     ud.fidgetT = rand(9, 17);
     const h = new Date().getHours();
-    const pick = (h >= 22 || h < 6) && Math.random() < 0.5 ? "stretch" : ["look", "look", "stretch", "scratch", "bounce"][(Math.random() * 5) | 0];
+    const tired = model === people[currentAvatar] && workLoad() >= ENERGY.yawnAt && Math.random() < 0.55;
+    const pick = tired ? "yawn" : ((h >= 22 || h < 6) && Math.random() < 0.5 ? "stretch" : ["look", "look", "stretch", "scratch", "bounce"][(Math.random() * 5) | 0]);
     playMotion(model, pick, {});
+    if(pick === "yawn") emote(model, "🥱");
   }
 }
 window.nbMotion = { rigOf, play: playMotion, stop: stopMotion, busy: motionBusy, clips: Object.keys(CLIPS), dances: DANCES.length, spawnBits };
@@ -8659,7 +8744,21 @@ function renderCloset(){
       chips.appendChild(b);
     });
     row.append(lab, chips); body.appendChild(row);
-    if(forest){ const n = document.createElement("div"); n.className = "room-note"; n.textContent = "숲 파수꾼은 색과 모자를 고를 수 있어요. 머리 모양과 옷 모양은 '예전 모습'에서 골라요."; body.appendChild(n); }
+    if(forest){
+      const row2 = document.createElement("div"); row2.className = "closet-row";
+      const lab2 = document.createElement("div"); lab2.className = "lab"; lab2.textContent = "옷 한 벌";
+      const chips2 = document.createElement("div"); chips2.className = "chips";
+      const cur = outfitOf(look);
+      Object.keys(OUTFITS).forEach(id=>{
+        const o = OUTFITS[id], open = outfitOpen(id), b = document.createElement("button");
+        b.className = "chip" + (cur === id ? " on" : "") + (open ? "" : " locked");
+        b.textContent = open ? o.name : `🔒 ${o.name} · 레벨 ${o.lv}`;
+        b.addEventListener("click", ()=>{ if(!open){ toast(`🔒 레벨 ${o.lv}이 되면 옷장에 ${o.name.replace(/^\S+\s/, "")} 한 벌이 생겨요 (지금 레벨 ${level})`); return; } changeLook("outfit", id); });
+        chips2.appendChild(b);
+      });
+      row2.append(lab2, chips2); body.appendChild(row2);
+      const n = document.createElement("div"); n.className = "room-note"; n.textContent = "레벨이 오르면 옷 한 벌이 하나씩 늘어나요. 색은 아래에서 바꿀 수 있고, 머리 모양과 옷 모양은 '예전 모습'에서 골라요."; body.appendChild(n);
+    }
   }
   const rows = forest ? [
     ["머리색", "fc.hairColor"], ["망토 색", "fc.capeColor"], ["상의 색", "fc.topColor"], ["하의 색", "fc.bottomColor"],
@@ -13439,7 +13538,8 @@ document.getElementById("sleep-btn").addEventListener("click", ()=>{
 });
 document.getElementById("sleep-wake").addEventListener("click", ()=>{
   document.getElementById("sleep-veil").classList.remove("show");
-  toast(`☀️ 잘 잤어요! 지금은 ${clockText(new Date())}예요`);
+  const tr = restBonus(0, "sleep");
+  toast(`☀️ 잘 잤어요! 지금은 ${clockText(new Date())}예요` + (tr ? ` · 🍙 다음 채집 ${tr}번에 덤이 하나씩 붙어요` : ""));
 });
 document.getElementById("rain-btn").addEventListener("click", ()=>{ if(SET && SET.weather === false && !rainOn){ toast("설정에서 비·눈이 꺼져 있어요. ⚙️ 설정에서 켤 수 있어요"); return; } setRain(!rainOn); });
 
@@ -14962,9 +15062,25 @@ function renderRoomUIInner(){
       btn.className = "cook-btn"; btn.textContent = "만들기"; btn.disabled = !ok;
       btn.addEventListener("click", ()=> cookDish(d));
       row.appendChild(btn);
+      if(dishes[d.k] > 0){
+        const eb = document.createElement("button");
+        eb.className = "cook-btn"; eb.textContent = "같이 먹기"; eb.style.marginLeft = "4px";
+        eb.addEventListener("click", ()=> eatDish(d));
+        row.appendChild(eb);
+      }
       body.appendChild(row);
     });
   }
+}
+// the two keepers share a dish: it rests them, and the next two gathers get a little extra
+function eatDish(d){
+  if(!(dishes[d.k] > 0)) return;
+  dishes[d.k] -= 1;
+  const tr = restBonus(2, "eat");
+  toast(`${d.ico} ${PERSON_NAMES.a}${josaWaGwa(PERSON_NAMES.a)} ${PERSON_NAMES.b}${josaIGa(PERSON_NAMES.b)} ${d.name}${josaEulReul(d.name)} 나눠 먹었어요 · 🍙 다음 채집 ${tr}번에 덤이 하나씩 붙어요`);
+  if(exReady) sfx("get");
+  save(); updateResBar();
+  try{ renderRoomUI(); }catch(e){}
 }
 function cookDish(d){
   if(!roomHasStove()){ toast("화덕이 있어야 요리할 수 있어요"); return; }
@@ -16879,6 +16995,8 @@ function exLevelRewards(lvl){
     reviveOrchid(1);
     return milestoneText(lvl) + " · 🌸 난초 한 포기";
   }
+  const fit = Object.keys(OUTFITS).find(id=> OUTFITS[id].lv === lvl && lvl > 1);
+  if(fit){ if(lvl >= 6) reviveOrchid(1); return "👕 옷장에 " + OUTFITS[fit].name + " 한 벌 · 🌸 난초 한 포기"; }
   if(lvl === 2 || lvl === 4) reviveOrchid(2);
   if(lvl >= 6) reviveOrchid(lvl === 6 ? 3 : 1);
   return LEVEL_REWARDS[lvl] || (lvl > 6 ? "🌸 난초 한 포기" : "");
@@ -17127,6 +17245,10 @@ function renderJournal(){
       const r = row(q.done ? "✅" : def.ico, def.text(q.n), q.done ? `들어줬어요 · 보상 ${costText(def.reward)} 🌸` : `${q.have}/${q.n} · 보상 ${costText(def.reward)} 그리고 난초 한 포기`);
       body.appendChild(r);
     });
+    section(body, "💪 기운");
+    { const w = workLoad(), tr = ex.treat || 0;
+      body.appendChild(row(w >= ENERGY.yawnAt ? "🥱" : (w >= ENERGY.sweatAt ? "💦" : "😊"), w >= ENERGY.yawnAt ? "많이 일해서 하품이 나요" : (w >= ENERGY.sweatAt ? "땀이 송골송골해요" : "기운이 넘쳐요"),
+        (tr > 0 ? `🍙 다음 채집 ${tr}번에 덤이 하나씩 붙어요 · ` : "") + "일은 얼마든지 해도 돼요. 자거나 요리를 같이 먹으면 다음 채집에 덤이 붙어요")); }
     section(body, "⭐ 아기별과 행운");
     body.appendChild(row("⭐", `아기별 ${luckLevel()}개 (최대 ${LUCK_MAX}개)`, luckText()));
     section(body, "오늘 마을에서는");
@@ -17201,12 +17323,13 @@ function renderJournal(){
     { const need = xpNeed(level), have = Math.max(0, Math.floor(villageXp - xpAtLevel(level)));
       body.appendChild(row("⭐", `레벨 ${level} · 다음 레벨까지 ✨ ${gmMode ? "GM" : have + "/" + need}`, "숲을 헤치고, 나무와 돌을 거두고, 짓고, 요리하고, 고양이를 돌보고, 부탁을 들어주면 경험이 쌓여요. 레벨이 오를수록 조금씩 더 필요해요")); }
     section(body, "레벨 보상");
-    { const ls = new Set(Object.keys(LEVEL_REWARDS).map(Number).concat(CAT_AT.slice(1), [10, 20, 30]));
+    { const ls = new Set(Object.keys(LEVEL_REWARDS).map(Number).concat(CAT_AT.slice(1), [10, 20, 30], Object.keys(OUTFITS).map(id=> OUTFITS[id].lv).filter(l=> l > 1)));
       [...ls].sort((x, y)=> x - y).forEach(l=>{
         const parts = [];
         if(LEVEL_REWARDS[l]) parts.push(LEVEL_REWARDS[l]);
         if(l % 10 === 0) parts.push(milestoneText(l));
         if(CAT_AT.indexOf(l) > 0) parts.push("🐱 새 고양이 한 마리");
+        Object.keys(OUTFITS).forEach(id=>{ if(OUTFITS[id].lv === l && l > 1) parts.push("👕 옷장에 " + OUTFITS[id].name + " 한 벌"); });
         body.appendChild(row(level >= l ? "✅" : "🔒", `레벨 ${l}`, parts.join(" · ")));
       }); }
     body.appendChild(row(level >= 40 ? "✅" : "🔒", "레벨 40, 50, 60…", milestoneText(40) + " · 열 레벨마다"));
