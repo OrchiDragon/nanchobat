@@ -3,6 +3,6 @@
 // 여기에는 Supabase의 "Project URL"과 공개용 키(Publishable key 또는 anon public)만 넣어요.
 // Secret key나 service_role 키(비밀 키)는 절대 넣지 마세요. 이 저장소는 누구나 볼 수 있어요.
 window.NANCHO_CONFIG = {
-  supabaseUrl: "",
-  supabaseAnonKey: ""
+  supabaseUrl: "https://uwoqeyxmlaxzutgjykbd.supabase.co",
+  supabaseAnonKey: "sb_publishable_GSPS4qJ5NLy9Psgwo2s0Eg_7r_4W-AU"
 };
