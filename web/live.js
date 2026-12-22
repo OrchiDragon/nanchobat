@@ -294,8 +294,12 @@
     ".nl-log{flex:1;overflow:auto;padding:4px 10px;min-height:60px}.nl-row{margin:3px 0;line-height:1.35;word-break:break-word}.nl-row b{color:#6b5d47;font-weight:600;margin-right:4px}" +
     ".nl-in{display:flex;gap:6px;padding:8px;border-top:1px solid #efe4cb}.nl-in input{flex:1;min-width:0;border:2px solid #e2d6b8;border-radius:10px;padding:8px;font:inherit;font-size:16px}" +
     ".nl-in button{border:0;border-radius:10px;background:#e8935a;color:#fff;font:inherit;font-weight:600;padding:0 12px}.nl-in button:disabled{opacity:.45}" +
-    "@media (orientation: landscape) and (max-height: 560px){.nl-btn{right:auto;left:max(10px,env(safe-area-inset-left,0px));top:calc(max(8px,env(safe-area-inset-top,0px)) + 196px);width:46px;height:46px;font-size:22px}}" +
-    "@media (orientation: landscape) and (max-height: 440px){.nl-btn{top:calc(max(6px,env(safe-area-inset-top,0px)) + 170px)}}" +
+    "@media (orientation: landscape) and (max-height: 560px){.nl-btn{left:auto;right:calc(max(10px,env(safe-area-inset-right,0px)) + 76px);top:calc(max(8px,env(safe-area-inset-top,0px)) + 150px);width:46px;height:46px;font-size:22px}}" +
+    "@media (orientation: landscape) and (max-height: 440px){.nl-btn{top:calc(max(6px,env(safe-area-inset-top,0px)) + 146px)}}" +
+    "body.lefty .nl-btn{right:auto;left:max(13px,env(safe-area-inset-left,0px))}" +
+    "@media (orientation: landscape) and (max-height: 560px){body.lefty .nl-btn{right:auto;left:max(10px,env(safe-area-inset-left,0px));top:calc(max(8px,env(safe-area-inset-top,0px)) + 196px)}}" +
+    "@media (orientation: landscape) and (max-height: 440px){body.lefty .nl-btn{top:calc(max(6px,env(safe-area-inset-top,0px)) + 170px)}}" +
+    "body.window-open .nl-btn,body.room-open .nl-btn,body.closet-open .nl-btn,body.fishing .nl-btn{display:none !important}" +
     ".nl-note{padding:0 10px 6px;color:#8a7a60;font-size:12px}" +
     ".nl-bub{position:fixed;z-index:25;transform:translate(-50%,-100%);max-width:180px;background:#fffaf0;border:2px solid #e2d6b8;border-radius:14px;padding:5px 10px;" +
     "font:14px -apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo',sans-serif;color:#3b3024;box-shadow:0 3px 10px rgba(0,0,0,.18);pointer-events:none;white-space:normal;word-break:break-word;text-align:center;transition:opacity .3s}" +
@@ -340,7 +344,8 @@
   function paintBtn(){
     if(!ui.btn) return;
     var live = ready && partnerLive();
-    ui.btn.style.display = (live || chatOpen) ? "block" : "none";
+    var tipsEl = document.getElementById("tips"), pnEl = document.getElementById("panel"), tipsOn = !!(tipsEl && tipsEl.style.display === "flex") || !!(pnEl && pnEl.classList.contains("show"));   // v46 손가락 안내가 떠 있으면 숨겨요
+    ui.btn.style.display = ((live || chatOpen) && !tipsOn) ? "block" : "none";
     ui.badge.style.display = unread > 0 ? "block" : "none"; ui.badge.textContent = unread > 9 ? "9+" : String(unread);
     ui.title.textContent = (other === "a" ? "🐉 " : "🌸 ") + nameOf(other) + "에게";
     ui.sendBtn.disabled = !live;

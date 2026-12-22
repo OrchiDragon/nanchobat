@@ -481,8 +481,8 @@
   #compass .cmp-ring{ position:absolute; top:2px; left:50%; transform:translateX(-50%); font:700 9px/1 system-ui; color:#a0522d; }
   #compass .cmp-needle{ position:absolute; left:50%; top:50%; width:6px; height:34px; margin:-17px 0 0 -3px; transition:transform .12s linear;
     background:linear-gradient(#d9443a 0 50%, #5a6577 50% 100%); clip-path:polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
-  @media (orientation:landscape) and (max-height:560px){ #compass{ right:auto; left:calc(max(10px, env(safe-area-inset-left,0px)) + 132px); top:calc(max(8px, env(safe-area-inset-top,0px)) + 136px); width:44px; height:44px; } }
-  @media (orientation:landscape) and (max-height:440px){ #compass{ top:calc(max(6px, env(safe-area-inset-top,0px)) + 112px); } }
+  @media (orientation:landscape) and (max-height:560px){ #compass{ right:auto; left:calc(max(10px, env(safe-area-inset-left,0px)) + 132px); top:calc(max(8px, env(safe-area-inset-top,0px)) + 142px); width:44px; height:44px; } }
+  @media (orientation:landscape) and (max-height:440px){ #compass{ top:calc(max(6px, env(safe-area-inset-top,0px)) + 122px); } }
   body.room-open #compass, body.closet-open #compass, body.fishing #compass{ display:none !important; }
   #cavein .closet-head{ background:transparent; border:0; }
   #cavein .closet-close{ background:#f3ecdf; color:#2c2a33; }
@@ -499,6 +499,57 @@
   .sew-box{ margin-top:12px; padding-top:10px; border-top:1px dashed #0002; }
   .sew-row{ display:flex; align-items:center; gap:8px; margin:6px 0; }
   .sew-t{ flex:1; display:flex; flex-direction:column; font-size:13px; } .sew-t span{ font-size:11px; opacity:.75; }
+
+  /* v46: lighter top row, no floating buttons over a window, finger tips, bigger close buttons, hand choice */
+  #quest-btn, #sound-btn, #full-btn{ display:none !important; }
+  #skychip button{ min-height:40px; padding:6px 11px; }
+  @media (orientation: portrait){
+    #skychip{ align-items:center; }
+    #skychip #date-chip, #skychip #event-chip{ order:0; } #skychip::before{ content:""; order:1; flex-basis:100%; height:0; } #skychip button{ order:2; }
+    #skychip #set-btn{ min-width:44px; justify-content:center; }
+  }
+  @media (orientation: landscape) and (max-height: 440px){ #skychip button{ min-height:34px; padding:5px 10px; } }
+  .closet-close, #journal-done, #closet-done{ min-width:64px; min-height:44px; padding:8px 16px; font-size:15px; font-weight:700; border-radius:12px; }
+  .closet-close{ background:var(--panel, #fffaf0); border:1px solid var(--panel-border, #e4d6bc); color:var(--ink, #3a2e22); }
+  .closet-head{ touch-action:none; }
+  .closet-head::before{ content:""; position:absolute; left:50%; top:4px; width:38px; height:4px; margin-left:-19px; border-radius:2px; background:#0002; }
+  #closet .closet-head, #journal .closet-head, #settings .closet-head, #craft .closet-head, #stash .closet-head, #farmpanel .closet-head, #cavein .closet-head{ position:relative; }
+  #room .closet-head::before{ display:none; }
+  body.window-open #dance-btn, body.window-open #compass, body.window-open #gather-btn, body.window-open #camctl{ display:none !important; }
+  #book-btn{ position:relative; }
+  #book-btn .qbadge{ position:absolute; top:1px; right:2px; font-size:10px; line-height:1; background:var(--accent); color:var(--accent-ink); border-radius:8px; padding:2px 4px; }
+  #tips{ position:fixed; inset:0; z-index:20; display:none; align-items:center; justify-content:center; background:#0006; }
+  .tips-card{ width:min(86vw,340px); background:#fffaf0; color:#3a2e22; border-radius:20px; padding:18px 18px 14px; text-align:center; box-shadow:0 12px 30px #0005; }
+  .tips-card b{ display:block; font-size:18px; margin:6px 0 4px; } .tips-card p{ font-size:14px; line-height:1.5; margin:0 0 8px; }
+  .tips-dots{ font-size:10px; letter-spacing:3px; color:#b09a74; margin-bottom:10px; }
+  .tips-row{ display:flex; gap:8px; } .tips-row button{ flex:1; min-height:46px; border-radius:12px; font-size:15px; font-weight:700; border:1px solid #e4d6bc; background:#fff; }
+  .tips-row .tips-next{ background:var(--accent, #e8925a); color:var(--accent-ink, #fff); border-color:transparent; }
+  .tips-stage{ position:relative; height:120px; border-radius:14px; background:linear-gradient(#e6f3d6, #cfe6b8); overflow:hidden; }
+  .tips-ico{ position:absolute; left:14px; top:10px; font-size:26px; }
+  .tips-hand{ position:absolute; left:50%; top:50%; font-size:40px; margin:-20px 0 0 -16px; filter:drop-shadow(0 3px 4px #0005); }
+  .tips-stage.swipe{ background:linear-gradient(#e6f3d6, #cfe6b8); } .tips-ring{ border-color:#5a8a3c; }
+  .tips-hand.two{ display:none; }
+  .tips-ring{ position:absolute; left:50%; top:50%; width:20px; height:20px; margin:-14px 0 0 -6px; border-radius:50%; border:3px solid #fff; opacity:0; }
+  .tips-stage.hold .tips-ring{ animation:tRing 1.6s infinite; } .tips-stage.hold .tips-hand{ animation:tPress 1.6s infinite; }
+  .tips-stage.tap .tips-ring{ animation:tRing .9s infinite; } .tips-stage.tap .tips-hand{ animation:tTap .9s infinite; }
+  .tips-stage.double .tips-hand{ animation:tDouble 2s infinite; }
+  .tips-stage.swipe .tips-hand{ animation:tSwipe 1.8s infinite; }
+  .tips-stage.pinch .tips-hand{ animation:tPinchA 1.8s infinite; } .tips-stage.pinch .tips-hand.two{ display:block; animation:tPinchB 1.8s infinite; }
+  @keyframes tRing{ 0%{ opacity:0; transform:scale(.6); } 30%{ opacity:.9; } 100%{ opacity:0; transform:scale(3); } }
+  @keyframes tPress{ 0%,100%{ transform:translateY(0); } 20%,80%{ transform:translateY(4px) scale(.94); } }
+  @keyframes tTap{ 0%,100%{ transform:translateY(0); } 30%{ transform:translateY(5px) scale(.92); } }
+  @keyframes tDouble{ 0%{ transform:none; } 10%{ transform:translateY(5px) scale(.92); } 20%{ transform:none; } 30%{ transform:translateY(5px) scale(.92); } 45%{ transform:translateY(5px) scale(.92); } 85%{ transform:translate(46px, 0) scale(.92); } 100%{ transform:none; } }
+  @keyframes tSwipe{ 0%{ transform:translate(-40px, 10px); } 15%{ transform:translate(-40px, 14px) scale(.94); } 80%{ transform:translate(40px, -10px) scale(.94); } 100%{ transform:translate(40px, -10px); opacity:0; } }
+  @keyframes tPinchA{ 0%,100%{ transform:translate(-8px, 6px) rotate(-20deg); } 60%{ transform:translate(-46px, 26px) rotate(-20deg); } }
+  @keyframes tPinchB{ 0%,100%{ transform:translate(8px, -6px) rotate(160deg); } 60%{ transform:translate(46px, -26px) rotate(160deg); } }
+  /* right-hand walking: the joystick goes bottom right, the gather, camera, dance and compass buttons go left */
+  body.lefty #gather-btn, body.lefty.tools-folded #gather-btn{ right:auto; left:max(14px, env(safe-area-inset-left,0px)); }
+  body.lefty #camctl{ right:auto; left:max(10px, env(safe-area-inset-left,0px)); }
+  body.lefty #dance-btn{ right:auto; left:max(10px, env(safe-area-inset-left,0px)); }
+  body.lefty #compass{ right:auto; left:max(14px, env(safe-area-inset-left,0px)); }
+  @media (orientation: landscape) and (max-height: 560px){
+    body.lefty #gather-btn, body.lefty.tools-folded #gather-btn{ left:max(10px, env(safe-area-inset-left,0px)); right:auto; }
+  }
 </style>
 <!-- 웹판 전용 (tools/build.py가 넣음) -->
 <link rel="manifest" href="manifest.webmanifest">
@@ -562,7 +613,7 @@
 <div id="save-badge"></div>
 <div id="sleep-veil"><div class="zz">💤</div><b id="sleep-title">미르와 난초가 잠들었어요</b><div class="saved" id="sleep-saved"></div><div class="saved">게임을 닫아도 그대로예요. 다음에 열면 여기서 이어져요.<br>숲의 시간은 실제 시계대로 흘러요.</div><button id="sleep-wake">☀️ 일어나기</button></div>
 
-<div id="hint" class="hud">땅을 탭하면 그 자리로 걸어가요. 왼쪽 아래를 누른 채 밀면 조이스틱이 떠요(살짝 밀면 방향만 돌고, 더 밀면 걸어요. 두 번 톡톡 누른 채 밀면 제자리에서 둘러봐요). 위아래로 끌면 각도가, 두 손가락을 벌리면 확대가 돼요. 캐릭터를 탭하면 옷장이, 오두막을 탭하면 집 안이 열려요. 위쪽 📜은 오늘의 부탁, 📖 수첩에는 친구와 이야기가 있어요.</div>
+<div id="hint" class="hud">땅을 탭하면 그 자리로 걸어가요. 왼쪽 아래를 누른 채 밀면 조이스틱이 떠요(살짝 밀면 방향만 돌고, 더 밀면 걸어요. 두 번 톡톡 누른 채 밀면 제자리에서 둘러봐요). 위아래로 끌면 각도가, 두 손가락을 벌리면 확대가 돼요. 캐릭터를 탭하면 옷장이, 오두막을 탭하면 집 안이 열려요. 📖 수첩 '오늘'에 오늘의 부탁과 손가락 도움말이 있어요.</div>
 
 <div id="fish-wrap">
   <div id="fish-track"><div id="fish-zone"></div><div id="fish-cursor"></div></div>
@@ -12182,6 +12233,83 @@ function startSewing(it){
   if(closetOpen) renderCloset();
 }
 
+/* ---- v46 button layout, part two: a lighter top row (📜 now lives in the notebook, 🔊 and ⛶ in settings),
+   no buttons floating over an open window, first-time finger tips for the hidden gestures with a help page in
+   the notebook, bigger close buttons with tap-outside and pull-down to close, and a left- or right-hand choice
+   for which thumb walks. ---- */
+const TIPS_KEY = "nancho-tips-v1";
+const TIPS = [
+  { anim:"hold",   ico:"👆", t:"꾹 누르기", d:"밭, 땅, 집을 꾹 누르고 있으면 옮기기 · 메우기 · 허물기 · 집 색 바꾸기가 나와요." },
+  { anim:"swipe",  ico:"🕹️", t:"누른 채 밀기", d:"walkSide 화면 아래쪽을 누른 채 밀면 조이스틱이 떠요. 살짝 밀면 방향만 돌고, 더 밀면 걸어요." },
+  { anim:"double", ico:"👀", t:"두 번 톡톡, 누른 채 밀기", d:"조이스틱 자리를 두 번 톡톡 치고 누른 채 밀면 제자리에서 둘러봐요." },
+  { anim:"pinch",  ico:"✌️", t:"두 손가락", d:"두 손가락을 벌리면 가까이, 오므리면 멀리 봐요. 위아래로 끌면 내려다보는 각도가 바뀌어요." },
+  { anim:"tap",    ico:"🧑", t:"톡 누르기", d:"캐릭터를 누르면 옷장, 오두막을 누르면 집 안이 열려요. 📜 오늘의 부탁은 📖 수첩 '오늘'에 있어요." },
+];
+function walkSideText(){ return SET.hand === "right" ? "오른쪽" : "왼쪽"; }
+function tipText(s){ return s.replace("walkSide", walkSideText()); }
+let tipsEl = null, tipsAt = 0;
+function showTips(force){
+  if(!force){ try{ if(localStorage.getItem(TIPS_KEY)) return; }catch(e){ return; } }
+  if(!tipsEl){
+    tipsEl = document.createElement("div"); tipsEl.id = "tips";
+    tipsEl.innerHTML = '<div class="tips-card"><div class="tips-stage"><span class="tips-ico"></span><span class="tips-hand">👆</span><span class="tips-hand two">👆</span><span class="tips-ring"></span></div><b class="tips-t"></b><p class="tips-d"></p><div class="tips-dots"></div><div class="tips-row"><button class="tips-skip">건너뛰기</button><button class="tips-next">다음</button></div></div>';
+    tipsEl.addEventListener("pointerdown", e=> e.stopPropagation());
+    document.body.appendChild(tipsEl);
+    tipsEl.querySelector(".tips-skip").addEventListener("click", closeTips);
+    tipsEl.querySelector(".tips-next").addEventListener("click", ()=>{ if(tipsAt >= TIPS.length - 1) closeTips(); else { tipsAt++; renderTips(); } });
+  }
+  tipsAt = 0; renderTips(); tipsEl.style.display = "flex";
+}
+function renderTips(){
+  const tp = TIPS[tipsAt], st = tipsEl.querySelector(".tips-stage");
+  st.className = "tips-stage " + tp.anim;
+  tipsEl.querySelector(".tips-ico").textContent = tp.ico;
+  tipsEl.querySelector(".tips-t").textContent = tp.t;
+  tipsEl.querySelector(".tips-d").textContent = tipText(tp.d);
+  tipsEl.querySelector(".tips-dots").textContent = TIPS.map((_, i)=> i === tipsAt ? "●" : "○").join(" ");
+  tipsEl.querySelector(".tips-next").textContent = tipsAt >= TIPS.length - 1 ? "알겠어요" : "다음";
+}
+function closeTips(){ if(tipsEl) tipsEl.style.display = "none"; try{ localStorage.setItem(TIPS_KEY, "1"); }catch(e){} }
+function tipsOpen(){ return !!tipsEl && tipsEl.style.display === "flex"; }
+// show the tips once, when the game is quiet: no story window, no open room or window, not asleep
+setInterval(()=>{
+  try{
+    if(tipsOpen() || localStorage.getItem(TIPS_KEY)) return;
+    const pn = document.getElementById("panel"), ld = document.getElementById("loading");
+    if(!exReady || (pn && pn.classList.contains("show")) || (ld && ld.style.display !== "none" && getComputedStyle(ld).display !== "none")) return;
+    if(roomOpen || closetOpen || anyWindowOpen() || (typeof sleeping !== "undefined" && sleeping)) return;
+    showTips(false);
+  }catch(e){}
+}, 2500);
+function anyWindowOpen(){
+  return !!((typeof settingsOpen !== "undefined" && settingsOpen) || (typeof craftOpen !== "undefined" && craftOpen) || (typeof stashOpen !== "undefined" && stashOpen) ||
+    (typeof journalOpen !== "undefined" && journalOpen) || (typeof farmPanelOpen !== "undefined" && farmPanelOpen) || caveIn);
+}
+function closeTopWindow(){
+  if(caveIn){ closeCaveInside(); return true; }
+  if(typeof farmPanelOpen !== "undefined" && farmPanelOpen){ closeFarmPanel(); return true; }
+  if(typeof craftOpen !== "undefined" && craftOpen){ closeCraft(); return true; }
+  if(typeof stashOpen !== "undefined" && stashOpen){ closeStash(); return true; }
+  if(typeof settingsOpen !== "undefined" && settingsOpen){ closeSettings(); return true; }
+  if(typeof journalOpen !== "undefined" && journalOpen){ closeJournal(); return true; }
+  if(closetOpen){ closeCloset(); return true; }
+  return false;
+}
+// a tap on the village outside an open window closes the window and goes no further (no walking off)
+dom.addEventListener("pointerdown", (e)=>{
+  if(tipsOpen()) { e.stopImmediatePropagation(); e.preventDefault(); return; }
+  if(anyWindowOpen()){ closeTopWindow(); e.stopImmediatePropagation(); e.preventDefault(); }
+}, true);
+// pulling a window's top bar down closes it too
+{ let pd = null;
+  document.addEventListener("pointerdown", (e)=>{ const h = e.target && e.target.closest ? e.target.closest(".closet-head") : null; pd = h && !e.target.closest("button") ? { y:e.clientY, h } : null; }, true);
+  document.addEventListener("pointerup", (e)=>{ if(pd && e.clientY - pd.y > 70){ const p = pd.h.parentElement; if(p && p.id === "room") {} else closeTopWindow(); } pd = null; }, true);
+}
+function stepUx46(){
+  document.body.classList.toggle("window-open", anyWindowOpen());
+  document.body.classList.toggle("lefty", SET.hand === "right");
+}
+
 const wellPulls = [];
 function useWell(rec){
   const t = now();
@@ -12501,7 +12629,7 @@ const JOY_R = 52, JOY_TURN = 0.2, JOY_WALK = 0.55;
 const joy = { cand:null, id:null, on:false, x0:0, y0:0, jx:0, jy:0, mag:0, wx:0, wz:0, walking:false, look:false, lastDown:0 };
 // press twice quickly and hold to look around: the body stays put while the view turns
 // left and right and tilts up and down, and the character faces wherever you look
-function joyZone(x, y){ return x < window.innerWidth * 0.5 && y > window.innerHeight * 0.42; }
+function joyZone(x, y){ return (SET.hand === "right" ? x > window.innerWidth * 0.5 : x < window.innerWidth * 0.5) && y > window.innerHeight * 0.42; }
 function joyBlocked(){ return roomOpen || closetOpen || landView || placeMode || (typeof farmPanelOpen !== "undefined" && farmPanelOpen) || !!fishing || (typeof sleeping !== "undefined" && sleeping); }
 dom.addEventListener("pointerdown", (e)=>{
   const t = e.timeStamp || performance.now(), look = t - joy.lastDown < 450 && joyZone(e.clientX, e.clientY);
@@ -16213,6 +16341,7 @@ function stepPlayer(dt){
   stepRiver(dt);
   stepCompass(dt);
   if(exReady){ stepSewing(); stepDrying(); }
+  stepUx46();
   stepLandView(dt);
   const joySteer = joyStep(dt);
   if(joySteer){}
@@ -17239,6 +17368,9 @@ function refreshQuestChip(){
   el.textContent = `📜 ${d}/${ex.quest.list.length}${gmMode ? " · GM 멈춤" : ""}`;
   el.title = gmMode ? "GM 모드에서는 부탁이 진행되지 않아요. 설정에서 GM을 끄면 이어서 해요" : "";
   el.classList.toggle("done", d === ex.quest.list.length);
+  const bb = document.getElementById("book-btn");
+  if(bb){ let q = bb.querySelector(".qbadge"); if(!q){ q = document.createElement("span"); q.className = "qbadge"; bb.appendChild(q); }
+    const left = ex.quest.list.length - d; q.textContent = left > 0 ? "📜" + left : ""; q.style.display = left > 0 ? "" : "none"; }
 }
 
 /* a little glass bottle that washes up by the water once a day */
@@ -17904,6 +18036,9 @@ function renderJournal(){
     { const w = workLoad(), tr = ex.treat || 0;
       body.appendChild(row(w >= ENERGY.yawnAt ? "🥱" : (w >= ENERGY.sweatAt ? "💦" : "😊"), w >= ENERGY.yawnAt ? "많이 일해서 하품이 나요" : (w >= ENERGY.sweatAt ? "땀이 송골송골해요" : "기운이 넘쳐요"),
         (tr > 0 ? `🍙 다음 채집 ${tr}번에 덤이 하나씩 붙어요 · ` : "") + "일은 얼마든지 해도 돼요. 자거나 요리를 같이 먹으면 다음 채집에 덤이 붙어요")); }
+    section(body, "👆 손가락 도움말");
+    TIPS.forEach(tp=> body.appendChild(row(tp.ico, tp.t, tipText(tp.d))));
+    body.appendChild(row("⚙️", "설정에 있는 것", "모든 소리 켜기·끄기, 전체 화면, 걷는 손(왼손·오른손), 글자·버튼 크기", "안내 다시 보기", ()=>{ closeJournal(); showTips(true); }));
     section(body, "⭐ 아기별과 행운");
     body.appendChild(row("⭐", `아기별 ${luckLevel()}개 (최대 ${LUCK_MAX}개)`, luckText()));
     section(body, "오늘 마을에서는");
@@ -18260,7 +18395,7 @@ sun.target.position.set(0,0,0);
    Nothing here changes the work the game asks for (resources, costs, growth, build times or
    how much a bag holds). Settings live on this device, apart from the saved village. */
 var SET_KEY = "woodland-settings-v1";
-var SET_DEF = { day:6, vFx:1, vMusic:1, vRain:1, vibe:true, cam:1, text:1, realSeason:true, weather:true, light:false };
+var SET_DEF = { day:6, vFx:1, vMusic:1, vRain:1, vibe:true, cam:1, text:1, realSeason:true, weather:true, light:false, hand:"left" };
 var SET = Object.assign({}, SET_DEF);
 try{ const raw = localStorage.getItem(SET_KEY); if(raw) Object.assign(SET, JSON.parse(raw)); }catch(e){}
 function saveSettings(){ try{ localStorage.setItem(SET_KEY, JSON.stringify(SET)); }catch(e){} }
@@ -18395,11 +18530,19 @@ function renderSettings(){
   const clk = document.createElement("span"); clk.className = "set-note"; clk.style.margin = "0"; clk.textContent = "기기 시계";
   body.appendChild(settingsRow("게임 시각", "기기 시계와 같은 24시간으로 흘러가요. 아침 9시면 마을도 아침 9시예요", clk));
   sec("소리");
+  body.appendChild(settingsRow("모든 소리", "끄면 효과음, 배경음, 빗소리가 모두 멈춰요", onOff(ex.sound !== false, v=> setSound(v))));
   body.appendChild(settingsRow("효과음", null, slider(SET.vFx, 0, 1, 0.05, v=>{ SET.vFx = v; })));
   body.appendChild(settingsRow("배경음", null, slider(SET.vMusic, 0, 1, 0.05, v=>{ SET.vMusic = v; })));
   body.appendChild(settingsRow("빗소리", null, slider(SET.vRain, 0, 1, 0.05, v=>{ SET.vRain = v; })));
   body.appendChild(settingsRow("진동", "나무를 베거나 물고기를 낚을 때 살짝 떨려요 (되는 휴대폰만)", onOff(SET.vibe, v=>{ set("vibe", v); if(v) buzz(30); })));
   sec("화면");
+  body.appendChild(settingsRow("걷는 손", "조이스틱을 쓰는 엄지예요. 오른손으로 바꾸면 조이스틱은 오른쪽 아래, 채집과 카메라 버튼은 왼쪽으로 가요", segControl([["left", "왼손"], ["right", "오른손"]], SET.hand || "left", v=> set("hand", v))));
+  { const fb = document.createElement("button"); fb.className = "stash-btn"; fb.textContent = "⛶ 전체 화면";
+    fb.addEventListener("click", ()=>{ closeSettings(); document.getElementById("full-btn").click(); });
+    body.appendChild(settingsRow("전체 화면", "되는 휴대폰에서는 위아래 막대 없이 게임만 보여요", fb)); }
+  { const tb = document.createElement("button"); tb.className = "stash-btn"; tb.textContent = "👆 다시 보기";
+    tb.addEventListener("click", ()=>{ closeSettings(); showTips(true); });
+    body.appendChild(settingsRow("손가락 안내", "꾹 누르기, 두 번 톡톡 같은 숨은 동작을 다시 알려 줘요", tb)); }
   body.appendChild(settingsRow("카메라 감도", "끌어서 기울이기와 두 손가락 확대가 움직이는 정도", slider(SET.cam, 0.5, 2, 0.1, v=>{ SET.cam = v; })));
   body.appendChild(settingsRow("글자·버튼 크기", "휴대폰에서 버튼이 작아 보이면 크게 해 보세요", segControl([[0.9, "작게"], [1, "보통"], [1.15, "크게"], [1.3, "아주 크게"]], SET.text, v=> set("text", v))));
   body.appendChild(settingsRow("가벼운 그래픽", "그림자와 은은한 빛번짐을 끄고 화면을 덜 촘촘하게 그려서 느린 휴대폰에서 부드러워요", onOff(SET.light, v=> set("light", v))));
