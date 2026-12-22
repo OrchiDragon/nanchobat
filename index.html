@@ -12603,9 +12603,13 @@ function openLandTreeMenu(rec){
 
 /* ---- v49 업데이트 소식: after a new version lands, the game shows what changed once on each device.
    Pressing 확인 keeps it from coming back for that version; the notebook can show it again. ---- */
-const GAME_VERSION = "v49";
+const GAME_VERSION = "v50";
 const NOTES_KEY = "nancho-notes-seen";
 const UPDATE_NOTES = [
+  { v:"v50", date:"12월 23일", items:[
+    "🧱 집을 넓힐 때 집 안에서 넓히고 싶은 쪽 벽을 눌러 골라요. 노란 화살표가 있는 쪽으로 넓힐 수 있고, 회색은 바깥이 막힌 쪽이에요",
+    "🔄 방을 끌어 돌리면 가려진 벽 쪽도 고를 수 있어요",
+  ]},
   { v:"v49", date:"12월 23일", items:[
     "🛋️ 소파, 의자, 욕조에 앉을 때 무릎을 구부려 진짜 사람처럼 앉아요",
     "🌳 조경수: 🔨 짓기에서 소나무, 동백나무, 벚나무, 단풍나무를 심어 마당을 꾸며요. 베지 않는 나무이고, 실제 계절에 맞춰 모습이 바뀌어요",
@@ -15663,6 +15667,7 @@ function openRoom(gx, gy){
 function closeRoom(){
   if(!roomOpen) return;
   roomOpen = false;
+  if(roomExpand){ roomExpand = null; buildExpandMarks(); }
   roomPlacing = null; roomSel = -1;
   roomDrag = null; roomPlaceDrag = null; roomPress = null; roomMoving = -1; hideRoomFoot();
   document.body.classList.remove("room-open");
@@ -15671,6 +15676,111 @@ function closeRoom(){
 function roomHasStove(){ return curRoom().items.some(it=> it.k === "stove"); }
 function roomHouse(){ return houses.find(h=> h.id === roomHouseId); }
 function roomLevel(){ const h = roomHouse(); return h && typeof h.lvl === "number" ? h.lvl : 1; }
+// v50: inside the house, tap the wall you want the house to grow past (outside it reads as 동서남북)
+let roomExpand = null;
+const EXP_SIDES = ["n", "e", "s", "w"];
+const EXP_ROT = { n:0, e:-Math.PI / 2, s:Math.PI, w:Math.PI / 2 };
+const roomExpandG = new THREE.Group();
+roomScene.add(roomExpandG);
+function growVec(cur, fp){ return [(fp.ox + (fp.w - 1) / 2) - (cur.ox + (cur.w - 1) / 2), (fp.oy + (fp.d - 1) / 2) - (cur.oy + (cur.d - 1) / 2)]; }
+function sideGrows(sd, v){ return sd === "n" ? v[1] < -0.01 : sd === "s" ? v[1] > 0.01 : sd === "w" ? v[0] < -0.01 : v[0] > 0.01; }
+function expandOptionsBySide(cur, opts){
+  const by = {}; let centre = null;
+  EXP_SIDES.forEach(sd=>{
+    let best = null, pure = null;
+    opts.forEach(o=>{
+      const v = growVec(cur, o.fp);
+      if(!sideGrows(sd, v)) return;
+      const straight = (sd === "n" || sd === "s") ? Math.abs(v[0]) < 0.01 : Math.abs(v[1]) < 0.01;
+      if(straight && !pure) pure = o;
+      if(!best) best = o;
+    });
+    if(pure || best) by[sd] = pure || best;
+  });
+  opts.forEach(o=>{ const v = growVec(cur, o.fp); if(!centre && Math.abs(v[0]) < 0.01 && Math.abs(v[1]) < 0.01) centre = o; });
+  return { by, centre };
+}
+function expandWalls(){
+  return [[wallBack,"n"],[skirtBack,"n"],[windowG,"n"],[windowG2,"n"],[wallLeft,"w"],[skirtLeft,"w"],[doorG,"w"],[wallFront,"s"],[skirtFront,"s"],[wallRight,"e"],[skirtRight,"e"]];
+}
+function buildExpandMarks(){
+  while(roomExpandG.children.length){ const c = roomExpandG.children[0]; roomExpandG.remove(c); c.traverse(o=>{ if(o.geometry) o.geometry.dispose(); if(o.material) o.material.dispose(); }); }
+  if(!roomExpand) return;
+  const H = shellHalf > 0 ? shellHalf : roomHalf();
+  EXP_SIDES.forEach(sd=>{
+    const ok = !!roomExpand.by[sd], sel = roomExpand.sel === sd;
+    const g = new THREE.Group();
+    g.userData.side = sd;
+    g.rotation.y = EXP_ROT[sd];
+    const col = ok ? (sel ? 0xfff0a8 : 0xffc35a) : 0x6f6a66;
+    const strip = new THREE.Mesh(new THREE.PlaneGeometry(H * 1.8, 0.2), new THREE.MeshBasicMaterial({ color:col, transparent:true, opacity: ok ? 0.65 : 0.5, depthWrite:false }));
+    strip.rotation.x = -Math.PI / 2; strip.position.set(0, 0.06, -H + 0.12);
+    strip.userData.pulse = ok;
+    g.add(strip);
+    if(ok){
+      const sh = new THREE.Shape();
+      sh.moveTo(-0.3, 0); sh.lineTo(0.3, 0); sh.lineTo(0, 0.36); sh.closePath();
+      const arrow = new THREE.Mesh(new THREE.ShapeGeometry(sh), new THREE.MeshBasicMaterial({ color:col, transparent:true, opacity:0.9, depthWrite:false, side:THREE.DoubleSide }));
+      arrow.rotation.x = -Math.PI / 2; arrow.position.set(0, 0.07, -H + 0.62);
+      arrow.userData.bob = -H + 0.62;
+      g.add(arrow);
+    }
+    // a wide, unseen pad along the floor's edge, so a cut-away wall can still be picked
+    const pad = new THREE.Mesh(new THREE.BoxGeometry(H * 2, 0.12, 0.95), new THREE.MeshBasicMaterial());
+    pad.visible = false;
+    pad.position.set(0, 0.06, -H + 0.47);
+    g.add(pad);
+    roomExpandG.add(g);
+  });
+}
+let expandT = 0;
+function stepExpandMarks(dt){
+  if(!roomExpand || !roomExpandG.children.length) return;
+  expandT += dt;
+  const k = 0.5 + 0.5 * Math.sin(expandT * 4);
+  roomExpandG.children.forEach(g=> g.children.forEach(m=>{
+    if(m.userData.pulse) m.material.opacity = 0.4 + 0.45 * k;
+    if(m.userData.bob !== undefined) m.position.z = m.userData.bob + 0.08 * k;
+  }));
+}
+function endExpandPick(){
+  if(!roomExpand) return;
+  roomExpand = null;
+  buildExpandMarks();
+  if(roomOpen) renderRoomUI();
+}
+function expandPickTap(){
+  const targets = roomExpandG.children.slice();
+  expandWalls().forEach(([m])=>{ if(m && m.visible) targets.push(m); });
+  const hits = raycaster.intersectObjects(targets, true);
+  if(!hits.length){ toast("🧱 넓히고 싶은 쪽 벽이나 바닥 끝 화살표를 눌러 주세요"); return; }
+  let o = hits[0].object, sd = null;
+  const walls = expandWalls();
+  while(o && !sd){
+    if(o.userData && o.userData.side) sd = o.userData.side;
+    else { const w = walls.find(([m])=> m === o); if(w) sd = w[1]; }
+    o = o.parent;
+  }
+  if(sd) chooseExpandSide(sd);
+}
+function chooseExpandSide(sd){
+  const E = roomExpand;
+  if(!E) return;
+  const o = E.by[sd];
+  if(!o){ toast("그쪽 벽 너머는 물·동굴·우물·다른 집이 막고 있어서 넓힐 수 없어요"); if(typeof buzz === "function") buzz(20); return; }
+  E.sel = sd; buildExpandMarks();
+  const h = E.h, lv = E.lv, next = HOUSE_LEVELS[lv + 1], [fw, fd] = HOUSE_FP[lv + 1];
+  const word = growWord(E.cur, o.fp);
+  const cleared = rectTiles(o.fp).filter(([x, y])=>{ const t = tileAt(x, y); return t && (t.type === "forest" || t.type === "rock" || t.type === "bush"); }).length;
+  showChoices({
+    title: "🔨 이 벽 너머로 넓힐까요?",
+    body: `${next.name}${josaIGa(next.name)} 돼요 (가로 ${fw}칸 × 세로 ${fd}칸). 밖에서 보면 집이 ${word} 넓어져요. ${cleared ? `그 자리의 나무·돌·덤불 ${cleared}곳은 치워져요.` : "그쪽은 빈 풀밭이라 치울 게 없어요."} 가구는 그대로 남아요.`,
+    choices: [
+      { label:"이쪽으로 넓히기", sub:`${costText(next.cost)} · 공사 약 ${Math.round((next.secs || 60) / 60 * 2) / 2}분`, onPick: ()=>{ endExpandPick(); startHouseUpgrade(h, lv, o.fp); } },
+      { label:"다른 벽 고르기", sub:"방을 끌어 돌리면 뒤쪽 벽도 보여요", onPick: ()=>{ if(roomExpand){ roomExpand.sel = null; buildExpandMarks(); } } },
+    ],
+  });
+}
 function upgradeRoomHouse(){
   const h = roomHouse();
   if(!h) return;
@@ -15692,23 +15802,29 @@ function upgradeRoomHouse(){
     toast(`${next.name}${josaEunNeun(next.name)} 가로 ${fw}칸, 세로 ${fd}칸 땅이 필요해요. 집 둘레의 물·동굴·우물·다른 집을 피해 자리를 비워 주세요`);
     return;
   }
-  // one option per direction, the best plot for each; the player picks which way the house grows
-  const cur = houseRect(h), byWord = {};
-  opts.forEach(o=>{ const w = growWord(cur, o.fp); if(!byWord[w]) byWord[w] = o; });
-  const words = Object.keys(byWord);
-  const ORDER = ["북쪽으로", "남쪽으로", "동쪽으로", "서쪽으로", "북동쪽으로", "북서쪽으로", "남동쪽으로", "남서쪽으로", "제자리에서 고르게"];
-  words.sort((a, b)=> ORDER.indexOf(a) - ORDER.indexOf(b));
+  const cur = houseRect(h);
+  const { by, centre } = expandOptionsBySide(cur, opts);
   const [fw, fd] = HOUSE_FP[lv + 1];
-  showChoices({
-    title: `🔨 ${next.name}, 어느 쪽으로 넓힐까요?`,
-    body: `가로 ${fw}칸 × 세로 ${fd}칸이 돼요. 지금 집 자리에서 동서남북 어느 쪽으로 넓힐지 골라 주세요. 북쪽은 지도의 위쪽, 집 뒤편이에요. 그 자리의 나무와 돌은 치워져요.${words.length < 4 ? " 물·동굴·우물·다른 집이 막고 있는 쪽은 빠져 있어요." : ""}`,
-    choices: words.map(w=>{
-      const fp = byWord[w].fp, cleared = rectTiles(fp).filter(([x, y])=>{ const t = tileAt(x, y); return t && (t.type === "forest" || t.type === "rock" || t.type === "bush"); }).length;
-      return { label:`${w} 넓히기`, sub: cleared ? `나무·돌·덤불 ${cleared}곳을 치워요` : "빈 풀밭이라 치울 게 없어요", onPick: ()=> startHouseUpgrade(h, lv, fp) };
-    }),
-  });
+  if(!Object.keys(by).length || inTent()){
+    // the plot keeps its place (from the tent, or when it can only grow evenly): just confirm
+    const o = centre || opts[0];
+    showChoices({
+      title: `🔨 ${next.name}${josaRo(next.name)} 넓힐까요?`,
+      body: `가로 ${fw}칸 × 세로 ${fd}칸이 돼요. 지금 자리 그대로 넓혀요.`,
+      choices: [{ label:"넓히기", sub:`${costText(next.cost)} · 공사 약 ${Math.round((next.secs || 60) / 60 * 2) / 2}분`, onPick: ()=> startHouseUpgrade(h, lv, o.fp) }],
+    });
+    return;
+  }
+  // v50: let them pick a wall from inside, since 동서남북 means little in here
+  roomExpand = { h, lv, cur, by, centre, sel:null };
+  roomPlacing = null; roomSel = -1; roomMoving = -1;
+  rebuildRoom();
+  buildExpandMarks();
+  renderRoomUI();
+  toast("🧱 넓히고 싶은 쪽 벽을 눌러 주세요. 노란 화살표가 있는 쪽으로 넓힐 수 있어요");
 }
 function startHouseUpgrade(h, lv, fp){
+  if(roomExpand){ roomExpand = null; buildExpandMarks(); }
   const next = HOUSE_LEVELS[lv + 1];
   if(h.build || !canPay(next.cost)){ toast("지금은 공사를 시작할 수 없어요"); return; }
   pay(next.cost);
@@ -15784,8 +15900,14 @@ function renderRoomUIInner(){
         up.appendChild(btn);
       }
       roomBuildT = 0;
+    } else if(roomExpand){
+      up.innerHTML = `<span class="ico">🧱</span><span class="txt"><b>어느 쪽 벽 너머로 넓힐까요?</b><br><small>넓히고 싶은 쪽 벽이나 바닥 끝의 노란 화살표를 눌러 주세요. 회색은 바깥이 막힌 쪽이에요. 방을 끌어 돌리면 뒤쪽 벽도 보여요</small></span>`;
+      const cb = document.createElement("button");
+      cb.className = "cook-btn"; cb.textContent = "그만두기";
+      cb.addEventListener("click", endExpandPick);
+      up.appendChild(cb);
     } else up.innerHTML = `<span class="ico">${L.ico}</span><span class="txt"><b>${L.name}</b> <small>가구 ${items.length}/${L.cap}</small><br><small>${nx ? `넓히면 ${nx.name} · ${costText(nx.cost)} · 공사 약 ${Math.round((nx.secs || 60) / 60 * 2) / 2}분${nx.skill && !craftKnows(nx.skill) ? ` · 🛠️ '${CRAFT.find(c=> c.k === nx.skill).name}'을 배우면 열려요` : ""}` : "가장 큰 집이에요"}</small></span>`;
-    if(nx && !hb){
+    if(nx && !hb && !roomExpand){
       const btn = document.createElement("button");
       btn.className = "cook-btn"; btn.textContent = "넓히기"; btn.disabled = !canPay(nx.cost) || (nx.skill && !craftKnows(nx.skill));
       btn.addEventListener("click", upgradeRoomHouse);
@@ -15921,6 +16043,7 @@ function cookDish(d){
 function handleRoomTap(e){
   ndcFromEvent(e);
   raycaster.setFromCamera(pointerNdc, roomCam);
+  if(roomExpand){ expandPickTap(); return; }
   if(!roomPlacing && roomMoving < 0 && roomCats.length){
     const hc = raycaster.intersectObjects(roomCats.map(c=> c.m), true);
     if(hc.length){ let o = hc[0].object; const c = roomCats.find(c=>{ let p = o; while(p){ if(p === c.m) return true; p = p.parent; } return false; }); if(c){ petRoomCat(c); return; } }
@@ -16030,6 +16153,7 @@ document.getElementById("room-fold").addEventListener("click", ()=>{
 document.getElementById("room-sel-cook").addEventListener("click", ()=>{ roomTab = "cook"; roomSel = -1; rebuildRoom(); renderRoomUI(); });
 
 function stepRoom(dt){
+  stepExpandMarks(dt);
   // daylight through the window by day; lamps and the stove carry the room at night
   const day = 1 - env.night;
   stepRoomViews(dt);
