@@ -550,6 +550,24 @@
   @media (orientation: landscape) and (max-height: 560px){
     body.lefty #gather-btn, body.lefty.tools-folded #gather-btn{ left:max(10px, env(safe-area-inset-left,0px)); right:auto; }
   }
+
+  /* v48: the inside of the house gets the screen: no date row, a slimmer panel, furniture in one sliding row */
+  body.room-open #skychip, body.room-open #tg-chip, body.room-open #save-badge{ display:none !important; }
+  body.room-open #resbar .res .cap{ display:none; }
+  #room .closet-switch button{ white-space:nowrap; }
+  #room #room-title{ white-space:nowrap; font-size:15px; }
+  @media (max-aspect-ratio: 9/10){
+    #room{ max-height:31vh; padding:8px 10px 10px; }
+    #room .closet-head{ flex-wrap:wrap; gap:6px; margin-bottom:6px; }
+    #room .closet-head .closet-switch{ order:3; flex-basis:100%; display:flex; }
+    #room .closet-head .closet-switch button{ flex:1; min-height:38px; }
+    #room .closet-close, #room #room-done{ min-height:38px; padding:6px 12px; font-size:13px; }
+    #room #room-body .chips{ flex-wrap:nowrap; overflow-x:auto; -webkit-overflow-scrolling:touch; padding-bottom:4px; scroll-snap-type:x proximity; }
+    #room #room-body .chips .chip{ flex:0 0 auto; scroll-snap-align:start; }
+    #room #room-body .room-note{ font-size:11.5px; margin:4px 0; }
+    #room #room-body .recipe{ padding:6px 8px; }
+    #room #room-body .recipe .ico{ font-size:22px; }
+  }
 </style>
 <!-- 웹판 전용 (tools/build.py가 넣음) -->
 <link rel="manifest" href="manifest.webmanifest">
@@ -730,7 +748,7 @@
       <button id="room-tab-style">벽·바닥</button>
       <button id="room-tab-cook">🍳 요리</button>
     </div>
-    <button id="room-fold" class="closet-close">▾</button>
+    <button id="room-fold" class="closet-close">👁 방 보기</button>
     <button id="room-done">나가기</button>
   </div>
   <div id="room-sel"><span id="room-sel-name">침대</span><button id="room-sel-use">쓰기</button><button id="room-sel-cook">🍳 요리</button><button id="room-sel-move">옮기기</button><button id="room-sel-rot">돌리기</button><button id="room-sel-del">치우기</button></div>
@@ -6477,9 +6495,12 @@ function footprintOptions(h, lvl, relaxed){
 function growWord(cur, fp){
   const dx = (fp.ox + (fp.w - 1) / 2) - (cur.ox + (cur.w - 1) / 2), dz = (fp.oy + (fp.d - 1) / 2) - (cur.oy + (cur.d - 1) / 2);
   const parts = [];
-  if(dz < -0.01) parts.push("뒤쪽"); else if(dz > 0.01) parts.push("앞쪽");
-  if(dx < -0.01) parts.push("왼쪽"); else if(dx > 0.01) parts.push("오른쪽");
-  return parts.length ? parts.join(" ") + "으로" : "제자리에서 고르게";
+  // v48: said as 동서남북 (north is the back of the house, the top of the map)
+  let ns = "", ew = "";
+  if(dz < -0.01) ns = "북"; else if(dz > 0.01) ns = "남";
+  if(dx < -0.01) ew = "서"; else if(dx > 0.01) ew = "동";
+  const word = ns + ew;
+  return word ? word + "쪽으로" : "제자리에서 고르게";
 }
 // turn the plot's other tiles into floor under the house, and give back tiles it no longer needs
 function claimHouseTiles(h){
@@ -8183,6 +8204,28 @@ function makePersonFor(key, look){
   look = look || looks[key];
   if(personModelOn(key) && look === looks[key]){ try{ return makeGltfPerson(key, look); }catch(e){ console.error(e); } }
   return makeHuman(look);
+}
+// v48: sitting and arm poses for the Blender people inside the house. The mixer sets every bone each
+// frame, so these bends are laid on top of the motion afterwards, turned about the person's own
+// side-to-side axis (their frame faces +Z, like the old people) whatever way each bone points.
+const _bendAx = new THREE.Vector3(), _bendQ = new THREE.Quaternion(), _bendP = new THREE.Quaternion(), _bendG = new THREE.Quaternion(), _bendX = new THREE.Vector3(1, 0, 0);
+function gltfBend(m, name, ang, axis){
+  const G = m.userData.gltf, B = G && G.bones[name];
+  if(!B || !B.parent || !ang) return;
+  m.updateMatrixWorld(true);
+  m.getWorldQuaternion(_bendG); B.parent.getWorldQuaternion(_bendP);
+  _bendAx.copy(axis || _bendX).applyQuaternion(_bendG).applyQuaternion(_bendP.invert()).normalize();
+  _bendQ.setFromAxisAngle(_bendAx, ang); B.quaternion.premultiply(_bendQ);
+}
+function gltfSitPose(m, armL, armR){
+  if(!m || !m.userData.gltf) return;
+  gltfBend(m, "thighL", -1.45); gltfBend(m, "thighR", -1.42);
+  gltfBend(m, "shinL", 1.5); gltfBend(m, "shinR", 1.48);
+  if(armL) gltfBend(m, "upperarmL", armL); if(armR) gltfBend(m, "upperarmR", armR);
+}
+function gltfArmPose(m, armL, armR){
+  if(!m || !m.userData.gltf) return;
+  if(armL) gltfBend(m, "upperarmL", armL); if(armR) gltfBend(m, "upperarmR", armR);
 }
 // each frame: blend the Blender motions, lay the head turn on top, blink, show the right prop
 const _glOne = ["Chop", "Pickaxe", "Hoe", "Water", "Pet", "Dance1", "Dance2", "Dance3"];
@@ -10205,6 +10248,7 @@ function chopTree(rec){
         rec.felling = false;
         if(!rec.__nlR) craftXp(1);   // 웹판: 상대가 벤 나무는 내 경험치가 아니에요
         rec.__nlR = false;
+        maybeDropCone(wp);
       }
     }
     animFall();
@@ -10445,7 +10489,7 @@ function playerDistTo(gx, gy){
 }
 
 function isWalkable(t){
-  return t && (t.type === "grass" || t.type === "bush" || t.type === "farm");
+  return t && (t.type === "grass" || t.type === "bush" || t.type === "farm") && !(t.type === "grass" && typeof fenceAt === "function" && fenceAt(t.gx, t.gy));
 }
 // people can also swim: water is slow going, so routes keep to the land when they can
 function isSwimmable(t){ return isWalkable(t) || (!!t && t.type === "water"); }
@@ -10471,6 +10515,7 @@ function blockedAt(x, z, r, swim){
 const SOLID_R = { forest:0.9, bush:0.5, rock:0.42, well:0.62, campfire:0.5, cave:0.95, storage:0.7, cathouse:0.42, farmkit:0.5 };
 function solidOf(t){
   if(!t) return null;
+  if(t.type === "grass" && typeof fenceAt === "function" && fenceAt(t.gx, t.gy)) return { box:0.88 };
   if(t.type === "house" || t.type === "housepart") return { box:0.92 };
   const r = SOLID_R[t.type];
   if(r) return { r };
@@ -10891,6 +10936,20 @@ function showChoices({ title, body, choices }){
 }
 function openBuildMenu(rec){
   const hc = houseBuildCost();
+  const here = decoAt(rec.gx, rec.gy);
+  if(here){
+    showChoices({ title:`${DECO[here].ico} ${DECO[here].name}`, body:"이 칸에 놓인 것을 어떻게 할까요?", choices:[
+      { label:`🧹 ${DECO[here].name} 걷어 내기`, sub:"재료의 절반을 돌려받아요", onPick: ()=> removeDeco(rec) },
+    ].concat(here !== "fence" ? Object.keys(DECO).filter(k=> k !== here && k !== "fence").map(k=> ({ label:`${DECO[k].ico} ${DECO[k].name}로 바꾸기`, sub: costText(DECO[k].cost), onPick: ()=>{ removeDeco(rec); placeDeco(rec, k); } })) : []) });
+    return;
+  }
+  const yard = [
+    { label:"🪵 울타리 치기", sub: costText(DECO.fence.cost) + " · 사람도 고양이도 못 지나가는 나무 울타리. 이어 치면 가로대가 이어져요", onPick: ()=> placeDeco(rec, "fence") },
+    { label:"🟫 흙길 내기", sub: costText(DECO.path.cost) + " · 다져진 흙길. 옆 칸에 이어 내면 길이 이어져요", onPick: ()=> placeDeco(rec, "path") },
+    { label:"🪨 돌길 내기", sub: costText(DECO.stones.cost) + " · 납작한 디딤돌을 깐 길", onPick: ()=> placeDeco(rec, "stones") },
+    { label:"🌲 나무 심기", sub: cones() > 0 || gmMode ? `🌰 솔방울 1개 · 하루쯤 지나면 큰 나무가 돼요 (가진 솔방울 ${gmMode ? "∞" : cones()}개)` : "🌰 솔방울이 필요해요. 나무를 베다 보면 가끔 떨어져요", onPick: ()=> plantTree(rec) },
+  ];
+  if(lastDeco){ const i = yard.findIndex(y=> y.label.indexOf(DECO[lastDeco].name.slice(-1)) >= 0 && y.label.indexOf(DECO[lastDeco].ico) === 0); if(i > 0) yard.unshift(yard.splice(i, 1)[0]); }
   showChoices({
     title: "🔨 무엇을 지을까요?",
     body: "빈 풀밭에 하나를 놓을 수 있어요. 지으면 그 자리 땅이 평평하게 다져져요.",
@@ -10900,7 +10959,7 @@ function openBuildMenu(rec){
       { label:"🪣 우물", sub: costText(WELL_COST) + " · 물을 주면 근처 새싹이 빨리 자라요", onPick: ()=> buildThing(rec, "well") },
       { label:"🐱 고양이 집", sub: CATHOUSE.some(c=> craftKnows(c.skill)) ? `지을 수 있는 모양 ${CATHOUSE.filter(c=> craftKnows(c.skill)).length}가지 · 친구 고양이가 이사 와요` : "🛠️ 공예에서 '목공 기초'를 배우면 열려요", onPick: ()=> openCatHouseMenu(rec) },
       { label:"📦 보관함", sub: costText(STORAGE_COST) + ` · ${Math.round(STORAGE_SECS / 60)}분 걸려 짓는 나무 창고. 가방에 다 못 든 짐을 ${STASH_PER}개씩 더 맡겨요`, onPick: ()=> buildStorage(rec) },
-    ].concat(farmStarted ? Object.keys(FARMKIT).map(v=> ({ label:`${FARMKIT[v].ico} ${FARMKIT[v].name}`, sub:`${costText(FARMKIT[v].cost)} · ${FARMKIT[v].sub}${farmKits(v).length ? ` · ${farmKits(v).length}/${FARMKIT[v].max}` : ""}`, onPick: ()=> buildFarmKit(rec, v) })) : []),
+    ].concat(farmStarted ? Object.keys(FARMKIT).map(v=> ({ label:`${FARMKIT[v].ico} ${FARMKIT[v].name}`, sub:`${costText(FARMKIT[v].cost)} · ${FARMKIT[v].sub}${farmKits(v).length ? ` · ${farmKits(v).length}/${FARMKIT[v].max}` : ""}`, onPick: ()=> buildFarmKit(rec, v) })) : []).concat(yard),
   });
 }
 
@@ -12308,6 +12367,126 @@ dom.addEventListener("pointerdown", (e)=>{
 function stepUx46(){
   document.body.classList.toggle("window-open", anyWindowOpen());
   document.body.classList.toggle("lefty", SET.hand === "right");
+}
+
+/* ---- v48 the yard: fences, paths and planted trees, all built with the 🔨 tool on open grass.
+   Fences and paths are kept per tile in ex.deco (so they travel with the village), drawn as their own
+   meshes on top of the grass. A fence is a wall nobody walks through; its rails reach to the fences next
+   to it. A path is a dirt track or stepping stones you can walk along. A tree is planted from a pine
+   cone (🌰 솔방울, found now and then when a tree comes down) and grows on the real clock like a felled
+   tree does: a sprout, a young tree, then a tree after about a day. ---- */
+const DECO = {
+  fence: { name:"나무 울타리", ico:"🪵", cost:{ wood:2 }, block:true },
+  path:  { name:"흙길",       ico:"🟫", cost:{ stone:1 } },
+  stones:{ name:"돌길",       ico:"🪨", cost:{ stone:3 } },
+};
+const decoMeshes = {};
+const FENCE_MAT = toonMat({ color:0x9a6b43 }), PATH_MAT = toonMat({ color:0xb89466 }), STEP_MAT = toonMat({ color:0xb9b2a6 });
+function decoIdx(gx, gy){ return gy * GRID + gx; }
+function decoAt(gx, gy){ if(typeof ex === "undefined" || !ex || !ex.deco) return null; const k = ex.deco[decoIdx(gx, gy)]; return DECO[k] ? k : null; }
+function fenceAt(gx, gy){ return decoAt(gx, gy) === "fence"; }
+function makeDecoMesh(kind, gx, gy){
+  const g = new THREE.Group(), w = tileToWorld(gx, gy);
+  g.position.copy(w);
+  if(kind === "fence"){
+    const post = (x, z)=>{ const p = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.62, 0.14), FENCE_MAT); p.position.set(x, 0.31, z); p.castShadow = true; g.add(p); };
+    post(0, 0);
+    const dirs = [[1,0],[-1,0],[0,1],[0,-1]].filter(([dx, dy])=> fenceAt(gx + dx, gy + dy));
+    const use = dirs.length ? dirs : [[1,0],[-1,0]];
+    use.forEach(([dx, dy])=>{
+      const L = TILE / 2;
+      [0.2, 0.45].forEach(y=>{ const r = new THREE.Mesh(new THREE.BoxGeometry(dx ? L : 0.07, 0.07, dx ? 0.07 : L), FENCE_MAT); r.position.set(dx * L / 2, y, dy * L / 2); r.castShadow = true; g.add(r); });
+      if(!dirs.length) post(dx * L * 0.9, 0);
+    });
+  } else if(kind === "path"){
+    const s = new THREE.Mesh(new THREE.CylinderGeometry(TILE * 0.47, TILE * 0.47, 0.03, 18), PATH_MAT);
+    s.scale.set(1, 1, 0.92); s.position.y = 0.03; s.receiveShadow = true; g.add(s);
+    [[1,0],[-1,0],[0,1],[0,-1]].forEach(([dx, dy])=>{ const n = decoAt(gx + dx, gy + dy); if(n !== "path" && n !== "stones") return;
+      const b = new THREE.Mesh(new THREE.BoxGeometry(dx ? TILE * 0.55 : TILE * 0.7, 0.03, dx ? TILE * 0.7 : TILE * 0.55), PATH_MAT); b.position.set(dx * TILE * 0.28, 0.031, dy * TILE * 0.28); b.receiveShadow = true; g.add(b); });
+  } else {
+    const r = seeded("stones:" + gx + ":" + gy);
+    [[-0.45,-0.45],[0.4,-0.35],[-0.3,0.4],[0.45,0.45],[0,0]].forEach(([x, z])=>{
+      const st = new THREE.Mesh(new THREE.CylinderGeometry(0.3 + r() * 0.08, 0.34, 0.06, 9), STEP_MAT);
+      st.position.set(x + (r() - 0.5) * 0.15, 0.04, z + (r() - 0.5) * 0.15); st.rotation.y = r() * 3; st.receiveShadow = true; g.add(st);
+    });
+  }
+  g.userData.kind = kind; g.userData.sig = kind + [[1,0],[-1,0],[0,1],[0,-1]].map(([dx, dy])=> decoAt(gx + dx, gy + dy) || "-").join("");
+  return g;
+}
+let decoT = 0;
+function syncDeco(force){
+  if(!exReady) return;
+  ex.deco = ex.deco && typeof ex.deco === "object" ? ex.deco : {};
+  let changed = false;
+  Object.keys(ex.deco).forEach(k=>{ const i = +k, t = tiles[(i / GRID) | 0] && tiles[(i / GRID) | 0][i % GRID];
+    if(!DECO[ex.deco[k]] || !t || t.type !== "grass" || t.fellAt){ delete ex.deco[k]; changed = true; } });
+  if(changed) saveEx();
+  Object.keys(decoMeshes).forEach(k=>{ if(!ex.deco[k]){ decorGroup.remove(decoMeshes[k]); delete decoMeshes[k]; } });
+  Object.keys(ex.deco).forEach(k=>{
+    const i = +k, gx = i % GRID, gy = (i / GRID) | 0, kind = ex.deco[k];
+    const sig = kind + [[1,0],[-1,0],[0,1],[0,-1]].map(([dx, dy])=> decoAt(gx + dx, gy + dy) || "-").join("");
+    const cur = decoMeshes[k];
+    if(cur && cur.userData.sig === sig && !force) return;
+    if(cur) decorGroup.remove(cur);
+    const m = makeDecoMesh(kind, gx, gy); decorGroup.add(m); decoMeshes[k] = m;
+  });
+}
+function stepDeco(dt){ decoT -= dt; if(decoT > 0) return; decoT = 1.5; try{ syncDeco(false); }catch(e){} }
+function placeDeco(rec, kind){
+  const D = DECO[kind];
+  if(!rec || rec.type !== "grass" || rec.fellAt || rec.stumpUntil || rec.rubbleUntil){ toast("빈 풀밭에만 놓을 수 있어요"); return; }
+  if(kind === "fence" && personOnTile(rec.gx, rec.gy)){ toast("서 있는 자리에는 울타리를 칠 수 없어요. 한 칸 옆에서 쳐 주세요"); return; }
+  if(!canPay(D.cost)){ toast(`재료가 조금 모자라요 (${costText(D.cost)})`); return; }
+  pay(D.cost); ex.deco = ex.deco || {}; ex.deco[decoIdx(rec.gx, rec.gy)] = kind; saveEx(); updateResBar(); save();
+  syncDeco(true); craftXp(1);
+  if(exReady) sfx(kind === "fence" ? "hammer" : "pick");
+  spawnFloatText(tileToWorld(rec.gx, rec.gy), D.ico + " " + D.name, "#fff1c8");
+  lastDeco = kind;
+  toast(kind === "fence" ? "🪵 울타리를 쳤어요. 옆 칸에 또 치면 가로대가 이어져요" : `${D.ico} ${D.name}을 냈어요. 옆 칸에 이어 내면 길이 이어져요`);
+}
+let lastDeco = null;
+function removeDeco(rec){
+  const kind = decoAt(rec.gx, rec.gy); if(!kind) return;
+  delete ex.deco[decoIdx(rec.gx, rec.gy)]; saveEx();
+  const back = {}; Object.keys(DECO[kind].cost).forEach(k=> back[k] = Math.floor(DECO[kind].cost[k] / 2));
+  Object.keys(back).forEach(k=>{ if(back[k] > 0) gainRes(k, back[k]); });
+  syncDeco(true); updateResBar(); save();
+  toast(`🧹 ${DECO[kind].name}을 걷어 냈어요${Object.values(back).some(v=> v > 0) ? ` · ${costText(back)} 돌려받았어요` : ""}`);
+}
+// 🌰 pine cones come with felled trees now and then; one planted on open grass grows into a tree
+function cones(){ return (exReady && ex.cones) | 0; }
+function plantTree(rec){
+  if(!rec || rec.type !== "grass" || rec.fellAt || rec.stumpUntil || rec.rubbleUntil || decoAt(rec.gx, rec.gy) || (rec.decor && !rec.flowers)){ toast("빈 풀밭에만 나무를 심을 수 있어요"); return; }
+  if(cones() <= 0 && !gmMode){ toast("🌰 솔방울이 없어요. 나무를 베다 보면 가끔 솔방울이 떨어져요"); return; }
+  if(personOnTile(rec.gx, rec.gy)){ toast("서 있는 자리 말고 한 칸 옆에 심어 주세요"); return; }
+  if(!gmMode){ ex.cones = cones() - 1; saveEx(); }
+  rec.fellAt = Date.now() - TREE_STUMP_MS; rec.fellGrow = true; rec.fellJit = Math.random() * 4 * 3600000; rec.fellFast = false; rec.treeStage = null;
+  if(rec.decor){ decorGroup.remove(rec.decor); rec.decor = null; }
+  stepTileRegrowth(performance.now());
+  if(exReady) sfx("pick"); buzz(12);
+  spawnFloatText(tileToWorld(rec.gx, rec.gy), "🌱 심었어요", "#e6f6c8");
+  toast("🌱 솔방울을 심었어요. 하루쯤 지나면 베어도 되는 큰 나무가 돼요" + (cones() > 0 ? ` · 남은 솔방울 ${cones()}개` : ""));
+  craftXp(1); save();
+}
+function maybeDropCone(wp){
+  if(!exReady || Math.random() > 0.35) return;
+  ex.cones = cones() + 1; saveEx();
+  setTimeout(()=>{ spawnFloatText(wp, "🌰", "#f3e2c4"); toast(`🌰 솔방울을 하나 주웠어요. 🔨 짓기로 빈 풀밭에 심을 수 있어요 (${cones()}개)`); }, 900);
+}
+// petting a cat inside the house: it stretches up happily and purrs; the bond grows the same way as outside
+function petRoomCat(c){
+  const a = c.a;
+  if(!a){ return; }
+  c.happy = 2.2;
+  const before = a.prof ? a.prof.bond : a.friendship;
+  const nowMs = Date.now(), last = a.prof ? a.prof.petAt : (a.petAt || 0);
+  if(nowMs - last < 40000){ toast(`${a.def.emoji} ${petName(a)}${josaIGa(petName(a))} 기분 좋게 눈을 감아요. 조금 있다가 또 쓰다듬어 주세요`); if(exReady) sfx("purr"); return; }
+  const keep = a.pos.clone();
+  const toastsOff = true;
+  petAnimal(a);
+  a.pos.copy(keep);
+  const after = a.prof ? a.prof.bond : a.friendship;
+  toast(`💗 ${petName(a)}${josaEulReul(petName(a))} 집 안에서 쓰다듬었어요${after > before ? " · 마음이 한 뼘 가까워졌어요" : ""}`);
 }
 
 const wellPulls = [];
@@ -14909,7 +15088,7 @@ function placeRoomFolks(){
   while(roomFolks.children.length) roomFolks.remove(roomFolks.children[0]);
   roomCats.length = 0;
   ["a","b"].forEach(key=>{
-    if(!roomPeople[key]) roomPeople[key] = makeHuman(looks[key]);
+    if(!roomPeople[key]) roomPeople[key] = makePersonFor(key);
     if(roomPeople[key].parent !== roomWrap[key]) roomWrap[key].add(roomPeople[key]);
   });
   if(inTent()){
@@ -14938,7 +15117,7 @@ function placeRoomFolks(){
         m.rotation.y = Math.PI * 0.6;
         if(m.userData.gltf) catModelSit(m); else if(m.userData.inner) m.userData.inner.rotation.z = 0.32;
         roomFolks.add(m);
-        roomCats.push({ m, ph:rand(0,6) });
+        roomCats.push({ m, ph:rand(0,6), a:cat });
       }
     }
     return;
@@ -14962,7 +15141,7 @@ function placeRoomFolks(){
     m.rotation.y = Math.PI * 0.6;
     if(m.userData.gltf) catModelSit(m); else if(m.userData.inner) m.userData.inner.rotation.z = 0.32;
     roomFolks.add(m);
-    roomCats.push({ m, ph:rand(0,6) });
+    roomCats.push({ m, ph:rand(0,6), a });
   });
   const taken = [];
   [["a", 0.25, 0.5], ["b", 0.55, 0.25]].forEach(([key, fx, fz], i)=>{
@@ -15182,25 +15361,29 @@ function poseRoomAct(key, dt){
   } else if(p === "sit" || p === "drink"){
     sitAt(a.use.y);
     if(A){ A[0].rotation.x = -0.6; A[1].rotation.x = p === "drink" && Math.sin(t * 0.9) > 0.55 ? -2.1 : -0.6; }
+    gltfSitPose(m, -0.5, p === "drink" && Math.sin(t * 0.9) > 0.55 ? -1.9 : -0.5);
   } else if(p === "bath"){
-    sitAt(a.use.y);
+    sitAt(a.use.y); gltfSitPose(m, -0.3, -0.3);
     if(A){ A[0].rotation.x = -0.35; A[1].rotation.x = -0.35; A[0].rotation.z = 0.7; A[1].rotation.z = -0.7; }
     if(a.bubbles) a.bubbles.children.forEach((b, i)=>{ b.position.y = 0.36 + Math.sin(t * 2 + i) * 0.015; });
   } else if(p === "write"){
-    sitAt(a.use.y);
+    sitAt(a.use.y); gltfSitPose(m, -0.9, -1.0 + Math.sin(t * 9) * 0.06);
     if(A){ A[0].rotation.x = -0.95; A[1].rotation.x = -1.05 + Math.sin(t * 9) * 0.06; A[1].rotation.z = Math.sin(t * 4.5) * 0.05; }
     m.rotation.x = 0.18;
   } else if(p === "play"){
-    sitAt(a.use.y);
+    sitAt(a.use.y); gltfSitPose(m, -1.1 + Math.sin(t * 7) * 0.1, -1.1 + Math.sin(t * 7 + 1.7) * 0.1);
     if(A){ A[0].rotation.x = -1.15 + Math.sin(t * 7) * 0.1; A[1].rotation.x = -1.15 + Math.sin(t * 7 + 1.7) * 0.1; }
   } else if(p === "read"){
     if(A){ A[0].rotation.x = -1.25; A[1].rotation.x = -1.25; A[0].rotation.z = -0.3; A[1].rotation.z = 0.3; }
+    gltfArmPose(m, -1.15, -1.15);
     m.rotation.x = 0.06;
   } else if(p === "lean"){
     m.rotation.x = 0.28;
     if(A){ A[0].rotation.x = -0.4; A[1].rotation.x = -0.4; }
+    gltfArmPose(m, -0.4, -0.4);
   } else if(p === "wave"){
     if(A){ A[1].rotation.x = -2.6; A[1].rotation.z = Math.sin(t * 8) * 0.35; }
+    gltfArmPose(m, 0, -2.1 + Math.sin(t * 8) * 0.2);
   } else if(p === "look"){
     m.rotation.x = -0.05;
   }
@@ -15274,10 +15457,14 @@ function fitRoomCam(){
   const pe = document.getElementById("room");
   const pr = pe && pe.classList.contains("show") ? pe.getBoundingClientRect() : null;
   let ox = 0, oy = 0, vis = 1;
+  // v48: the top bar counts too, so the room sits in the clear space between it and the panel
+  const tb = document.getElementById("topbar"), tr = tb ? tb.getBoundingClientRect() : null;
+  const topY = tr && tr.height ? Math.min(h * 0.25, tr.bottom + 4) : 0;
   if(pr && pr.width > 0){
-    if(pr.left > w * 0.35 && pr.width < w * 0.7){ const vw = Math.max(120, pr.left - 8); ox = (w - vw) / 2; vis = vw / w; }
-    else if(pr.top > h * 0.3){ const vh = Math.max(120, pr.top - 8); oy = (h - vh) / 2; vis = vh / h; }
-  }
+    if(pr.left > w * 0.35 && pr.width < w * 0.7){ const vw = Math.max(120, pr.left - 8); ox = (w - vw) / 2; const vh = h - topY; oy = -topY / 2; vis = Math.min(vw / w, vh / h + 0.1); }
+    else if(pr.top > h * 0.3){ const vh = Math.max(120, pr.top - 8 - topY); oy = h / 2 - (topY + vh / 2); vis = vh / h; }
+    else { oy = -topY / 2; vis = (h - topY) / h; }
+  } else if(topY){ oy = -topY / 2; vis = (h - topY) / h; }
   // a narrower view pulls the camera back a little so the whole room still fits
   if(vis < 0.98){
     const k = 1 / Math.max(0.55, Math.sqrt(vis));
@@ -15293,7 +15480,7 @@ function openRoom(gx, gy){
   roomHouseId = h.id;
   roomPlacing = null; roomSel = -1; roomMoving = -1; roomYaw = 0; roomTilt = 0; roomStorey = 0;
   ["a","b"].forEach(k=>{ if(roomPeople[k] && roomPeople[k].parent) roomPeople[k].parent.remove(roomPeople[k]); });
-  roomPeople.a = makeHuman(looks.a); roomPeople.b = makeHuman(looks.b);
+  roomPeople.a = makePersonFor("a"); roomPeople.b = makePersonFor("b");
   roomWalk.a = roomWalk.b = null; roomZoom = 1;
   if(typeof roomTapMark !== "undefined") roomTapMark.visible = false;
   roomOpen = true;
@@ -15348,11 +15535,12 @@ function upgradeRoomHouse(){
   const cur = houseRect(h), byWord = {};
   opts.forEach(o=>{ const w = growWord(cur, o.fp); if(!byWord[w]) byWord[w] = o; });
   const words = Object.keys(byWord);
-  if(words.length === 1){ startHouseUpgrade(h, lv, byWord[words[0]].fp); return; }
+  const ORDER = ["북쪽으로", "남쪽으로", "동쪽으로", "서쪽으로", "북동쪽으로", "북서쪽으로", "남동쪽으로", "남서쪽으로", "제자리에서 고르게"];
+  words.sort((a, b)=> ORDER.indexOf(a) - ORDER.indexOf(b));
   const [fw, fd] = HOUSE_FP[lv + 1];
   showChoices({
     title: `🔨 ${next.name}, 어느 쪽으로 넓힐까요?`,
-    body: `가로 ${fw}칸 × 세로 ${fd}칸이 돼요. 지금 집 자리를 기준으로 넓힐 방향을 골라 주세요. 그 자리의 나무와 돌은 치워져요.`,
+    body: `가로 ${fw}칸 × 세로 ${fd}칸이 돼요. 지금 집 자리에서 동서남북 어느 쪽으로 넓힐지 골라 주세요. 북쪽은 지도의 위쪽, 집 뒤편이에요. 그 자리의 나무와 돌은 치워져요.${words.length < 4 ? " 물·동굴·우물·다른 집이 막고 있는 쪽은 빠져 있어요." : ""}`,
     choices: words.map(w=>{
       const fp = byWord[w].fp, cleared = rectTiles(fp).filter(([x, y])=>{ const t = tileAt(x, y); return t && (t.type === "forest" || t.type === "rock" || t.type === "bush"); }).length;
       return { label:`${w} 넓히기`, sub: cleared ? `나무·돌·덤불 ${cleared}곳을 치워요` : "빈 풀밭이라 치울 게 없어요", onPick: ()=> startHouseUpgrade(h, lv, fp) };
@@ -15572,6 +15760,10 @@ function cookDish(d){
 function handleRoomTap(e){
   ndcFromEvent(e);
   raycaster.setFromCamera(pointerNdc, roomCam);
+  if(!roomPlacing && roomMoving < 0 && roomCats.length){
+    const hc = raycaster.intersectObjects(roomCats.map(c=> c.m), true);
+    if(hc.length){ let o = hc[0].object; const c = roomCats.find(c=>{ let p = o; while(p){ if(p === c.m) return true; p = p.parent; } return false; }); if(c){ petRoomCat(c); return; } }
+  }
   const ih = raycaster.intersectObjects(roomItems.children, true);
   if(ih.length && !roomPlacing && roomMoving < 0){
     let o = ih[0].object;
@@ -15671,7 +15863,7 @@ document.getElementById("room-sel-del").addEventListener("click", removeSelected
 document.getElementById("room-sel-use").addEventListener("click", ()=>{ if(roomSel >= 0) useFurniture(roomSel); });
 document.getElementById("room-fold").addEventListener("click", ()=>{
   const r = document.getElementById("room"); r.classList.toggle("folded");
-  document.getElementById("room-fold").textContent = r.classList.contains("folded") ? "▴" : "▾";
+  document.getElementById("room-fold").textContent = r.classList.contains("folded") ? "▴ 가구" : "👁 방 보기";
   requestAnimationFrame(fitRoomCam);
 });
 document.getElementById("room-sel-cook").addEventListener("click", ()=>{ roomTab = "cook"; roomSel = -1; rebuildRoom(); renderRoomUI(); });
@@ -15711,6 +15903,7 @@ function stepRoom(dt){
       const ud = m.userData;
       if(ud.legs){ ud.legs[0].rotation.x = -1.45; ud.legs[1].rotation.x = -1.38; ud.legs[0].rotation.z = 0.12; ud.legs[1].rotation.z = -0.12; }
       if(ud.arms){ ud.arms[0].rotation.x = -0.62 + Math.sin(ud.idleT * 1.3) * 0.02; ud.arms[1].rotation.x = -0.58; }
+      gltfSitPose(m, -0.55, -0.5);
       m.position.y = 0.095 - (ud.hip || 0.52) * m.scale.y;
       m.rotation.x = 0; m.rotation.z = 0;
     });
@@ -15721,7 +15914,9 @@ function stepRoom(dt){
   }
   roomCats.forEach(c=>{
     c.ph += dt;
-    if(c.m.userData.gltf) catModelBlend(c.m.userData, { Sit:1 }, dt, 1);
+    if(c.happy > 0){ c.happy -= dt; const k = Math.min(1, c.happy); c.m.position.y = (c.baseY != null ? c.baseY : (c.baseY = c.m.position.y)) + Math.abs(Math.sin(c.ph * 7)) * 0.05 * k; }
+    else if(c.baseY != null){ c.m.position.y = c.baseY; }
+    if(c.m.userData.gltf) catModelBlend(c.m.userData, c.happy > 0 ? { Happy:1 } : { Sit:1 }, dt, 1);
     else if(c.m.userData.inner) c.m.userData.inner.scale.y = 1 + Math.sin(c.ph * 2.2) * 0.02;
   });
   for(let i = steam.length - 1; i >= 0; i--){
@@ -16340,6 +16535,7 @@ function stepPlayer(dt){
   stepWild(dt);
   stepRiver(dt);
   stepCompass(dt);
+  stepDeco(dt);
   if(exReady){ stepSewing(); stepDrying(); }
   stepUx46();
   stepLandView(dt);
@@ -18943,7 +19139,8 @@ function __nlSoft(L, M){
     // 상대 화면에서 다시 보여 준 나무 베기는 그루터기 시각만 조금 달라요: 둘 다 벤 자리면 상대 값으로 맞춰요
     const lfe = ls.fell || {}, mfe = ms.fell || {}, fellKeys = keysOf(lfe, mfe).filter(k=> !tgEq(lfe[k], mfe[k]));
     for(const k of fellKeys){ const i = +k, v = mfe[k], t = i >= 0 && i < GRID * GRID ? tiles[(i / GRID) | 0][i % GRID] : null;
-      if(!lfe[k] || !Array.isArray(v) || typeof v[0] !== "number" || !t || t.type !== "grass" || !t.fellAt) return false; }
+      if(!Array.isArray(v) || typeof v[0] !== "number" || !t || t.type !== "grass") return false;
+      if(lfe[k] ? !t.fellAt : (t.fellAt || t.built || t.farm || t.stumpUntil || t.rubbleUntil || (typeof decoAt === "function" && decoAt(t.gx, t.gy)))) return false; }   // 새로 생긴 자리는 상대가 심은 나무(v48)
     if(levelFromXp(+ms.xp || 0) !== levelFromXp(+ls.xp || 0) || (ms.level | 0) !== (ls.level | 0) || (ms.level | 0) !== level) return false;
     const lf = ls.farm, mf = ms.farm, farmDiff = !tgEq(lf, mf);
     const ADD_F = { basket:1, goods:1, compost:1, done:1 }, SET_F = { seeds:1, orders:1, next:1, can:1, started:1 };
@@ -18951,7 +19148,7 @@ function __nlSoft(L, M){
       if(!lateRestored || !lf || !mf || typeof lf !== "object" || typeof mf !== "object") return false;
       for(const k of keysOf(lf, mf)) if(!tgEq(lf[k], mf[k]) && !ADD_F[k] && !SET_F[k]) return false;
     }
-    const SET_E = { ores:1, cavesIn:1, made:1, quest:1, pets:1, fishDex:1, story:1, letters:1, toolLevel:1, orchids:1, lastDay:1, treat:1, riverDex:1, babyStars:1, dex:1, dexDone:1, todayFish:1 }, OWN_E = { sound:1, introDone:1 };
+    const SET_E = { deco:1, cones:1, ores:1, cavesIn:1, made:1, quest:1, pets:1, fishDex:1, story:1, letters:1, toolLevel:1, orchids:1, lastDay:1, treat:1, riverDex:1, babyStars:1, dex:1, dexDone:1, todayFish:1 }, OWN_E = { sound:1, introDone:1 };
     const exKeys = keysOf(le, me).filter(k=> !tgEq(le[k], me[k]) && !OWN_E[k]);
     for(const k of exKeys) if(!SET_E[k] || !tgEq(ex[k], le[k])) return false;   // 그 사이 이 기기에서도 바뀌었으면 새로 고침으로
     const farmNow = { seeds:farmSeeds, orders, next:orderNext, can:farmCan, started:farmStarted };
@@ -18971,7 +19168,7 @@ function __nlSoft(L, M){
       if(!tgEq(lf.can, mf.can) && typeof mf.can === "number") farmCan = mf.can;
       if(!tgEq(lf.started, mf.started)) farmStarted = !!mf.started;
     }
-    fellKeys.forEach(k=>{ const i = +k, v = mfe[k], t = tiles[(i / GRID) | 0][i % GRID]; t.fellAt = v[0]; t.fellGrow = !!v[1]; t.fellJit = (v[2] | 0) * 60000; t.fellFast = !!v[3]; t.treeStage = null; });
+    fellKeys.forEach(k=>{ const i = +k, v = mfe[k], t = tiles[(i / GRID) | 0][i % GRID]; if(!lfe[k] && t.decor){ decorGroup.remove(t.decor); t.decor = null; } t.fellAt = v[0]; t.fellGrow = !!v[1]; t.fellJit = (v[2] | 0) * 60000; t.fellFast = !!v[3]; t.treeStage = null; });
     exKeys.forEach(k=>{ ex[k] = me[k] === undefined ? undefined : JSON.parse(JSON.stringify(me[k])); });
     try{ save(); saveEx(); }catch(e){}
     try{ updateResBar(); }catch(e){}

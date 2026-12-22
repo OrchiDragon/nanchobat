@@ -160,7 +160,8 @@ function __nlSoft(L, M){
     // 상대 화면에서 다시 보여 준 나무 베기는 그루터기 시각만 조금 달라요: 둘 다 벤 자리면 상대 값으로 맞춰요
     const lfe = ls.fell || {}, mfe = ms.fell || {}, fellKeys = keysOf(lfe, mfe).filter(k=> !tgEq(lfe[k], mfe[k]));
     for(const k of fellKeys){ const i = +k, v = mfe[k], t = i >= 0 && i < GRID * GRID ? tiles[(i / GRID) | 0][i % GRID] : null;
-      if(!lfe[k] || !Array.isArray(v) || typeof v[0] !== "number" || !t || t.type !== "grass" || !t.fellAt) return false; }
+      if(!Array.isArray(v) || typeof v[0] !== "number" || !t || t.type !== "grass") return false;
+      if(lfe[k] ? !t.fellAt : (t.fellAt || t.built || t.farm || t.stumpUntil || t.rubbleUntil || (typeof decoAt === "function" && decoAt(t.gx, t.gy)))) return false; }   // 새로 생긴 자리는 상대가 심은 나무(v48)
     if(levelFromXp(+ms.xp || 0) !== levelFromXp(+ls.xp || 0) || (ms.level | 0) !== (ls.level | 0) || (ms.level | 0) !== level) return false;
     const lf = ls.farm, mf = ms.farm, farmDiff = !tgEq(lf, mf);
     const ADD_F = { basket:1, goods:1, compost:1, done:1 }, SET_F = { seeds:1, orders:1, next:1, can:1, started:1 };
@@ -168,7 +169,7 @@ function __nlSoft(L, M){
       if(!lateRestored || !lf || !mf || typeof lf !== "object" || typeof mf !== "object") return false;
       for(const k of keysOf(lf, mf)) if(!tgEq(lf[k], mf[k]) && !ADD_F[k] && !SET_F[k]) return false;
     }
-    const SET_E = { ores:1, cavesIn:1, made:1, quest:1, pets:1, fishDex:1, story:1, letters:1, toolLevel:1, orchids:1, lastDay:1, treat:1, riverDex:1, babyStars:1, dex:1, dexDone:1, todayFish:1 }, OWN_E = { sound:1, introDone:1 };
+    const SET_E = { deco:1, cones:1, ores:1, cavesIn:1, made:1, quest:1, pets:1, fishDex:1, story:1, letters:1, toolLevel:1, orchids:1, lastDay:1, treat:1, riverDex:1, babyStars:1, dex:1, dexDone:1, todayFish:1 }, OWN_E = { sound:1, introDone:1 };
     const exKeys = keysOf(le, me).filter(k=> !tgEq(le[k], me[k]) && !OWN_E[k]);
     for(const k of exKeys) if(!SET_E[k] || !tgEq(ex[k], le[k])) return false;   // 그 사이 이 기기에서도 바뀌었으면 새로 고침으로
     const farmNow = { seeds:farmSeeds, orders, next:orderNext, can:farmCan, started:farmStarted };
@@ -188,7 +189,7 @@ function __nlSoft(L, M){
       if(!tgEq(lf.can, mf.can) && typeof mf.can === "number") farmCan = mf.can;
       if(!tgEq(lf.started, mf.started)) farmStarted = !!mf.started;
     }
-    fellKeys.forEach(k=>{ const i = +k, v = mfe[k], t = tiles[(i / GRID) | 0][i % GRID]; t.fellAt = v[0]; t.fellGrow = !!v[1]; t.fellJit = (v[2] | 0) * 60000; t.fellFast = !!v[3]; t.treeStage = null; });
+    fellKeys.forEach(k=>{ const i = +k, v = mfe[k], t = tiles[(i / GRID) | 0][i % GRID]; if(!lfe[k] && t.decor){ decorGroup.remove(t.decor); t.decor = null; } t.fellAt = v[0]; t.fellGrow = !!v[1]; t.fellJit = (v[2] | 0) * 60000; t.fellFast = !!v[3]; t.treeStage = null; });
     exKeys.forEach(k=>{ ex[k] = me[k] === undefined ? undefined : JSON.parse(JSON.stringify(me[k])); });
     try{ save(); saveEx(); }catch(e){}
     try{ updateResBar(); }catch(e){}
