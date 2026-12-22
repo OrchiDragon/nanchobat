@@ -568,6 +568,14 @@
     #room #room-body .recipe{ padding:6px 8px; }
     #room #room-body .recipe .ico{ font-size:22px; }
   }
+
+  /* v49 update notes */
+  #upnotes{ position:fixed; inset:0; z-index:21; display:none; align-items:center; justify-content:center; background:#0006; }
+  .upn-card{ width:min(88vw,360px); max-height:78vh; overflow:auto; background:#fffaf0; color:#3a2e22; border-radius:20px; padding:18px 18px 14px; box-shadow:0 12px 30px #0005; }
+  .upn-card .upn-t{ display:block; font-size:18px; margin-bottom:8px; }
+  .upn-v{ font-weight:700; font-size:13px; color:#9a7a4a; margin:8px 0 2px; }
+  .upn-card ul{ margin:0 0 4px; padding-left:18px; } .upn-card li{ font-size:14px; line-height:1.5; margin:4px 0; }
+  .upn-ok{ display:block; width:100%; min-height:46px; margin-top:10px; border-radius:12px; border:0; font-size:15px; font-weight:700; background:var(--accent, #e8925a); color:var(--accent-ink, #fff); }
 </style>
 <!-- 웹판 전용 (tools/build.py가 넣음) -->
 <link rel="manifest" href="manifest.webmanifest">
@@ -8217,11 +8225,32 @@ function gltfBend(m, name, ang, axis){
   _bendAx.copy(axis || _bendX).applyQuaternion(_bendG).applyQuaternion(_bendP.invert()).normalize();
   _bendQ.setFromAxisAngle(_bendAx, ang); B.quaternion.premultiply(_bendQ);
 }
-function gltfSitPose(m, armL, armR){
+// point a bone (from its head toward its child's head) along a direction given in the person's own frame
+const _aimA = new THREE.Vector3(), _aimB = new THREE.Vector3(), _aimD = new THREE.Vector3(), _aimQ = new THREE.Quaternion(), _aimW = new THREE.Quaternion(), _aimP = new THREE.Quaternion();
+function gltfAim(m, name, child, dir){
+  const G = m.userData.gltf, B = G && G.bones[name], C = G && G.bones[child];
+  if(!B || !C || !B.parent) return;
+  m.updateMatrixWorld(true);
+  B.getWorldPosition(_aimA); C.getWorldPosition(_aimB);
+  _aimB.sub(_aimA).normalize();
+  m.getWorldQuaternion(_aimW); _aimD.copy(dir).applyQuaternion(_aimW).normalize();
+  _aimQ.setFromUnitVectors(_aimB, _aimD);                 // world turn that lays the bone along dir
+  B.getWorldQuaternion(_aimW); _aimW.premultiply(_aimQ);   // the bone's new world turn
+  B.parent.getWorldQuaternion(_aimP); _aimP.invert();
+  B.quaternion.copy(_aimP.multiply(_aimW));
+}
+const SIT_THIGH = new THREE.Vector3(0, -0.12, 1), SIT_SHIN = new THREE.Vector3(0, -1, 0.08), SIT_FOOT = new THREE.Vector3(0, -0.25, 1);
+function gltfSitPose(m, armL, armR, shin){
   if(!m || !m.userData.gltf) return;
-  gltfBend(m, "thighL", -1.45); gltfBend(m, "thighR", -1.42);
-  gltfBend(m, "shinL", 1.5); gltfBend(m, "shinR", 1.48);
+  const S = shin || SIT_SHIN;
+  ["L", "R"].forEach(sd=>{ gltfAim(m, "thigh" + sd, "shin" + sd, SIT_THIGH); gltfAim(m, "shin" + sd, "foot" + sd, S); });
   if(armL) gltfBend(m, "upperarmL", armL); if(armR) gltfBend(m, "upperarmR", armR);
+}
+// after sitting: let the standing motion take every bone back at once, so no bend is left behind
+function gltfStandUp(m){
+  const G = m && m.userData.gltf; if(!G) return;
+  Object.keys(G.acts).forEach(n=>{ G.w[n] = n === "Idle" ? 1 : 0; G.acts[n].setEffectiveWeight(G.w[n]); });
+  G.mixer.update(0);
 }
 function gltfArmPose(m, armL, armR){
   if(!m || !m.userData.gltf) return;
@@ -10515,7 +10544,7 @@ function blockedAt(x, z, r, swim){
 const SOLID_R = { forest:0.9, bush:0.5, rock:0.42, well:0.62, campfire:0.5, cave:0.95, storage:0.7, cathouse:0.42, farmkit:0.5 };
 function solidOf(t){
   if(!t) return null;
-  if(t.type === "grass" && typeof fenceAt === "function" && fenceAt(t.gx, t.gy)) return { box:0.88 };
+  if(t.type === "grass" && typeof fenceAt === "function" && fenceAt(t.gx, t.gy)) return isLandTree(t.gx, t.gy) ? { r:0.45 } : { box:0.88 };
   if(t.type === "house" || t.type === "housepart") return { box:0.92 };
   const r = SOLID_R[t.type];
   if(r) return { r };
@@ -10937,17 +10966,24 @@ function showChoices({ title, body, choices }){
 function openBuildMenu(rec){
   const hc = houseBuildCost();
   const here = decoAt(rec.gx, rec.gy);
+  if(here && DECO[here].tree){
+    const st = ltStage(decoIdx(rec.gx, rec.gy));
+    showChoices({ title:`${DECO[here].ico} ${DECO[here].name} (조경수)`, body: st === 2 ? "다 자란 조경수예요. 조경수는 베지 않아요." : (st === 1 ? "어린나무예요. 하루쯤 지나면 다 자라요." : "막 심은 묘목이에요. 여섯 시간쯤 지나면 어린나무가 돼요."), choices:[
+      { label:"🪴 뽑기", sub: st === 0 ? "묘목일 때 뽑으면 솔방울을 돌려받아요" : "자란 나무를 뽑으면 솔방울은 돌아오지 않아요", onPick: ()=>{ delete ex.deco[decoIdx(rec.gx, rec.gy)]; if(ex.ltAt) delete ex.ltAt[decoIdx(rec.gx, rec.gy)]; if(st === 0 && !gmMode) ex.cones = cones() + 1; saveEx(); syncDeco(true); toast(`🪴 ${DECO[here].name}${josaEulReul(DECO[here].name)} 뽑았어요`); } },
+    ] });
+    return;
+  }
   if(here){
     showChoices({ title:`${DECO[here].ico} ${DECO[here].name}`, body:"이 칸에 놓인 것을 어떻게 할까요?", choices:[
       { label:`🧹 ${DECO[here].name} 걷어 내기`, sub:"재료의 절반을 돌려받아요", onPick: ()=> removeDeco(rec) },
-    ].concat(here !== "fence" ? Object.keys(DECO).filter(k=> k !== here && k !== "fence").map(k=> ({ label:`${DECO[k].ico} ${DECO[k].name}로 바꾸기`, sub: costText(DECO[k].cost), onPick: ()=>{ removeDeco(rec); placeDeco(rec, k); } })) : []) });
+    ].concat(here !== "fence" ? Object.keys(DECO).filter(k=> k !== here && k !== "fence" && !DECO[k].tree).map(k=> ({ label:`${DECO[k].ico} ${DECO[k].name}로 바꾸기`, sub: costText(DECO[k].cost), onPick: ()=>{ removeDeco(rec); placeDeco(rec, k); } })) : []) });
     return;
   }
   const yard = [
     { label:"🪵 울타리 치기", sub: costText(DECO.fence.cost) + " · 사람도 고양이도 못 지나가는 나무 울타리. 이어 치면 가로대가 이어져요", onPick: ()=> placeDeco(rec, "fence") },
     { label:"🟫 흙길 내기", sub: costText(DECO.path.cost) + " · 다져진 흙길. 옆 칸에 이어 내면 길이 이어져요", onPick: ()=> placeDeco(rec, "path") },
     { label:"🪨 돌길 내기", sub: costText(DECO.stones.cost) + " · 납작한 디딤돌을 깐 길", onPick: ()=> placeDeco(rec, "stones") },
-    { label:"🌲 나무 심기", sub: cones() > 0 || gmMode ? `🌰 솔방울 1개 · 하루쯤 지나면 큰 나무가 돼요 (가진 솔방울 ${gmMode ? "∞" : cones()}개)` : "🌰 솔방울이 필요해요. 나무를 베다 보면 가끔 떨어져요", onPick: ()=> plantTree(rec) },
+    { label:"🌳 조경수 심기", sub: cones() > 0 || gmMode ? `🌰 솔방울 1개 · 소나무, 동백나무, 벚나무, 단풍나무 중에서 골라요. 베지 않는 마당 나무예요 (가진 솔방울 ${gmMode ? "∞" : cones()}개)` : "🌰 솔방울이 필요해요. 나무를 베다 보면 가끔 떨어져요", onPick: ()=> openLandTreeMenu(rec) },
   ];
   if(lastDeco){ const i = yard.findIndex(y=> y.label.indexOf(DECO[lastDeco].name.slice(-1)) >= 0 && y.label.indexOf(DECO[lastDeco].ico) === 0); if(i > 0) yard.unshift(yard.splice(i, 1)[0]); }
   showChoices({
@@ -12356,7 +12392,7 @@ function closeTopWindow(){
 }
 // a tap on the village outside an open window closes the window and goes no further (no walking off)
 dom.addEventListener("pointerdown", (e)=>{
-  if(tipsOpen()) { e.stopImmediatePropagation(); e.preventDefault(); return; }
+  if(tipsOpen() || (typeof notesOpen === "function" && notesOpen())) { e.stopImmediatePropagation(); e.preventDefault(); return; }
   if(anyWindowOpen()){ closeTopWindow(); e.stopImmediatePropagation(); e.preventDefault(); }
 }, true);
 // pulling a window's top bar down closes it too
@@ -12384,10 +12420,16 @@ const decoMeshes = {};
 const FENCE_MAT = toonMat({ color:0x9a6b43 }), PATH_MAT = toonMat({ color:0xb89466 }), STEP_MAT = toonMat({ color:0xb9b2a6 });
 function decoIdx(gx, gy){ return gy * GRID + gx; }
 function decoAt(gx, gy){ if(typeof ex === "undefined" || !ex || !ex.deco) return null; const k = ex.deco[decoIdx(gx, gy)]; return DECO[k] ? k : null; }
-function fenceAt(gx, gy){ return decoAt(gx, gy) === "fence"; }
+function fenceAt(gx, gy){ const k = decoAt(gx, gy); return k === "fence" || (!!k && !!DECO[k].tree); }
+function isLandTree(gx, gy){ const k = decoAt(gx, gy); return !!k && !!DECO[k].tree; }
+function decoSig(kind, gx, gy){
+  if(DECO[kind] && DECO[kind].tree) return kind + ltStage(decoIdx(gx, gy)) + ltLook(DECO[kind].tree);
+  return kind + [[1,0],[-1,0],[0,1],[0,-1]].map(([dx, dy])=> decoAt(gx + dx, gy + dy) || "-").join("");
+}
 function makeDecoMesh(kind, gx, gy){
   const g = new THREE.Group(), w = tileToWorld(gx, gy);
   g.position.copy(w);
+  if(DECO[kind] && DECO[kind].tree){ g.add(makeLandTree(DECO[kind].tree, ltStage(decoIdx(gx, gy)), gx, gy)); g.userData.kind = kind; g.userData.sig = decoSig(kind, gx, gy); return g; }
   if(kind === "fence"){
     const post = (x, z)=>{ const p = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.62, 0.14), FENCE_MAT); p.position.set(x, 0.31, z); p.castShadow = true; g.add(p); };
     post(0, 0);
@@ -12410,7 +12452,7 @@ function makeDecoMesh(kind, gx, gy){
       st.position.set(x + (r() - 0.5) * 0.15, 0.04, z + (r() - 0.5) * 0.15); st.rotation.y = r() * 3; st.receiveShadow = true; g.add(st);
     });
   }
-  g.userData.kind = kind; g.userData.sig = kind + [[1,0],[-1,0],[0,1],[0,-1]].map(([dx, dy])=> decoAt(gx + dx, gy + dy) || "-").join("");
+  g.userData.kind = kind; g.userData.sig = decoSig(kind, gx, gy);
   return g;
 }
 let decoT = 0;
@@ -12424,7 +12466,7 @@ function syncDeco(force){
   Object.keys(decoMeshes).forEach(k=>{ if(!ex.deco[k]){ decorGroup.remove(decoMeshes[k]); delete decoMeshes[k]; } });
   Object.keys(ex.deco).forEach(k=>{
     const i = +k, gx = i % GRID, gy = (i / GRID) | 0, kind = ex.deco[k];
-    const sig = kind + [[1,0],[-1,0],[0,1],[0,-1]].map(([dx, dy])=> decoAt(gx + dx, gy + dy) || "-").join("");
+    const sig = decoSig(kind, gx, gy);
     const cur = decoMeshes[k];
     if(cur && cur.userData.sig === sig && !force) return;
     if(cur) decorGroup.remove(cur);
@@ -12451,7 +12493,7 @@ function removeDeco(rec){
   const back = {}; Object.keys(DECO[kind].cost).forEach(k=> back[k] = Math.floor(DECO[kind].cost[k] / 2));
   Object.keys(back).forEach(k=>{ if(back[k] > 0) gainRes(k, back[k]); });
   syncDeco(true); updateResBar(); save();
-  toast(`🧹 ${DECO[kind].name}을 걷어 냈어요${Object.values(back).some(v=> v > 0) ? ` · ${costText(back)} 돌려받았어요` : ""}`);
+  toast(`🧹 ${DECO[kind].name}${josaEulReul(DECO[kind].name)} 걷어 냈어요${Object.values(back).some(v=> v > 0) ? ` · ${costText(back)} 돌려받았어요` : ""}`);
 }
 // 🌰 pine cones come with felled trees now and then; one planted on open grass grows into a tree
 function cones(){ return (exReady && ex.cones) | 0; }
@@ -12471,7 +12513,7 @@ function plantTree(rec){
 function maybeDropCone(wp){
   if(!exReady || Math.random() > 0.35) return;
   ex.cones = cones() + 1; saveEx();
-  setTimeout(()=>{ spawnFloatText(wp, "🌰", "#f3e2c4"); toast(`🌰 솔방울을 하나 주웠어요. 🔨 짓기로 빈 풀밭에 심을 수 있어요 (${cones()}개)`); }, 900);
+  setTimeout(()=>{ spawnFloatText(wp, "🌰", "#f3e2c4"); toast(`🌰 솔방울을 하나 주웠어요. 🔨 짓기의 '🌳 조경수 심기'로 빈 풀밭에 심어요 (${cones()}개)`); }, 900);
 }
 // petting a cat inside the house: it stretches up happily and purrs; the bond grows the same way as outside
 function petRoomCat(c){
@@ -12488,6 +12530,124 @@ function petRoomCat(c){
   const after = a.prof ? a.prof.bond : a.friendship;
   toast(`💗 ${petName(a)}${josaEulReul(petName(a))} 집 안에서 쓰다듬었어요${after > before ? " · 마음이 한 뼘 가까워졌어요" : ""}`);
 }
+
+/* ---- v49 🌳 조경수: trees planted for the garden, kept apart from the woods you cut for timber.
+   A garden tree is planted from a 🌰 솔방울 on open grass and never felled. It grows on the real clock:
+   a seedling, a young tree after about six hours, full grown after about a day. Each kind follows the
+   real seasons the way it does in Korea: the pine and the camellia stay green (the camellia flowers red in
+   winter and early spring), the cherry is pink in spring and bare in winter, the maple turns red in autumn. ---- */
+const LTREES = {
+  pine:     { name:"소나무",   ico:"🌲", note:"사계절 푸른 늘푸른나무" },
+  camellia: { name:"동백나무", ico:"🌺", note:"늘푸른나무 · 겨울부터 이른 봄까지 붉은 꽃" },
+  cherry:   { name:"벚나무",   ico:"🌸", note:"봄에 분홍 꽃 · 가을 단풍 · 겨울엔 잎이 져요" },
+  maple:    { name:"단풍나무", ico:"🍁", note:"가을에 붉게 물들어요 · 겨울엔 잎이 져요" },
+};
+Object.keys(LTREES).forEach(k=>{ DECO["lt_" + k] = { name: LTREES[k].name, ico: LTREES[k].ico, cost:{}, block:true, tree:k }; });
+const LT_GROW = { young: 6 * 3600000, full: 22 * 3600000 };
+const LT_MAT = {
+  trunk: toonMat({ color:0x7a5236 }), pine: toonMat({ color:0x2f6b45 }), green: toonMat({ color:0x5f9a4a }), camLeaf: toonMat({ color:0x2e5a3a }),
+  camFlower: toonMat({ color:0xd8344a }), pink: toonMat({ color:0xee93ad }), autumnC: toonMat({ color:0xe0894a }), red: toonMat({ color:0xc8382f }), snow: toonMat({ color:0xf4f7fb }),
+};
+function ltStage(idx){ const at = (ex.ltAt && ex.ltAt[idx]) || 0; const age = Date.now() - at; return age < LT_GROW.young ? 0 : (age < LT_GROW.full ? 1 : 2); }
+function ltLook(kind){
+  const s = season;
+  if(kind === "pine") return "pine";
+  if(kind === "camellia") return (s === "winter" || s === "spring") ? "camBloom" : "cam";
+  if(kind === "cherry") return s === "spring" ? "pink" : (s === "summer" ? "green" : (s === "autumn" ? "autumnC" : "bare"));
+  return s === "autumn" ? "red" : (s === "winter" ? "bare" : "green");
+}
+function makeLandTree(kind, stage, gx, gy){
+  const g = new THREE.Group(), r = seeded("lt:" + gx + ":" + gy), look = ltLook(kind);
+  const sc = stage === 0 ? 0.28 : (stage === 1 ? 0.62 : 1);
+  const t = new THREE.Group(); t.scale.setScalar(sc * (0.9 + r() * 0.2)); t.rotation.y = r() * 6.28; g.add(t);
+  const trunkH = kind === "pine" ? 1.2 : 1.0;
+  const tr = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.15, trunkH, 7), LT_MAT.trunk); tr.position.y = trunkH / 2; tr.castShadow = true; t.add(tr);
+  const winterSnow = season === "winter";
+  if(look === "pine"){
+    [[0.75, 1.1, 0.95], [0.58, 0.95, 1.55], [0.4, 0.75, 2.05]].forEach(([rr, h, y])=>{ const c = new THREE.Mesh(new THREE.ConeGeometry(rr, h, 9), LT_MAT.pine); c.position.y = y; c.castShadow = true; t.add(c);
+      if(winterSnow){ const sn = new THREE.Mesh(new THREE.ConeGeometry(rr * 0.55, h * 0.3, 9), LT_MAT.snow); sn.position.y = y + h * 0.36; t.add(sn); } });
+  } else if(look === "bare"){
+    for(let i = 0; i < 5; i++){ const b = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.05, 0.75, 5), LT_MAT.trunk); const a = i / 5 * 6.28 + r();
+      b.position.set(Math.cos(a) * 0.18, trunkH + 0.2, Math.sin(a) * 0.18); b.rotation.z = Math.cos(a) * 0.7; b.rotation.x = -Math.sin(a) * 0.7; t.add(b);
+      if(winterSnow){ const sn = new THREE.Mesh(new THREE.SphereGeometry(0.07, 6, 4), LT_MAT.snow); sn.position.set(Math.cos(a) * 0.42, trunkH + 0.5, Math.sin(a) * 0.42); t.add(sn); } }
+  } else {
+    const leaf = look === "cam" || look === "camBloom" ? LT_MAT.camLeaf : LT_MAT[look];
+    [[0, 1.45, 0, 0.62], [0.32, 1.25, 0.12, 0.45], [-0.3, 1.3, -0.1, 0.46], [0.05, 1.8, -0.05, 0.42]].forEach(([x, y, z, rr])=>{
+      const s = new THREE.Mesh(new THREE.SphereGeometry(rr, 10, 8), leaf); s.position.set(x, y, z); s.castShadow = true; t.add(s); });
+    if(look === "camBloom" || look === "pink"){
+      const fm = look === "camBloom" ? LT_MAT.camFlower : LT_MAT.snow;
+      for(let i = 0; i < (look === "camBloom" ? 14 : 10); i++){ const a = r() * 6.28, b = r() * 1.2 - 0.3, R = 0.55 + r() * 0.15;
+        const f = new THREE.Mesh(new THREE.SphereGeometry(look === "camBloom" ? 0.07 : 0.05, 6, 4), fm); f.position.set(Math.cos(a) * R * Math.cos(b), 1.5 + Math.sin(b) * R, Math.sin(a) * R * Math.cos(b)); t.add(f); }
+    }
+    if(winterSnow && look === "camBloom"){ const sn = new THREE.Mesh(new THREE.SphereGeometry(0.4, 8, 5, 0, 6.28, 0, 1.0), LT_MAT.snow); sn.position.y = 1.85; t.add(sn); }
+  }
+  return g;
+}
+function plantLandTree(rec, kind){
+  if(!rec || rec.type !== "grass" || rec.fellAt || rec.stumpUntil || rec.rubbleUntil || decoAt(rec.gx, rec.gy) || rec.decor){ toast("빈 풀밭에만 조경수를 심을 수 있어요"); return; }
+  if(cones() <= 0 && !gmMode){ toast("🌰 솔방울이 없어요. 나무를 베다 보면 가끔 솔방울이 떨어져요"); return; }
+  if(personOnTile(rec.gx, rec.gy)){ toast("서 있는 자리 말고 한 칸 옆에 심어 주세요"); return; }
+  if(!gmMode){ ex.cones = cones() - 1; }
+  const idx = decoIdx(rec.gx, rec.gy);
+  ex.deco = ex.deco || {}; ex.ltAt = ex.ltAt || {};
+  ex.deco[idx] = "lt_" + kind; ex.ltAt[idx] = Date.now(); saveEx(); save();
+  syncDeco(true); craftXp(1);
+  if(exReady) sfx("pick"); buzz(12);
+  spawnFloatText(tileToWorld(rec.gx, rec.gy), `${LTREES[kind].ico} 심었어요`, "#e6f6c8");
+  toast(`${LTREES[kind].ico} ${LTREES[kind].name} 묘목을 심었어요. 여섯 시간쯤 지나면 어린나무, 하루쯤 지나면 다 자라요 · 조경수는 베지 않아요`);
+}
+function openLandTreeMenu(rec){
+  showChoices({ title:"🌳 어떤 조경수를 심을까요?", body:`🌰 솔방울 하나로 묘목 하나를 심어요 (가진 솔방울 ${gmMode ? "∞" : cones()}개). 조경수는 마당을 꾸미는 나무라 베지 않고, 실제 계절에 맞춰 모습이 바뀌어요.`,
+    choices: Object.keys(LTREES).map(k=> ({ label:`${LTREES[k].ico} ${LTREES[k].name}`, sub: LTREES[k].note, onPick: ()=> plantLandTree(rec, k) })) });
+}
+
+/* ---- v49 업데이트 소식: after a new version lands, the game shows what changed once on each device.
+   Pressing 확인 keeps it from coming back for that version; the notebook can show it again. ---- */
+const GAME_VERSION = "v49";
+const NOTES_KEY = "nancho-notes-seen";
+const UPDATE_NOTES = [
+  { v:"v49", date:"12월 23일", items:[
+    "🛋️ 소파, 의자, 욕조에 앉을 때 무릎을 구부려 진짜 사람처럼 앉아요",
+    "🌳 조경수: 🔨 짓기에서 소나무, 동백나무, 벚나무, 단풍나무를 심어 마당을 꾸며요. 베지 않는 나무이고, 실제 계절에 맞춰 모습이 바뀌어요",
+    "🌰 솔방울은 나무를 베다 보면 가끔 떨어져요. 솔방울 하나로 묘목 하나를 심어요",
+    "📰 새로 바뀐 것이 생기면 이렇게 한 번 알려 드려요",
+  ]},
+  { v:"v48", date:"12월 23일", items:[
+    "🏠 집 안에서도 숲 파수꾼 모습으로 보여요",
+    "👁 집 안이 덜 가려지게 위 메뉴를 숨기고 가구 목록을 한 줄로 줄였어요",
+    "🧭 집을 넓힐 때 동서남북 중에서 골라요",
+    "🪵 울타리, 🟫 흙길, 🪨 돌길을 놓을 수 있어요",
+    "🐱 집 안에서 고양이를 쓰다듬을 수 있어요",
+  ]},
+];
+let notesEl = null;
+function showUpdateNotes(force){
+  if(!force){ try{ if(localStorage.getItem(NOTES_KEY) === GAME_VERSION) return; }catch(e){ return; } }
+  if(!notesEl){
+    notesEl = document.createElement("div"); notesEl.id = "upnotes";
+    notesEl.innerHTML = '<div class="upn-card"><b class="upn-t">📰 업데이트 소식</b><div class="upn-body"></div><button class="upn-ok">확인</button></div>';
+    notesEl.addEventListener("pointerdown", e=> e.stopPropagation());
+    document.body.appendChild(notesEl);
+    notesEl.querySelector(".upn-ok").addEventListener("click", ()=>{ notesEl.style.display = "none"; try{ localStorage.setItem(NOTES_KEY, GAME_VERSION); }catch(e){} if(exReady) sfx("ui"); });
+  }
+  const body = notesEl.querySelector(".upn-body"); body.innerHTML = "";
+  UPDATE_NOTES.slice(0, force ? UPDATE_NOTES.length : 1).forEach(n=>{
+    const h = document.createElement("div"); h.className = "upn-v"; h.textContent = `${n.v} · ${n.date}`; body.appendChild(h);
+    const ul = document.createElement("ul"); n.items.forEach(t=>{ const li = document.createElement("li"); li.textContent = t; ul.appendChild(li); }); body.appendChild(ul);
+  });
+  notesEl.style.display = "flex";
+}
+function notesOpen(){ return !!notesEl && notesEl.style.display === "flex"; }
+setInterval(()=>{
+  try{
+    if(notesOpen() || (typeof tipsOpen === "function" && tipsOpen()) || localStorage.getItem(NOTES_KEY) === GAME_VERSION) return;
+    if(!localStorage.getItem("nancho-tips-v1")) return;   // the finger tips come first on a brand-new device
+    const pn = document.getElementById("panel"), ld = document.getElementById("loading");
+    if(!exReady || (pn && pn.classList.contains("show")) || (ld && getComputedStyle(ld).display !== "none")) return;
+    if(roomOpen || closetOpen || anyWindowOpen() || (typeof sleeping !== "undefined" && sleeping)) return;
+    showUpdateNotes(false);
+  }catch(e){}
+}, 3000);
 
 const wellPulls = [];
 function useWell(rec){
@@ -15335,6 +15495,7 @@ function endRoomAct(key){
   const st = roomWalk[key], W = roomWrap[key], m = roomPeople[key];
   if(!st || !st.act) { if(st) st.pendingAct = null; return; }
   const a = st.act; st.act = null;
+  gltfStandUp(m);
   if(a.prop && a.prop.parent) a.prop.parent.remove(a.prop);
   if(a.held && a.held.parent) a.held.parent.remove(a.held);
   if(a.bubbles && a.bubbles.parent) a.bubbles.parent.remove(a.bubbles);
@@ -18271,6 +18432,8 @@ function renderJournal(){
     section(body, "👆 손가락 도움말");
     TIPS.forEach(tp=> body.appendChild(row(tp.ico, tp.t, tipText(tp.d))));
     body.appendChild(row("⚙️", "설정에 있는 것", "모든 소리 켜기·끄기, 전체 화면, 걷는 손(왼손·오른손), 글자·버튼 크기", "안내 다시 보기", ()=>{ closeJournal(); showTips(true); }));
+    section(body, "📰 업데이트 소식");
+    body.appendChild(row("📰", `${UPDATE_NOTES[0].v} · ${UPDATE_NOTES[0].date}`, UPDATE_NOTES[0].items.slice(0, 2).join(" · "), "모두 보기", ()=>{ closeJournal(); showUpdateNotes(true); }));
     section(body, "⭐ 아기별과 행운");
     body.appendChild(row("⭐", `아기별 ${luckLevel()}개 (최대 ${LUCK_MAX}개)`, luckText()));
     section(body, "오늘 마을에서는");
@@ -19148,7 +19311,7 @@ function __nlSoft(L, M){
       if(!lateRestored || !lf || !mf || typeof lf !== "object" || typeof mf !== "object") return false;
       for(const k of keysOf(lf, mf)) if(!tgEq(lf[k], mf[k]) && !ADD_F[k] && !SET_F[k]) return false;
     }
-    const SET_E = { deco:1, cones:1, ores:1, cavesIn:1, made:1, quest:1, pets:1, fishDex:1, story:1, letters:1, toolLevel:1, orchids:1, lastDay:1, treat:1, riverDex:1, babyStars:1, dex:1, dexDone:1, todayFish:1 }, OWN_E = { sound:1, introDone:1 };
+    const SET_E = { deco:1, ltAt:1, cones:1, ores:1, cavesIn:1, made:1, quest:1, pets:1, fishDex:1, story:1, letters:1, toolLevel:1, orchids:1, lastDay:1, treat:1, riverDex:1, babyStars:1, dex:1, dexDone:1, todayFish:1 }, OWN_E = { sound:1, introDone:1 };
     const exKeys = keysOf(le, me).filter(k=> !tgEq(le[k], me[k]) && !OWN_E[k]);
     for(const k of exKeys) if(!SET_E[k] || !tgEq(ex[k], le[k])) return false;   // 그 사이 이 기기에서도 바뀌었으면 새로 고침으로
     const farmNow = { seeds:farmSeeds, orders, next:orderNext, can:farmCan, started:farmStarted };

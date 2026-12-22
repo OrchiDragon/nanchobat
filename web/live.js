@@ -344,7 +344,7 @@
   function paintBtn(){
     if(!ui.btn) return;
     var live = ready && partnerLive();
-    var tipsEl = document.getElementById("tips"), pnEl = document.getElementById("panel"), tipsOn = !!(tipsEl && tipsEl.style.display === "flex") || !!(pnEl && pnEl.classList.contains("show"));   // v46 손가락 안내가 떠 있으면 숨겨요
+    var tipsEl = document.getElementById("tips"), upEl = document.getElementById("upnotes"), pnEl = document.getElementById("panel"), tipsOn = !!(tipsEl && tipsEl.style.display === "flex") || !!(upEl && upEl.style.display === "flex") || !!(pnEl && pnEl.classList.contains("show"));   // v46 손가락 안내가 떠 있으면 숨겨요
     ui.btn.style.display = ((live || chatOpen) && !tipsOn) ? "block" : "none";
     ui.badge.style.display = unread > 0 ? "block" : "none"; ui.badge.textContent = unread > 9 ? "9+" : String(unread);
     ui.title.textContent = (other === "a" ? "🐉 " : "🌸 ") + nameOf(other) + "에게";

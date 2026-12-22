@@ -169,7 +169,7 @@ function __nlSoft(L, M){
       if(!lateRestored || !lf || !mf || typeof lf !== "object" || typeof mf !== "object") return false;
       for(const k of keysOf(lf, mf)) if(!tgEq(lf[k], mf[k]) && !ADD_F[k] && !SET_F[k]) return false;
     }
-    const SET_E = { deco:1, cones:1, ores:1, cavesIn:1, made:1, quest:1, pets:1, fishDex:1, story:1, letters:1, toolLevel:1, orchids:1, lastDay:1, treat:1, riverDex:1, babyStars:1, dex:1, dexDone:1, todayFish:1 }, OWN_E = { sound:1, introDone:1 };
+    const SET_E = { deco:1, ltAt:1, cones:1, ores:1, cavesIn:1, made:1, quest:1, pets:1, fishDex:1, story:1, letters:1, toolLevel:1, orchids:1, lastDay:1, treat:1, riverDex:1, babyStars:1, dex:1, dexDone:1, todayFish:1 }, OWN_E = { sound:1, introDone:1 };
     const exKeys = keysOf(le, me).filter(k=> !tgEq(le[k], me[k]) && !OWN_E[k]);
     for(const k of exKeys) if(!SET_E[k] || !tgEq(ex[k], le[k])) return false;   // 그 사이 이 기기에서도 바뀌었으면 새로 고침으로
     const farmNow = { seeds:farmSeeds, orders, next:orderNext, can:farmCan, started:farmStarted };
