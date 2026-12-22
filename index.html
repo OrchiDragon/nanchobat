@@ -452,6 +452,53 @@
   #loading .spin{width:30px; height:30px; border-radius:50%; border:3px solid var(--panel-border); border-top-color:var(--accent); animation:spin 1s linear infinite;}
   @keyframes spin{to{transform:rotate(360deg)}}
   #loading p{color:var(--ink-soft); font-size:13px;}
+
+  /* v44: the lower left belongs to the joystick, so the camera buttons and the dance button move to the right
+     edge (upright) or the top left (sideways), out of where a thumb lands to walk */
+  #camctl{ left:auto; right:max(10px, env(safe-area-inset-right,0px)); top:34%; bottom:auto; }
+  #dance-btn{ left:auto; right:max(10px, env(safe-area-inset-right,0px)); top:calc(34% - 52px); bottom:auto; }
+  @media (orientation: landscape) and (max-height: 560px){
+    #camctl{ right:auto; left:max(10px, env(safe-area-inset-left,0px)); top:calc(max(8px, env(safe-area-inset-top,0px)) + 86px); bottom:auto; transform:none; flex-direction:row; padding:4px; gap:3px; }
+    #camctl button{ width:40px; height:40px; font-size:18px; }
+    #dance-btn{ right:auto; left:max(10px, env(safe-area-inset-left,0px)); top:calc(max(8px, env(safe-area-inset-top,0px)) + 140px); bottom:auto; padding:9px 13px; font-size:14px; }
+    .avatar-btn{ width:32px; height:32px; font-size:15px; }
+    #skychip button{ padding:6px 9px; font-size:12.5px; min-height:34px; }
+    .tool, .bagtool{ width:54px; padding:5px 2px; }
+    .tool .ico, .bagtool .ico{ font-size:22px; }
+    #gather-btn, body.tools-folded #gather-btn{ padding:13px 20px; font-size:16px; min-height:50px; right:calc(max(8px, env(safe-area-inset-right,0px)) + 70px); }
+    #tools-fold{ padding:6px 10px; font-size:12px; }
+  }
+  @media (orientation: landscape) and (max-height: 440px){
+    #camctl{ top:calc(max(6px, env(safe-area-inset-top,0px)) + 66px); }
+    #camctl button{ width:38px; height:38px; font-size:17px; }
+    #dance-btn{ top:calc(max(6px, env(safe-area-inset-top,0px)) + 116px); left:max(10px, env(safe-area-inset-left,0px)); }
+    #tg-chip, #land-legend{ top:calc(max(6px, env(safe-area-inset-top,0px)) + 112px); }
+  }
+
+  /* v45 compass, cave, sewing */
+  #compass{ position:fixed; z-index:5; right:max(14px, env(safe-area-inset-right,0px)); top:calc(34% + 222px); width:48px; height:48px; border-radius:50%;
+    display:none; align-items:center; justify-content:center; padding:0; border:2px solid #c9a86a; background:radial-gradient(circle at 40% 35%, #fffaf0, #efe2c4); box-shadow:0 3px 10px #0003; }
+  #compass .cmp-ring{ position:absolute; top:2px; left:50%; transform:translateX(-50%); font:700 9px/1 system-ui; color:#a0522d; }
+  #compass .cmp-needle{ position:absolute; left:50%; top:50%; width:6px; height:34px; margin:-17px 0 0 -3px; transition:transform .12s linear;
+    background:linear-gradient(#d9443a 0 50%, #5a6577 50% 100%); clip-path:polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
+  @media (orientation:landscape) and (max-height:560px){ #compass{ right:auto; left:calc(max(10px, env(safe-area-inset-left,0px)) + 132px); top:calc(max(8px, env(safe-area-inset-top,0px)) + 136px); width:44px; height:44px; } }
+  @media (orientation:landscape) and (max-height:440px){ #compass{ top:calc(max(6px, env(safe-area-inset-top,0px)) + 112px); } }
+  body.room-open #compass, body.closet-open #compass, body.fishing #compass{ display:none !important; }
+  #cavein .closet-head{ background:transparent; border:0; }
+  #cavein .closet-close{ background:#f3ecdf; color:#2c2a33; }
+  #cavein{ position:fixed; z-index:8; left:50%; transform:translateX(-50%); top:max(60px, calc(env(safe-area-inset-top,0px) + 60px)); width:min(92vw,420px); max-height:80vh; overflow:auto;
+    display:none; padding:12px 14px 14px; border-radius:18px; background:linear-gradient(#2c2a33, #1d1b22); color:#f3ecdf; box-shadow:0 10px 30px #0006; }
+  #cavein .closet-head b{ color:#f3ecdf; }
+  #cavein .set-note{ color:#d8cfbf; font-size:12px; margin:6px 0; }
+  .cave-wall{ position:relative; height:210px; margin:8px 0; border-radius:14px; background:radial-gradient(ellipse at 50% 120%, #4a4452, #2a2630 70%); box-shadow:inset 0 4px 18px #000a; }
+  .vein{ position:absolute; width:22%; min-width:70px; height:72px; border-radius:16px; border:1px solid #6a6274; background:#3b3644; color:#fff; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px; }
+  .vein .vi{ font-size:28px; } .vein .vi.dim{ opacity:.45; font-size:22px; } .vein .vh{ font-size:10px; letter-spacing:2px; color:#e8c96a; }
+  .vein:disabled{ opacity:.7; } .vein .vh.wait{ letter-spacing:0; }
+  .vein.shake{ animation:veinShake .18s; }
+  @keyframes veinShake{ 25%{ transform:translate(-3px,1px); } 50%{ transform:translate(3px,-1px); } 75%{ transform:translate(-2px,0); } }
+  .sew-box{ margin-top:12px; padding-top:10px; border-top:1px dashed #0002; }
+  .sew-row{ display:flex; align-items:center; gap:8px; margin:6px 0; }
+  .sew-t{ flex:1; display:flex; flex-direction:column; font-size:13px; } .sew-t span{ font-size:11px; opacity:.75; }
 </style>
 <!-- 웹판 전용 (tools/build.py가 넣음) -->
 <link rel="manifest" href="manifest.webmanifest">
@@ -465,6 +512,7 @@
 <meta name="theme-color" content="#9fc6ae">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<style>#tg-chip{left:auto !important;right:calc(max(10px, env(safe-area-inset-right,0px)) + 4px) !important;transform:none !important;padding:5px 10px !important;font-size:11px !important;border-radius:12px !important;opacity:.92}@media (orientation: landscape) and (max-height: 560px){#tg-chip{right:calc(max(10px, env(safe-area-inset-right,0px)) + 76px) !important}}</style>
 <script src="web/config.js"></script>
 <script src="web/web-shim.js"></script>
 <script src="web/supabase.min.js" defer></script>
@@ -6983,8 +7031,7 @@ function regenWorld(){
     }
   }
 }
-regenWorld();
-placeNaturalWater();
+{ const __nlGenRand = Math.random; Math.random = mulberry32(TERRAIN_SEED ^ 0x1a2e); try{ regenWorld(); placeNaturalWater(); } finally{ Math.random = __nlGenRand; } }   // 웹판: 같은 마을은 같은 땅으로
 // one cave in the side of the tall hill and one old well near home; both come from the
 // land's own seed, so they are in the same place every visit. A special under the fog
 // shows up when that land is opened.
@@ -7996,8 +8043,11 @@ const OUTFITS = {
   field:  { name:"🌾 들판 일꾼", lv:14, hide:["hood", "capelet", "clasp", "cord"],
     colors:{ a:{ topColor:0xefe6d2, bottomColor:0x5a7ea6, shoes:0xc8473a }, b:{ topColor:0xf6eedd, bottomColor:0x9b6b8e, shoes:0x6b4a32 } },
     parts:{ a:["strawhat", "necktowel", "overall"], b:["headscarf", "apron", "gloves"] } },
+  caver:  { name:"⛏️ 동굴 탐험가", lv:0, sew:"caver", hide:["hood", "capelet", "clasp", "cord"],
+    colors:{ a:{ topColor:0x8a7656, bottomColor:0x4a4e58, shoes:0x3a3532 }, b:{ topColor:0x7f8a62, bottomColor:0x4a4e58, shoes:0x3a3532 } },
+    parts:{ a:["helmet"], b:["helmet"] } },
 };
-function outfitOpen(id){ const o = OUTFITS[id]; return !!o && (gmMode || level >= o.lv); }
+function outfitOpen(id){ const o = OUTFITS[id]; return !!o && (gmMode || (o.sew ? sewMade(o.sew) : level >= o.lv)); }
 function outfitOf(look){ const id = look.outfit || "keeper"; return (OUTFITS[id] && outfitOpen(id)) ? id : "keeper"; }
 const OUTFIT_PART = {
   strawhat(B, look){ if(!B.head || (look.hat && look.hat !== "none")) return;
@@ -8018,6 +8068,10 @@ const OUTFIT_PART = {
   apron(B){ const m = charMat(0xf3e2bd), pk = charMat(0xd9b98a);
     if(B.chest) part(new THREE.BoxGeometry(0.012, 0.1, 0.12), m, 0.1, -0.03, 0, B.chest);
     if(B.hips){ part(new THREE.BoxGeometry(0.012, 0.17, 0.17), m, 0.118, -0.03, 0, B.hips); part(new THREE.BoxGeometry(0.008, 0.045, 0.07), pk, 0.126, -0.05, 0, B.hips); } },
+  helmet(B, look){ if(!B.head || (look.hat && look.hat !== "none")) return; const m = charMat(0xe8c14a), lamp = new THREE.MeshBasicMaterial({ color:0xfff3b0 });
+    const cap = part(new THREE.SphereGeometry(0.145, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.5), m, 0, 0.09, 0, B.head); cap.scale.set(1.05, 0.9, 1.05);
+    const brim = part(new THREE.CylinderGeometry(0.16, 0.16, 0.014, 18), m, 0, 0.09, 0, B.head); brim.scale.set(1.08, 1, 1);
+    part(new THREE.CylinderGeometry(0.028, 0.028, 0.03, 12), lamp, 0.135, 0.14, 0, B.head).rotation.z = Math.PI / 2; },
   gloves(B){ const m = charMat(0xf2d36b); ["handL", "handR"].forEach(n=>{ if(B[n]) part(new THREE.SphereGeometry(0.03, 10, 8), m, 0, 0.01, 0, B[n]).scale.set(1, 1.15, 0.9); }); },
 };
 function makeGltfPerson(key, look){
@@ -8763,8 +8817,8 @@ function renderCloset(){
       Object.keys(OUTFITS).forEach(id=>{
         const o = OUTFITS[id], open = outfitOpen(id), b = document.createElement("button");
         b.className = "chip" + (cur === id ? " on" : "") + (open ? "" : " locked");
-        b.textContent = open ? o.name : `🔒 ${o.name} · 레벨 ${o.lv}`;
-        b.addEventListener("click", ()=>{ if(!open){ toast(`🔒 레벨 ${o.lv}이 되면 옷장에 ${o.name.replace(/^\S+\s/, "")} 한 벌이 생겨요 (지금 레벨 ${level})`); return; } changeLook("outfit", id); });
+        b.textContent = open ? o.name : (o.sew ? `🔒 ${o.name} · 지어서 입어요` : `🔒 ${o.name} · 레벨 ${o.lv}`);
+        b.addEventListener("click", ()=>{ if(!open){ toast(o.sew ? `🪡 아래 '옷 짓기'에서 ${o.name.replace(/^\S+\s/, "")} 옷을 지으면 입을 수 있어요` : `🔒 레벨 ${o.lv}이 되면 옷장에 ${o.name.replace(/^\S+\s/, "")} 한 벌이 생겨요 (지금 레벨 ${level})`); return; } changeLook("outfit", id); });
         chips2.appendChild(b);
       });
       row2.append(lab2, chips2); body.appendChild(row2);
@@ -8785,7 +8839,7 @@ function renderCloset(){
       const lab = document.createElement("div"); lab.className = "lab"; lab.textContent = label;
       const chips = document.createElement("div"); chips.className = "chips";
       const def = pmDesignColor(closetKey, f);
-      [null].concat(PM_COLORS[f] || LOOK_COLORS[f] || []).forEach(val=>{
+      [null].concat(PM_COLORS[f] || LOOK_COLORS[f] || [], sewColors(f)).forEach(val=>{
         const b = document.createElement("button");
         b.className = "swatch" + (cur == null ? (val == null ? " on" : "") : (cur === val ? " on" : ""));
         b.style.background = colorHex(val == null ? (def != null ? def : 0xcccccc) : val);
@@ -8816,7 +8870,7 @@ function renderCloset(){
         chips.appendChild(b);
       });
     } else {
-      LOOK_COLORS[field].forEach(val=>{
+      LOOK_COLORS[field].concat(sewColors(field)).forEach(val=>{
         const b = document.createElement("button");
         b.className = "swatch" + (look[field] === val ? " on" : "");
         b.style.background = colorHex(val);
@@ -8828,6 +8882,36 @@ function renderCloset(){
     row.append(lab, chips);
     body.appendChild(row);
   });
+  renderSewing(body);
+}
+function sewColors(f){
+  const kind = f === "shoes" ? "shoes" : f === "capeColor" ? "cape" : null;
+  if(!kind || typeof SEW === "undefined" || !exReady) return [];
+  return SEW.filter(it=> it.kind === kind && sewMade(it.id)).map(it=> it.hex);
+}
+function renderSewing(body){
+  if(typeof SEW === "undefined" || !exReady) return;
+  const box = document.createElement("div"); box.className = "sew-box";
+  const h = document.createElement("div"); h.className = "lab"; h.textContent = "🪡 옷 짓기";
+  box.appendChild(h);
+  const knows = craftKnows("tailor") || gmMode;
+  if(!knows){ const n = document.createElement("div"); n.className = "room-note"; n.textContent = "🛠️ 공예에서 '옷 짓기'를 익히면 동굴에서 캔 광석으로 옷과 신발을 지을 수 있어요."; box.appendChild(n); body.appendChild(box); return; }
+  const s = ex.sewing;
+  if(s){ const it = SEW.find(x=> x.id === s.id); const n = document.createElement("div"); n.className = "room-note";
+    n.textContent = `🪡 ${it ? it.name : "옷"}을 짓는 중이에요 · 약 ${Math.max(1, Math.ceil((s.until - Date.now()) / 60000))}분 남았어요`; box.appendChild(n); }
+  SEW.forEach(it=>{
+    const made = sewMade(it.id), row = document.createElement("div"); row.className = "sew-row";
+    const t = document.createElement("div"); t.className = "sew-t";
+    t.innerHTML = `<b>${it.name}</b><span>${it.note} · ${mixText(it.need)} · ${it.mins}분</span>`;
+    const b = document.createElement("button"); b.className = "chip" + (made ? " on" : "");
+    b.textContent = made ? "지어 둠" : (s && s.id === it.id ? "짓는 중" : "짓기");
+    b.disabled = made || !!s;
+    b.addEventListener("click", ()=> startSewing(it));
+    row.append(t, b); box.appendChild(row);
+  });
+  const n = document.createElement("div"); n.className = "room-note";
+  n.textContent = "다 지은 옷은 '옷 한 벌'에, 신발과 망토 색은 색 칸 맨 끝에 생겨요."; box.appendChild(n);
+  body.appendChild(box);
 }
 function changeLook(field, val){
   looks[closetKey][field] = val;
@@ -10782,6 +10866,8 @@ const CRAFT = [
   { k:"garden", name:"정원 공예",  ico:"🌸", xp:20, cost:{ food:10, stone:4 },            secs:120, needs:["sew"],         gives:"🐱 꽃넝쿨 고양이 집" },
   { k:"big",    name:"큰 집 짓기", ico:"📐", xp:28, cost:{ wood:40, stone:20 },           secs:180, needs:["wood","stone"], gives:"🏰 아홉 칸 큰 집 · 🐱 나무 탑 고양이 집" },
   { k:"floor2", name:"2층 올리기", ico:"🪜", xp:45, cost:{ wood:60, stone:40, food:10 },  secs:300, needs:["big"],         gives:"🪜 두 층 집 (아홉 칸 큰 집에서 넓혀요)" },
+  { k:"compass", name:"나침반 만들기", ico:"🧭", xp:10, cost:{ wood:3, stone:8 },             secs:90,  needs:["wood"],        gives:"🧭 나침반 · 숨은 동굴 두 곳이 생기고 바늘이 가리켜요" },
+  { k:"tailor",  name:"옷 짓기",     ico:"🪡", xp:16, cost:{ food:4, wood:4 },             secs:120, needs:["sew"],         gives:"👕 옷장에서 광석으로 옷과 신발을 지어요" },
 ];
 const CRAFT_KEY = "woodland-craft-v1";
 let craft = { xp:0, learned:[], learning:null };
@@ -10825,6 +10911,7 @@ function stepCraft(dt){
     if(c && !craftKnows(c.k)) craft.learned.push(c.k);
     saveCraft();
     if(c){ toast(`${c.ico} '${c.name}'을 익혔어요! 이제 ${c.gives}`); buzz([30, 60, 30]); if(exReady) sfx("level"); }
+    if(c && c.k === "compass") try{ placeHiddenCaves(); }catch(e){}
   }
   if(craftOpen) renderCraft();
 }
@@ -11046,6 +11133,7 @@ function seedTotal(){ return Object.values(farmSeeds).reduce((a, b)=> a + b, 0);
 function inSeasonCrops(){ return CROPS.filter(c=> c.seasons.includes(season)); }
 function giveSeed(k, n){ farmSeeds[k] = (farmSeeds[k] || 0) + n; }
 const SOIL_RIDGE = toonMat({ color:0x6e4b30 });
+const SEED_STALK_MAT = toonMat({ color:0x9a8a52 }), SEED_HEAD_MAT = toonMat({ color:0xf1e6c8 });
 function makeFarmDecor(){
   const g = new THREE.Group();
   for(let i=0;i<3;i++){
@@ -11091,6 +11179,7 @@ function makeCropPlant(c, st, dead){
   if(dead){ g.rotation.z = 0.5; g.scale.y = 0.6; }
   return g;
 }
+const SEED_BOLT_MS = 24 * 3600 * 1000;
 function cropStage(f){ const c = CROP[f.c]; if(!c) return 0; const p = f.g / (c.hours * HOUR); return p >= 1 ? 3 : (p >= 0.6 ? 2 : (p >= 0.25 ? 1 : 0)); }
 function isWet(f){ return Date.now() < f.w || (rainOn && !roomOpen) || rainOn; }
 function farmAction(t){
@@ -11113,7 +11202,7 @@ function redrawFarm(t){
   if(!t.decor || !t.farm) return;
   const f = t.farm, P = t.decor.userData.plants;
   const st = f.c ? cropStage(f) : -1;
-  const key = (f.c || "") + st + (f.dead ? "d" : "");
+  const key = (f.c || "") + st + (f.dead ? "d" : "") + (f.bolt ? "s" : "");
   t.mesh.material = isWet(f) ? MAT.soilWet : MAT.soilDry;
   if(P.userData.key === key) return;
   P.userData.key = key;
@@ -11122,6 +11211,10 @@ function redrawFarm(t){
   const c = CROP[f.c];
   [[-0.45,-0.6],[0.45,-0.6],[-0.45,0],[0.45,0],[-0.45,0.6],[0.45,0.6]].forEach(([x, z], i)=>{
     const pl = makeCropPlant(c, st, f.dead); pl.position.set(x, 0.1, z); pl.rotation.y = i * 1.3; P.add(pl);
+    if(f.bolt && !f.dead){ // a thin stalk with a pale seed head over each plant
+      const stalk = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.016, 0.5, 5), SEED_STALK_MAT); stalk.position.set(x + 0.05, 0.42, z); P.add(stalk);
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), SEED_HEAD_MAT); head.position.set(x + 0.05, 0.7, z); head.scale.set(1, 0.8, 1); P.add(head);
+    }
   });
 }
 function tillSoil(rec){
@@ -11176,10 +11269,13 @@ function waterPlot(t){
 }
 function harvestPlot(t){
   const f = t.farm, c = CROP[f.c];
-  const stars = cropStars(f), n = c.yield + (f.fz ? 1 : 0) + (Math.random() < luckLevel() * 0.04 ? 1 : 0);
-  const got = putBasket(c.k, n, stars === 3);
+  const bolted = !!f.bolt;
+  const stars = cropStars(f), n = Math.max(1, c.yield + (f.fz ? 1 : 0) + (Math.random() < luckLevel() * 0.04 ? 1 : 0) - (bolted ? 1 : 0));
+  const got = putBasket(c.k, n, stars === 3 && !bolted);
   let extra = "";
-  if(Math.random() < 0.6 + luckLevel() * 0.03){ const sn = 1 + (Math.random() < 0.3 ? 1 : 0); giveSeed(c.k, sn); extra = ` · ${c.name} 씨앗 ${sn}개`; }
+  if(bolted){ const sn = 2 + (Math.random() < 0.5 ? 1 : 0) + (Math.random() < luckLevel() * 0.05 ? 1 : 0); giveSeed(c.k, sn); extra = ` · 🌾 씨받이로 ${c.name} 씨앗 ${sn}개`; }
+  else if(Math.random() < 0.6 + luckLevel() * 0.03){ const sn = 1 + (Math.random() < 0.3 ? 1 : 0); giveSeed(c.k, sn); extra = ` · ${c.name} 씨앗 ${sn}개`; }
+  f.ra = 0; f.bolt = false;
   if(c.regrow){ f.g = (c.hours - c.regrow) * HOUR; }
   else { f.c = null; f.g = 0; f.fz = false; }
   f.dry = 0;
@@ -11235,6 +11331,8 @@ function stepFarm(dt){
         const upto = Math.min(now, f.w);
         const wetMs = upto > f.last ? (upto - Math.max(f.last, upto - (now - f.last))) : 0;
         if(wetMs > 0 && !t.birdOn) f.g = Math.min(c.hours * HOUR, f.g + wetMs * (f.fz ? 1.25 : 1));
+        // 씨받이: a ripe crop left standing for a real day flowers and sets seed
+        if(f.g >= c.hours * HOUR){ if(!f.ra) f.ra = now; else if(!f.bolt && now - f.ra >= SEED_BOLT_MS){ f.bolt = true; if(exReady && Math.abs(t.gx - playerState.gx) + Math.abs(t.gy - playerState.gy) < 8) toast(`🌾 ${c.name}${josaIGa(c.name)} 꽃대를 올리고 씨를 맺었어요. 지금 거두면 씨앗을 받아요`); } }
         // time spent dry while still growing counts against the second ★
         if(f.g < c.hours * HOUR) f.dry = (f.dry || 0) + Math.max(0, (now - f.last) - wetMs);
       }
@@ -11456,8 +11554,10 @@ function renderFarmPanel(){
     body.appendChild(fpNote(`거둔 작물이 종류별로 담겨요 · 종류마다 ${BASKET_CAP}개까지 · ★★★는 물을 제때 주고 퇴비까지 준 특상품이에요`));
     const ks = CROPS.filter(c=> basketHave(c.k) > 0);
     if(!ks.length) body.appendChild(fpNote("아직 비어 있어요. 🌱 밭에서 작물을 거두면 여기 담겨요."));
-    ks.forEach(c=> body.appendChild(fpRow(c.ico, `${c.name} ${basketHave(c.k)}개`, (basket[c.k + "*"] ? `★★★ ${basket[c.k + "*"]}개 · ` : "") + "하나를 먹을거리로 바꿀 수 있어요",
-      [["🍓로", (basket[c.k] || 0) > 0 && res.food < CARRY_CAP.food, ()=>{ if(gainRes("food", 1) > 0){ takeBasket(c.k, 1); updateResBar(); save(); } }]])));
+    ks.forEach(c=> body.appendChild(fpRow(c.ico, `${c.name} ${basketHave(c.k)}개`, (basket[c.k + "*"] ? `★★★ ${basket[c.k + "*"]}개 · ` : "") + (c.wild ? "하나를 먹을거리로 바꿀 수 있어요" : "먹을거리로 바꾸거나, 하나를 말려 씨앗을 받아요"),
+      [["🍓로", (basket[c.k] || 0) > 0 && res.food < CARRY_CAP.food, ()=>{ if(gainRes("food", 1) > 0){ takeBasket(c.k, 1); updateResBar(); save(); } }]].concat(c.wild ? [] : [["🌾 말리기", exReady && dryingList().length < DRY_SLOTS, ()=> startDrying(c)]]))));
+    if(exReady){ const dl = dryingList(); body.appendChild(fpNote(`🌾 씨앗 말리기 · 작물 하나를 채반에 펴 두면 이틀 뒤 씨앗 ${DRY_OUT}개가 나와요 · 채반 ${dl.length}/${DRY_SLOTS}`));
+      dl.forEach(d=>{ const c = CROP[d.k]; if(c) body.appendChild(fpRow("🌾", `${c.name} 말리는 중`, `약 ${Math.max(1, Math.ceil((d.until - now) / HOUR_MS))}시간 남았어요`, [])); }); }
     const gs = GOODS.filter(g=> goods[g.k] > 0);
     if(gs.length){ body.appendChild(fpNote("🏺 장독대에서 익힌 것")); gs.forEach(g=> body.appendChild(fpRow(g.ico, `${g.name} ${goods[g.k]}개`, g.note, []))); }
     if(compostBags > 0) body.appendChild(fpRow("🟫", `퇴비 ${compostBags}포대`, "🌱 밭 도구로 밭을 누르면 뿌릴 수 있어요", []));
@@ -11666,7 +11766,7 @@ function restoreLateBuilds(){
       tiles[b.gy][b.gx].built = true;
       if(b.type === "farm"){
         const f = b.f || {}, ft = tiles[b.gy][b.gx];
-        ft.farm = { c: CROP[f.c] ? f.c : null, g: Math.max(0, +f.g || 0), w: +f.w || 0, last: +f.last || Date.now(), dead: !!f.dead, made: +f.made || Date.now(), dry: Math.max(0, +f.dry || 0), fz: !!f.fz };
+        ft.farm = { c: CROP[f.c] ? f.c : null, g: Math.max(0, +f.g || 0), w: +f.w || 0, last: +f.last || Date.now(), dead: !!f.dead, made: +f.made || Date.now(), dry: Math.max(0, +f.dry || 0), fz: !!f.fz, ra: +f.ra || 0, bolt: !!f.bolt };
       }
       if(b.type === "cathouse"){
         const ct = tiles[b.gy][b.gx];
@@ -11885,6 +11985,7 @@ function buildThing(rec, type){
   updateResBar(); save();
 }
 function useCave(rec){
+  if(exReady){ openCaveInside(rec); return; }
   const t = now();
   if(t < rec.useAt){ toast("🕳️ 동굴 안이 조용해요. 조금 있다가 다시 와 봐요"); return; }
   rec.useAt = t + 40;
@@ -11896,6 +11997,191 @@ function useCave(rec){
   if(exReady) sfx("pick");
   toast(msg);
 }
+/* ---- 🧭 나침반 and the caves: learn '나침반 만들기' in the 🛠 craft tree and a small compass sits under the people
+   buttons. Its needle points to the nearest cave you have not been inside yet, and two hidden caves open up in the
+   far woods (they show when that ground is cleared). Inside a cave there are ore veins to work with the pickaxe:
+   stone, coal, iron, copper and now and then a crystal. A worked vein comes back on the real clock. ---- */
+const ORES = { coal:{ name:"석탄", ico:"⚫" }, iron:{ name:"철광석", ico:"🟤" }, copper:{ name:"구리 광석", ico:"🟠" }, crystal:{ name:"수정", ico:"💎" } };
+const VEIN_HOURS = 8;
+function oreBag(){ ex.ores = ex.ores || {}; return ex.ores; }
+function oreText(o){ return Object.keys(ORES).filter(k=> (o[k] | 0) > 0).map(k=> ORES[k].ico + ORES[k].name + " " + o[k]).join(" · "); }
+// costs may mix resources (wood, stone…) and ores
+function mixCanPay(c){ const ob = oreBag(); return Object.keys(c).every(k=> ORES[k] ? (ob[k] | 0) >= c[k] : res[k] >= c[k]); }
+function mixPay(c){ const ob = oreBag(); Object.keys(c).forEach(k=>{ if(ORES[k]) ob[k] = (ob[k] | 0) - c[k]; else res[k] -= c[k]; }); }
+function mixText(c){ return Object.keys(c).map(k=> (ORES[k] ? ORES[k].ico : RES_ICONS[k]) + c[k]).join(" "); }
+let hiddenCaves = [];
+function placeHiddenCaves(){
+  if(!craftKnows("compass") && !gmMode) return;
+  if(!hiddenCaves.length && ex && Array.isArray(ex.hiddenCaves) && ex.hiddenCaves.length) hiddenCaves = ex.hiddenCaves.map(h=> [h[0] | 0, h[1] | 0]);
+  if(!hiddenCaves.length){
+    const r = mulberry32(TERRAIN_SEED ^ 0xc0a5e), cand = [];
+    for(let gy=1; gy<GRID-1; gy++) for(let gx=1; gx<GRID-1; gx++){
+      if(chebyshev(gx, gy, CENTER, CENTER) < 6.5) continue;
+      if(REVEAL[gx + "," + gy]) continue;
+      const t = tiles[gy][gx]; if(!t || t.type === "water" || t.type === "cave" || t.type === "well") continue;
+      cand.push([gx, gy]);
+    }
+    for(let i=0; i<2 && cand.length; i++){
+      let pickI = (r() * cand.length) | 0, tries = 0;
+      while(tries++ < 40 && hiddenCaves.some(h=> chebyshev(h[0], h[1], cand[pickI][0], cand[pickI][1]) < 8)) pickI = (r() * cand.length) | 0;
+      hiddenCaves.push(cand[pickI]); cand.splice(pickI, 1);
+    }
+    if(ex){ ex.hiddenCaves = hiddenCaves.map(h=> h.slice()); saveEx(); }
+  }
+  let changed = false;
+  hiddenCaves.forEach(([gx, gy])=>{
+    REVEAL[gx + "," + gy] = "cave";
+    const t = tiles[gy][gx];
+    if(t && t.type !== "locked" && t.type !== "cave" && !t.build && !t.farm && t.type !== "house" && !(typeof houseAt === "function" && houseAt(gx, gy))){ createTile(gx, gy, "cave"); changed = true; }
+  });
+  if(changed) settleTerrain();
+}
+function cavesAll(){ const out = []; for(let gy=0; gy<GRID; gy++) for(let gx=0; gx<GRID; gx++){ const t = tiles[gy][gx]; if(t && t.type === "cave") out.push([gx, gy, true]); } hiddenCaves.forEach(([gx, gy])=>{ const t = tileAt(gx, gy); if(t && t.type === "locked") out.push([gx, gy, false]); }); return out; }
+function compassTarget(){
+  const seen = ex.cavesIn || {};
+  let best = null, bd = Infinity;
+  cavesAll().forEach(([gx, gy, open])=>{ if(seen[gx + "," + gy]) return; const w = tileToWorld(gx, gy), d = Math.hypot(w.x - playerState.pos.x, w.z - playerState.pos.z); if(d < bd){ bd = d; best = { gx, gy, w, open, d }; } });
+  return best;
+}
+let compassEl = null, compassT = 0;
+function stepCompass(dt){
+  const on = exReady && (craftKnows("compass") || gmMode) && !roomOpen && !closetOpen;
+  if(!compassEl){
+    if(!on) return;
+    compassEl = document.createElement("button"); compassEl.id = "compass"; compassEl.setAttribute("aria-label", "나침반");
+    compassEl.innerHTML = '<span class="cmp-ring">N</span><span class="cmp-needle"></span>';
+    compassEl.addEventListener("pointerdown", e=> e.stopPropagation());
+    compassEl.addEventListener("click", e=>{ e.stopPropagation(); const t = compassTarget();
+      if(!t){ toast("🧭 둘러볼 동굴을 모두 다녀왔어요"); return; }
+      toast(t.open ? `🧭 바늘 쪽으로 ${Math.max(1, Math.round(t.d / TILE))}칸쯤 가면 동굴이 있어요` : `🧭 바늘 쪽 숲 속 ${Math.max(1, Math.round(t.d / TILE))}칸쯤에 동굴이 숨어 있어요. 그 숲을 헤치면 나와요`); });
+    document.body.appendChild(compassEl);
+    placeHiddenCaves();
+  }
+  compassEl.style.display = on ? "flex" : "none";
+  if(!on) return;
+  compassT -= dt; if(compassT > 0) return; compassT = 0.1;
+  const t = compassTarget(), nd = compassEl.lastChild;
+  if(!t){ nd.style.opacity = 0.3; return; }
+  nd.style.opacity = 1;
+  const vx = t.w.x - playerState.pos.x, vz = t.w.z - playerState.pos.z;
+  const rx = Math.cos(camYaw), rz = -Math.sin(camYaw), fx = -Math.sin(camYaw), fz = -Math.cos(camYaw);
+  const ang = Math.atan2(vx * rx + vz * rz, vx * fx + vz * fz);
+  nd.style.transform = `rotate(${ang}rad)`;
+}
+// inside a cave: six ore veins, each worked with three pickaxe blows
+let caveIn = null;
+function caveVeins(gx, gy){
+  const key = gx + "," + gy, r = mulberry32(TERRAIN_SEED ^ (gx * 73856093) ^ (gy * 19349663));
+  ex.caveVeins = ex.caveVeins || {};
+  const st = ex.caveVeins[key] = ex.caveVeins[key] || {};
+  const kinds = ["stone", "stone", "coal", "iron", "copper", "crystal"];
+  return kinds.map((k, i)=>({ i, kind: i === 5 ? (r() < 0.5 ? "crystal" : "iron") : k, readyAt: st[i] || 0, x: 8 + (i % 3) * 30 + r() * 10, y: 12 + Math.floor(i / 3) * 46 + r() * 4 }));
+}
+function openCaveInside(rec){
+  ex.cavesIn = ex.cavesIn || {}; const key = rec.gx + "," + rec.gy;
+  if(!ex.cavesIn[key]){ ex.cavesIn[key] = dayKey(); saveEx(); }
+  caveIn = { gx: rec.gx, gy: rec.gy, hits:{} };
+  let el = document.getElementById("cavein");
+  if(!el){
+    el = document.createElement("div"); el.id = "cavein";
+    el.innerHTML = '<div class="closet-head"><b>🕳️ 동굴 안</b><button class="closet-close" id="cavein-close">나가기</button></div><div id="cavein-body"></div>';
+    document.body.appendChild(el);
+    el.addEventListener("pointerdown", e=> e.stopPropagation());
+    document.getElementById("cavein-close").addEventListener("click", closeCaveInside);
+  }
+  el.style.display = "block";
+  renderCaveInside();
+}
+function closeCaveInside(){ caveIn = null; const el = document.getElementById("cavein"); if(el) el.style.display = "none"; }
+function renderCaveInside(){
+  if(!caveIn) return;
+  const body = document.getElementById("cavein-body"); body.innerHTML = "";
+  const note = document.createElement("div"); note.className = "set-note";
+  note.textContent = "곡괭이로 광맥을 세 번 두드리면 캘 수 있어요. 캔 자리는 " + VEIN_HOURS + "시간쯤 지나면 다시 차올라요.";
+  body.appendChild(note);
+  const wall = document.createElement("div"); wall.className = "cave-wall";
+  caveVeins(caveIn.gx, caveIn.gy).forEach(v=>{
+    const b = document.createElement("button"); b.className = "vein";
+    const ready = Date.now() >= v.readyAt, ico = v.kind === "stone" ? "🪨" : ORES[v.kind].ico;
+    const hits = caveIn.hits[v.i] || 0;
+    b.style.left = v.x + "%"; b.style.top = v.y + "%";
+    b.innerHTML = ready ? `<span class="vi">${ico}</span><span class="vh">${"●".repeat(3 - hits)}${"○".repeat(hits)}</span>` : `<span class="vi dim">⛏️</span><span class="vh wait">${Math.max(1, Math.ceil((v.readyAt - Date.now()) / 3600000))}시간 뒤</span>`;
+    b.disabled = !ready;
+    b.addEventListener("click", ()=> hitVein(v, b));
+    wall.appendChild(b);
+  });
+  body.appendChild(wall);
+  const have = document.createElement("div"); have.className = "set-note";
+  const t = oreText(oreBag());
+  have.textContent = t ? "가진 광석: " + t : "아직 가진 광석이 없어요.";
+  body.appendChild(have);
+}
+function hitVein(v, b){
+  if(Date.now() < v.readyAt) return;
+  const h = (caveIn.hits[v.i] || 0) + 1; caveIn.hits[v.i] = h;
+  if(exReady) sfx("stone"); buzz(14);
+  b.classList.remove("shake"); void b.offsetWidth; b.classList.add("shake");
+  addWork(1);
+  if(h < 3){ renderCaveInside(); return; }
+  caveIn.hits[v.i] = 0;
+  ex.caveVeins[caveIn.gx + "," + caveIn.gy][v.i] = Date.now() + VEIN_HOURS * 3600000 * rand(0.85, 1.2);
+  let msg;
+  if(v.kind === "stone"){ const got = gainRes("stone", 2 + ((Math.random() * 2) | 0)); msg = got > 0 ? `🪨 돌 ${got}개를 캤어요` : "🪨 돌 창고가 가득 찼어요"; }
+  else { const ob = oreBag(), n = v.kind === "crystal" ? 1 : 1 + (Math.random() < 0.35 ? 1 : 0); ob[v.kind] = (ob[v.kind] | 0) + n; msg = `${ORES[v.kind].ico} ${ORES[v.kind].name} ${n}개를 캤어요`; }
+  if(Math.random() < 0.04 + luckLevel() * 0.02){ const ob = oreBag(); ob.crystal = (ob.crystal | 0) + 1; msg += " · 💎 바위 틈에서 수정이 반짝였어요!"; }
+  saveEx(); save(); updateResBar(); craftXp(1);
+  toast(msg);
+  renderCaveInside();
+}
+// 🪡 옷 짓기: sewing clothes and shoes from what the caves and the fields give, on the real clock
+const SEW = [
+  { id:"caver", name:"⛏️ 동굴 탐험가 옷", kind:"outfit", need:{ iron:3, copper:2, coal:2, wood:4 }, mins:30, note:"등불 달린 안전모와 튼튼한 작업복 한 벌" },
+  { id:"copperboots", name:"🟠 구리 장화", kind:"shoes", hex:0xb87333, need:{ copper:3, wood:1 }, mins:15, note:"구리 장식을 단 반짝이는 장화" },
+  { id:"crystalshoes", name:"💎 수정 구두", kind:"shoes", hex:0xcdeeff, need:{ crystal:1, copper:1 }, mins:20, note:"수정 가루로 물들인 하늘빛 구두" },
+  { id:"nightcape", name:"🌌 밤하늘 망토", kind:"cape", hex:0x2a3358, need:{ coal:3, crystal:1 }, mins:25, note:"석탄 빛 바탕에 수정 별을 박은 망토 색" },
+];
+// 🌾 seed drying, a cat's seed gift and seeds in a letter: more ways to come by seeds, all on real time
+const DRY_SLOTS = 3, DRY_OUT = 3, DRY_MS = 48 * 3600 * 1000;
+function dryingList(){ ex.drying = Array.isArray(ex.drying) ? ex.drying : []; return ex.drying; }
+function startDrying(c){
+  const dl = dryingList();
+  if(dl.length >= DRY_SLOTS){ toast(`🌾 채반이 모두 찼어요 (${DRY_SLOTS}개)`); return; }
+  if(basketHave(c.k) <= 0) return;
+  takeBasket(c.k, 1); dl.push({ k:c.k, until: Date.now() + DRY_MS }); saveEx(); save();
+  if(exReady) sfx("pick");
+  toast(`🌾 ${c.name} 하나를 채반에 펴 두었어요. 이틀 뒤 씨앗 ${DRY_OUT}개를 받아요`);
+  if(farmPanelOpen) renderFarmPanel();
+}
+function stepDrying(){
+  const dl = ex && Array.isArray(ex.drying) ? ex.drying : null;
+  if(!dl || !dl.length) return;
+  const now = Date.now(), done = dl.filter(d=> now >= d.until);
+  if(!done.length) return;
+  ex.drying = dl.filter(d=> now < d.until);
+  done.forEach(d=>{ const c = CROP[d.k]; if(c){ giveSeed(c.k, DRY_OUT); toast(`🌾 채반의 ${c.name}${josaIGa(c.name)} 바싹 말라 씨앗 ${DRY_OUT}개가 나왔어요`); } });
+  saveEx(); save(); if(farmPanelOpen) renderFarmPanel();
+}
+function seedPickFor(r){ const ins = inSeasonCrops(); return ins.length ? ins[Math.floor((r || Math.random)() * ins.length)] : null; }
+function sewMade(id){ return gmMode || !!(ex && ex.made && ex.made[id]); }
+function stepSewing(){
+  const s = ex && ex.sewing;
+  if(!s || Date.now() < s.until) return;
+  ex.sewing = null; ex.made = ex.made || {}; ex.made[s.id] = dayKey(); saveEx();
+  const it = SEW.find(x=> x.id === s.id);
+  if(it){ toast(`🪡 ${it.name}을 다 지었어요! 👕 옷장에서 골라 입어요`); buzz([30, 60, 30]); if(exReady) sfx("level"); }
+  if(closetOpen) renderCloset();
+}
+function startSewing(it){
+  if(!(craftKnows("tailor") || gmMode)){ toast("🛠️ 공예에서 '옷 짓기'를 먼저 익혀요"); return; }
+  if(ex.sewing){ toast("한 번에 한 벌씩 지어요. 지금 짓는 옷이 끝나면 이어서 해요"); return; }
+  if(sewMade(it.id)){ toast("이미 지어 둔 옷이에요"); return; }
+  if(!mixCanPay(it.need)){ toast(`재료가 모자라요 (${mixText(it.need)})`); return; }
+  mixPay(it.need); ex.sewing = { id: it.id, until: Date.now() + it.mins * 60000 }; saveEx(); save(); updateResBar();
+  toast(`🪡 ${it.name}을 짓기 시작했어요. 약 ${it.mins}분 걸려요`);
+  if(exReady) sfx("hammer");
+  if(closetOpen) renderCloset();
+}
+
 const wellPulls = [];
 function useWell(rec){
   const t = now();
@@ -15925,6 +16211,8 @@ function stepPlayer(dt){
   stepGather(dt);
   stepWild(dt);
   stepRiver(dt);
+  stepCompass(dt);
+  if(exReady){ stepSewing(); stepDrying(); }
   stepLandView(dt);
   const joySteer = joyStep(dt);
   if(joySteer){}
@@ -16166,6 +16454,19 @@ function endHousewarming(){
   if(exReady) saveEx();
   updateResBar(); save();
 }
+// only a cat with business comes along: one that has an order up on the 📋 board, or today's guest.
+// Every other friend wanders about the village on its own, which looks lovelier and keeps the path clear.
+function catBusiness(a){
+  if(!a || a.def.key !== "cat") return false;
+  if(a.guest) return true;
+  const nm = a.def.name.replace(/ 코숏$/, ""), now = Date.now();
+  return typeof orders !== "undefined" && Array.isArray(orders) && orders.some(o=> o && o.from && o.from.indexOf(nm) >= 0 && o.due > now);
+}
+function catFollows(a){
+  const f = catBusiness(a);
+  if(f !== !!a.biz){ a.biz = f; if(f) try{ spawnFloatText(a.pos, "📋", "#fff6dc"); }catch(e){} a.via = null; a.nextMove = rand(0.5, 2); if(!f){ const w = worldToTile(a.pos.x, a.pos.z); a.gx = w.gx; a.gy = w.gy; a.target.copy(a.pos); } }
+  return f;
+}
 function stepAnimals(dt){
   let followIdx = 0;
   stepHousewarming(dt);
@@ -16200,7 +16501,7 @@ function stepAnimals(dt){
       a.target.set(j.x, 0, j.z);
       maxV = j.kind === "chase" ? gait.fv * 1.3 : gait.v;
       if(Date.now() > j.until || Math.hypot(playerState.pos.x - a.pos.x, playerState.pos.z - a.pos.z) > 11) a.farmJob = null;
-    } else if(a.befriended){
+    } else if(a.befriended && catFollows(a)){
       // follow the player loosely, each friend keeping its own spot in a fan behind them
       const ang = player.rotation.y + Math.PI + (followIdx - 1.5) * 0.55;
       followIdx++;
@@ -17009,7 +17310,11 @@ function exOpenDrift(){
     const dsh = avail[Math.floor(r() * avail.length)];
     dishes[dsh.k] = Math.min(9, dishes[dsh.k] + 1);
     toast(`🍾 병 속에서 ${dsh.ico} ${dsh.name}${josaEulReul(dsh.name)} 찾았어요`);
-  } else if(roll < 0.52){
+  } else if(roll < 0.7 && seedPickFor(r)){
+    const sc = seedPickFor(r), n = 2 + (r() < 0.4 ? 1 : 0);
+    giveSeed(sc.k, n); spawnFloatText(w, "🌱", "#e6f6c8");
+    toast(`🍾 병 속에 ${sc.name} 씨앗 ${n}개가 담긴 작은 봉투가 있었어요`);
+  } else if(roll < 0.8){
     reviveOrchid(1);
     toast("🍾 병 속에 난초 씨앗이 들어 있었어요. 마을에 심었더니 바로 피었어요 🌸");
   } else {
@@ -17094,7 +17399,7 @@ function stageOf(a){
     return { n:2, label:"졸졸 따라오고 싶어 해요" };
   }
   const b = a.prof ? a.prof.bond : 0;
-  if(b < 40) return { n:3, label:"친구 · 따라다녀요" };
+  if(b < 40) return { n:3, label:"친구 · 반갑게 다가와요 (📋 주문이 있으면 따라와요)" };
   if(b < 70) return { n:4, label:"단짝 · 가끔 선물을 물어 와요" };
   return { n:5, label:"가족 · 밤이면 집 처마 밑에 놀러 와요" };
 }
@@ -17264,7 +17569,8 @@ function exOpenLetter(pick){
   const l = pick && !pick.read ? pick : null;
   if(!l) return;
   const fromName = PERSON_NAMES[l.from];
-  const giftTxt = l.gift === "flower" ? " · 함께 온 선물: 🌸 난초 한 포기" : (l.gift === "jam" ? " · 함께 온 선물: 🫙 베리잼" : "");
+  const sg = String(l.gift || "").split(":"), seedGift = sg[0] === "seed" && CROP[sg[1]] ? { k:sg[1], n: Math.max(1, sg[2] | 0) } : null;
+  const giftTxt = l.gift === "flower" ? " · 함께 온 선물: 🌸 난초 한 포기" : (l.gift === "jam" ? " · 함께 온 선물: 🫙 베리잼" : (seedGift ? ` · 함께 온 선물: 🌱 ${CROP[seedGift.k].name} 씨앗 ${seedGift.n}개` : ""));
   showPanel({
     title: `💌 ${fromName}${josaIGa(fromName)} 남긴 편지`,
     body: `${l.text}${giftTxt} (${l.day})`,
@@ -17273,6 +17579,7 @@ function exOpenLetter(pick){
       l.read = true;
       if(l.gift === "flower") reviveOrchid(1);
       if(l.gift === "jam"){ dishes.jam = Math.min(9, dishes.jam + 1); updateResBar(); save(); }
+      if(seedGift){ giveSeed(seedGift.k, seedGift.n); save(); }
       saveEx();
       sfx("get");
       try{ if(journalOpen) renderJournal(); }catch(e){}
@@ -17285,6 +17592,11 @@ function sendLetter(text, gift){
   if(gift === "jam"){
     if(res.food < 3){ toast("베리잼을 만들 베리가 3개 필요해요"); return false; }
     res.food -= 3; updateResBar(); save();
+  }
+  if(gift && gift.indexOf("seed:") === 0){
+    const k = gift.slice(5), n = Math.min(3, farmSeeds[k] || 0);
+    if(!CROP[k] || n <= 0){ toast("나눌 씨앗이 없어요"); return false; }
+    farmSeeds[k] -= n; gift = "seed:" + k + ":" + n; save();
   }
   const from = sharedMode ? myPerson() : currentAvatar;
   const to = from === "a" ? "b" : "a";
@@ -17610,7 +17922,8 @@ function renderJournal(){
     body.appendChild(ta);
     let gift = "";
     const gifts = el("div", "chips");
-    [["", "선물 없이"], ["flower", "🌸 난초 한 포기"], ["jam", "🫙 베리잼 (베리 3)"]].forEach(([k, lab])=>{
+    { const top = CROPS.filter(c=> (farmSeeds[c.k] || 0) > 0).sort((x, y)=> farmSeeds[y.k] - farmSeeds[x.k]).slice(0, 2); var giftOpts = [["", "선물 없이"], ["flower", "🌸 난초 한 포기"], ["jam", "🫙 베리잼 (베리 3)"]].concat(top.map(c=> ["seed:" + c.k, `🌱 ${c.name} 씨앗 ${Math.min(3, farmSeeds[c.k])}개`])); }
+    giftOpts.forEach(([k, lab])=>{
       const b = txt("button", "chip" + (k === gift ? " on" : ""), lab);
       b.addEventListener("click", ()=>{ gift = k; [...gifts.children].forEach(c=> c.classList.toggle("on", c === b)); });
       gifts.appendChild(b);
@@ -17673,6 +17986,10 @@ function renderJournal(){
       section(body, `🌊 강 물고기 ${Object.keys(rd).length}/${RIVER_FISH.length}`);
       if(!riverGroup){ body.appendChild(txt("div", "room-note", `레벨 ${RIVER_LEVEL}이 넘고 마을 동쪽 끝까지 땅을 열면, 그 너머에서 강을 찾을 수 있어요.`)); }
       else RIVER_FISH.forEach(f=> body.appendChild(row(rd[f.n] ? "🐟" : "❔", rd[f.n] ? `${f.n} ${rd[f.n]}마리` : "???", rd[f.n] ? f.note : "동쪽 끝 땅에서 강을 바라보고 낚시해 보세요"))); }
+    { const ob = ex.ores || {}, seen = Object.keys(ex.cavesIn || {}).length;
+      section(body, `⛏️ 동굴과 광석 · 다녀온 동굴 ${seen}곳`);
+      const t = oreText(ob);
+      body.appendChild(txt("div", "room-note", t ? t : (craftKnows("compass") || gmMode ? "동굴에 들어가 곡괭이로 광맥을 두드려 보세요. 🧭 나침반 바늘이 가까운 동굴을 가리켜요." : "🛠️ 공예에서 '나침반 만들기'를 익히면 숨은 동굴 두 곳이 생겨요. 지금 있는 동굴에서도 광석을 캘 수 있어요."))); }
     section(body, "📷 앨범");
     if(!album.length) body.appendChild(txt("div", "room-note", "고양이를 탭해서 사진 찍기를 누르면 여기에 모여요."));
     else {
@@ -17847,12 +18164,20 @@ function stepExtras(dt){
     if(pals.length){
       const a = pick(pals);
       const gifts = [["wood", 2, "나뭇가지"], ["stone", 2, "반짝이는 조약돌"], ["food", 2, "산딸기"], ["fish", 1, "작은 물고기"]];
+      const sc = a.prof.bond >= 55 && farmStarted && Math.random() < 0.3 ? seedPickFor() : null;
+      if(sc){
+        const n = 1 + (Math.random() < 0.35 ? 1 : 0); giveSeed(sc.k, n);
+        spawnFloatText(a.pos, "🌱", "#e6f6c8");
+        toast(`🎁 ${petName(a)}${josaIGa(petName(a))} 풀숲에서 ${sc.name} 씨앗 ${n}개를 물어 왔어요`);
+        sfx("get"); save();
+      } else {
       const g = pick(gifts);
       exCounting = false; const got = gainRes(g[0], g[1]); exCounting = true;
       if(got > 0){
         spawnFloatText(a.pos, "🎁", "#fff2c2");
         toast(`🎁 ${petName(a)}${josaIGa(petName(a))} ${g[2]}${josaEulReul(g[2])} 물어 왔어요`);
         sfx("get"); updateResBar(); save();
+      }
       }
     }
   }
@@ -18261,7 +18586,7 @@ function tgChip(on){
     c.addEventListener("click", ()=> tgApplyNow());
     document.body.appendChild(c);
   }
-  c.textContent = "🔄 함께 마을 소식이 왔어요 · 눌러서 받기";
+  c.textContent = "🏡 새 소식 · 눌러서 보기";
   c.style.display = on ? "block" : "none";
   if(on && typeof fitHud === "function") fitHud();
 }
@@ -18317,19 +18642,32 @@ async function tgSync(apply){
     tgSetPushed(P ? L : M);
     tgLastAt = Date.now(); tgState = "on";
     tgPending = tgEq(M, L) ? null : M;
+    // the loop breaker: if this is the very same news we already took in (and the reload did not make the
+    // two the same, because the game tidies some values when it loads), this phone's tidied copy becomes the
+    // shared one, so the news chip does not come back again and again
+    if(tgPending && !clash.length){
+      let last = null; try{ last = JSON.parse(sessionStorage.getItem("tg:applied") || "null"); }catch(e){}
+      if(last && last.h === tgHash(tgPending) && Date.now() - last.at < 30 * 60000){
+        await tgPush(L, (tgRev | 0) + 1); tgSetPushed(L); tgPending = null;
+        try{ sessionStorage.removeItem("tg:applied"); }catch(e){}
+      }
+    }
     if(clash.length && tgPending){
       // show the village as it really is right away, so nobody keeps building on a spot that is taken
       const other = PERSON_NAMES[myPerson() === "a" ? "b" : "a"];
       try{ sessionStorage.setItem("tg:clash", `🏡 같은 자리에 ${other}${josaIGa(other)} 먼저 지었어요. 내가 지은 ${[...new Set(clash)].join(", ")}${josaEunNeun([...new Set(clash)].slice(-1)[0])} 거두고 쓴 재료를 돌려받았어요`); }catch(e){}
       apply = true;
     }
-    if(tgPending && (apply || !P)){ tgWriteLocal(tgPending); tgSetPushed(tgPending); tgPending = null; tgBusy = false; tgReload(); return; }
+    if(tgPending && P && !clash.length && __nlSoft(L, tgPending)){ tgSetPushed(tgPending); tgPending = null; }   // 웹판: 새로 고침 없이 반영
+    if(tgPending && (apply || !P)){ try{ sessionStorage.setItem("tg:applied", JSON.stringify({ h: tgHash(tgPending), at: Date.now() })); }catch(e){}
+      tgWriteLocal(tgPending); tgSetPushed(tgPending); tgPending = null; tgBusy = false; tgReload(); return; }
     tgChip(!!tgPending);
     if(apply) toast("🏡 함께 마을을 맞췄어요");
   }catch(e){ tgState = "off"; if(apply) toast("함께 마을을 맞추지 못했어요. 이 휴대폰에는 잘 저장돼 있어요"); }
   tgBusy = false;
 }
 function tgApplyNow(){ tgChip(false); tgSync(true); }
+function tgHash(o){ const str = JSON.stringify(o); let h = 2166136261; for(let i=0;i<str.length;i++){ h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36) + ":" + str.length; }
 async function tgBoot(){
   // who is this? the page's owner (미르) gets the developer section and plays 미르; anyone else plays 난초
   try{
@@ -18413,6 +18751,57 @@ window.__nanchoGame = {
   sync(){ return tgSync(false); }, toast(m){ toast(m); },
   remote(fn){ const r = Math.random; __nlRemote = true; Math.random = ()=> 0.999; try{ return fn(); } finally{ Math.random = r; __nlRemote = false; } }
 };
+
+// ---- 웹판: 함께 마을 소식을 새로 고침 없이 반영 (tools/build.py가 넣음) ----
+function __nlSoft(L, M){
+  try{
+    const S = "woodland-demo-save-v1", E = "woodland-demo-extra-v1";
+    const keysOf = (a, b)=> [...new Set([...Object.keys(a || {}), ...Object.keys(b || {})])];
+    for(const k of keysOf(L, M)) if(k !== S && k !== E && !tgEq(L[k], M[k])) return false;
+    const ls = L[S] || {}, ms = M[S] || {}, le = L[E] || {}, me = M[E] || {};
+    const ADD_S = { res:1, stash:1, dishes:1, xp:1 }, SAME_S = { friendCount:1, level:1 };
+    for(const k of keysOf(ls, ms)) if(!tgEq(ls[k], ms[k]) && !ADD_S[k] && !SAME_S[k] && k !== "farm" && k !== "fell") return false;
+    // 상대 화면에서 다시 보여 준 나무 베기는 그루터기 시각만 조금 달라요: 둘 다 벤 자리면 상대 값으로 맞춰요
+    const lfe = ls.fell || {}, mfe = ms.fell || {}, fellKeys = keysOf(lfe, mfe).filter(k=> !tgEq(lfe[k], mfe[k]));
+    for(const k of fellKeys){ const i = +k, v = mfe[k], t = i >= 0 && i < GRID * GRID ? tiles[(i / GRID) | 0][i % GRID] : null;
+      if(!lfe[k] || !Array.isArray(v) || typeof v[0] !== "number" || !t || t.type !== "grass" || !t.fellAt) return false; }
+    if(levelFromXp(+ms.xp || 0) !== levelFromXp(+ls.xp || 0) || (ms.level | 0) !== (ls.level | 0) || (ms.level | 0) !== level) return false;
+    const lf = ls.farm, mf = ms.farm, farmDiff = !tgEq(lf, mf);
+    const ADD_F = { basket:1, goods:1, compost:1, done:1 }, SET_F = { seeds:1, orders:1, next:1, can:1, started:1 };
+    if(farmDiff){
+      if(!lateRestored || !lf || !mf || typeof lf !== "object" || typeof mf !== "object") return false;
+      for(const k of keysOf(lf, mf)) if(!tgEq(lf[k], mf[k]) && !ADD_F[k] && !SET_F[k]) return false;
+    }
+    const SET_E = { ores:1, cavesIn:1, made:1, quest:1, pets:1, fishDex:1, story:1, letters:1, toolLevel:1, orchids:1, lastDay:1, treat:1, riverDex:1, babyStars:1, dex:1, dexDone:1, todayFish:1 }, OWN_E = { sound:1, introDone:1 };
+    const exKeys = keysOf(le, me).filter(k=> !tgEq(le[k], me[k]) && !OWN_E[k]);
+    for(const k of exKeys) if(!SET_E[k] || !tgEq(ex[k], le[k])) return false;   // 그 사이 이 기기에서도 바뀌었으면 새로 고침으로
+    const farmNow = { seeds:farmSeeds, orders, next:orderNext, can:farmCan, started:farmStarted };
+    if(farmDiff) for(const k in SET_F) if(!tgEq(lf[k], mf[k]) && !tgEq(farmNow[k], lf[k])) return false;
+    // 여기서부터 반영: 쌓이는 수는 차이만큼 더하고, 나머지는 상대가 바꾼 값으로
+    const addNum = (obj, a, b)=> keysOf(a, b).forEach(k=>{ const d = (+(b || {})[k] || 0) - (+(a || {})[k] || 0); if(d) obj[k] = (+obj[k] || 0) + d; });
+    addNum(res, ls.res, ms.res); addNum(stash, ls.stash, ms.stash); addNum(dishes, ls.dishes, ms.dishes);
+    if(!tgEq(ls.xp, ms.xp)) villageXp += (+ms.xp || 0) - (+ls.xp || 0);
+    if(farmDiff){
+      addNum(basket, lf.basket, mf.basket); addNum(goods, lf.goods, mf.goods);
+      if(!tgEq(lf.compost, mf.compost)) compostBags = Math.max(0, compostBags + ((mf.compost | 0) - (lf.compost | 0)));
+      if(!tgEq(lf.done, mf.done)) ordersDone = Math.max(0, ordersDone + ((mf.done | 0) - (lf.done | 0)));
+      const cl = v=> v === undefined ? v : JSON.parse(JSON.stringify(v));
+      if(!tgEq(lf.seeds, mf.seeds)) farmSeeds = cl(mf.seeds) || {};
+      if(!tgEq(lf.orders, mf.orders)) orders = cl(mf.orders) || [];
+      if(!tgEq(lf.next, mf.next) && typeof mf.next === "number") orderNext = mf.next;
+      if(!tgEq(lf.can, mf.can) && typeof mf.can === "number") farmCan = mf.can;
+      if(!tgEq(lf.started, mf.started)) farmStarted = !!mf.started;
+    }
+    fellKeys.forEach(k=>{ const i = +k, v = mfe[k], t = tiles[(i / GRID) | 0][i % GRID]; t.fellAt = v[0]; t.fellGrow = !!v[1]; t.fellJit = (v[2] | 0) * 60000; t.fellFast = !!v[3]; t.treeStage = null; });
+    exKeys.forEach(k=>{ ex[k] = me[k] === undefined ? undefined : JSON.parse(JSON.stringify(me[k])); });
+    try{ save(); saveEx(); }catch(e){}
+    try{ updateResBar(); }catch(e){}
+    try{ refreshQuestChip(); }catch(e){}
+    try{ if(journalOpen) renderJournal(); }catch(e){}
+    if(exKeys.indexOf("letters") >= 0) setTimeout(()=>{ try{ exCheckLetters(); }catch(e){} }, 600);
+    return true;
+  }catch(e){ return false; }
+}
 
 animate();
 

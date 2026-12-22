@@ -143,6 +143,80 @@ elif "exUnreadLetters" in inner:
 else:
     print("주의: 편지 알림 자리를 찾지 못해 그대로 두었어요")
 
+# 3-4) 함께 마을 소식 (미르 요청 12월 22일): 상대가 저장할 때마다 '소식이 왔어요'가 뜨고, 누르면 페이지를
+#      새로 고침하던 것을 바꿔요. 자원·경험치·부탁·도감처럼 화면을 다시 만들 필요 없는 소식은 새로 고침 없이
+#      바로 반영하고, 집·밭·땅처럼 다시 그려야 하는 소식만 작은 알림으로 한 번 보여 줘요.
+SOFT_AT = "    if(tgPending && (apply || !P)){"
+SOFT_FN = """
+// ---- 웹판: 함께 마을 소식을 새로 고침 없이 반영 (tools/build.py가 넣음) ----
+function __nlSoft(L, M){
+  try{
+    const S = "woodland-demo-save-v1", E = "woodland-demo-extra-v1";
+    const keysOf = (a, b)=> [...new Set([...Object.keys(a || {}), ...Object.keys(b || {})])];
+    for(const k of keysOf(L, M)) if(k !== S && k !== E && !tgEq(L[k], M[k])) return false;
+    const ls = L[S] || {}, ms = M[S] || {}, le = L[E] || {}, me = M[E] || {};
+    const ADD_S = { res:1, stash:1, dishes:1, xp:1 }, SAME_S = { friendCount:1, level:1 };
+    for(const k of keysOf(ls, ms)) if(!tgEq(ls[k], ms[k]) && !ADD_S[k] && !SAME_S[k] && k !== "farm" && k !== "fell") return false;
+    // 상대 화면에서 다시 보여 준 나무 베기는 그루터기 시각만 조금 달라요: 둘 다 벤 자리면 상대 값으로 맞춰요
+    const lfe = ls.fell || {}, mfe = ms.fell || {}, fellKeys = keysOf(lfe, mfe).filter(k=> !tgEq(lfe[k], mfe[k]));
+    for(const k of fellKeys){ const i = +k, v = mfe[k], t = i >= 0 && i < GRID * GRID ? tiles[(i / GRID) | 0][i % GRID] : null;
+      if(!lfe[k] || !Array.isArray(v) || typeof v[0] !== "number" || !t || t.type !== "grass" || !t.fellAt) return false; }
+    if(levelFromXp(+ms.xp || 0) !== levelFromXp(+ls.xp || 0) || (ms.level | 0) !== (ls.level | 0) || (ms.level | 0) !== level) return false;
+    const lf = ls.farm, mf = ms.farm, farmDiff = !tgEq(lf, mf);
+    const ADD_F = { basket:1, goods:1, compost:1, done:1 }, SET_F = { seeds:1, orders:1, next:1, can:1, started:1 };
+    if(farmDiff){
+      if(!lateRestored || !lf || !mf || typeof lf !== "object" || typeof mf !== "object") return false;
+      for(const k of keysOf(lf, mf)) if(!tgEq(lf[k], mf[k]) && !ADD_F[k] && !SET_F[k]) return false;
+    }
+    const SET_E = { ores:1, cavesIn:1, made:1, quest:1, pets:1, fishDex:1, story:1, letters:1, toolLevel:1, orchids:1, lastDay:1, treat:1, riverDex:1, babyStars:1, dex:1, dexDone:1, todayFish:1 }, OWN_E = { sound:1, introDone:1 };
+    const exKeys = keysOf(le, me).filter(k=> !tgEq(le[k], me[k]) && !OWN_E[k]);
+    for(const k of exKeys) if(!SET_E[k] || !tgEq(ex[k], le[k])) return false;   // 그 사이 이 기기에서도 바뀌었으면 새로 고침으로
+    const farmNow = { seeds:farmSeeds, orders, next:orderNext, can:farmCan, started:farmStarted };
+    if(farmDiff) for(const k in SET_F) if(!tgEq(lf[k], mf[k]) && !tgEq(farmNow[k], lf[k])) return false;
+    // 여기서부터 반영: 쌓이는 수는 차이만큼 더하고, 나머지는 상대가 바꾼 값으로
+    const addNum = (obj, a, b)=> keysOf(a, b).forEach(k=>{ const d = (+(b || {})[k] || 0) - (+(a || {})[k] || 0); if(d) obj[k] = (+obj[k] || 0) + d; });
+    addNum(res, ls.res, ms.res); addNum(stash, ls.stash, ms.stash); addNum(dishes, ls.dishes, ms.dishes);
+    if(!tgEq(ls.xp, ms.xp)) villageXp += (+ms.xp || 0) - (+ls.xp || 0);
+    if(farmDiff){
+      addNum(basket, lf.basket, mf.basket); addNum(goods, lf.goods, mf.goods);
+      if(!tgEq(lf.compost, mf.compost)) compostBags = Math.max(0, compostBags + ((mf.compost | 0) - (lf.compost | 0)));
+      if(!tgEq(lf.done, mf.done)) ordersDone = Math.max(0, ordersDone + ((mf.done | 0) - (lf.done | 0)));
+      const cl = v=> v === undefined ? v : JSON.parse(JSON.stringify(v));
+      if(!tgEq(lf.seeds, mf.seeds)) farmSeeds = cl(mf.seeds) || {};
+      if(!tgEq(lf.orders, mf.orders)) orders = cl(mf.orders) || [];
+      if(!tgEq(lf.next, mf.next) && typeof mf.next === "number") orderNext = mf.next;
+      if(!tgEq(lf.can, mf.can) && typeof mf.can === "number") farmCan = mf.can;
+      if(!tgEq(lf.started, mf.started)) farmStarted = !!mf.started;
+    }
+    fellKeys.forEach(k=>{ const i = +k, v = mfe[k], t = tiles[(i / GRID) | 0][i % GRID]; t.fellAt = v[0]; t.fellGrow = !!v[1]; t.fellJit = (v[2] | 0) * 60000; t.fellFast = !!v[3]; t.treeStage = null; });
+    exKeys.forEach(k=>{ ex[k] = me[k] === undefined ? undefined : JSON.parse(JSON.stringify(me[k])); });
+    try{ save(); saveEx(); }catch(e){}
+    try{ updateResBar(); }catch(e){}
+    try{ refreshQuestChip(); }catch(e){}
+    try{ if(journalOpen) renderJournal(); }catch(e){}
+    if(exKeys.indexOf("letters") >= 0) setTimeout(()=>{ try{ exCheckLetters(); }catch(e){} }, 600);
+    return true;
+  }catch(e){ return false; }
+}
+"""
+if "function __nlSoft(" not in inner and inner.count(SOFT_AT) == 1 and inner.count("\nanimate();\n") == 1 and "lateRestored" in inner:
+    inner = inner.replace(SOFT_AT, "    if(tgPending && P && !clash.length && __nlSoft(L, tgPending)){ tgSetPushed(tgPending); tgPending = null; }   // 웹판: 새로 고침 없이 반영\n" + SOFT_AT, 1)
+    inner = inner.replace("\nanimate();\n", SOFT_FN + "\nanimate();\n", 1)
+    inner = inner.replace('c.textContent = "🔄 함께 마을 소식이 왔어요 · 눌러서 받기";', 'c.textContent = "🏡 새 소식 · 눌러서 보기";', 1)
+    print("함께 마을 소식: 새로 고침 없이 반영하게 바꿨어요")
+else:
+    print("주의: 함께 마을 소식 자리를 찾지 못해 그대로 두었어요")
+
+# 3-5) 처음 땅 만들기를 마을 씨앗으로 고정 (미르 요청 12월 22일, '함께 마을 소식'이 되풀이되던 원인):
+#      호수가 열 때마다 아무렇게나 놓여서 옛 우물 자리가 기기마다·열 때마다 달라졌고, 그 한 칸 차이가
+#      늘 '새 소식'으로 잡혔어요. 같은 마을이면 어느 기기에서 열어도 같은 땅이 나오게 해요.
+GEN_AT = "regenWorld();\nplaceNaturalWater();\n"
+if inner.count(GEN_AT) == 1 and "function mulberry32(" in inner and "__nlGenRand" not in inner:
+    inner = inner.replace(GEN_AT, "{ const __nlGenRand = Math.random; Math.random = mulberry32(TERRAIN_SEED ^ 0x1a2e); try{ regenWorld(); placeNaturalWater(); } finally{ Math.random = __nlGenRand; } }   // 웹판: 같은 마을은 같은 땅으로\n", 1)
+    print("처음 땅 만들기: 마을 씨앗으로 고정했어요")
+else:
+    print("주의: 처음 땅 만들기 자리를 찾지 못했거나 원본에 이미 고정돼 있어요")
+
 # 4) 홈 화면 앱 태그와 웹 연결 스크립트 넣기
 HEAD = """<!-- 웹판 전용 (tools/build.py가 넣음) -->
 <link rel="manifest" href="manifest.webmanifest">
@@ -156,6 +230,7 @@ HEAD = """<!-- 웹판 전용 (tools/build.py가 넣음) -->
 <meta name="theme-color" content="#9fc6ae">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<style>#tg-chip{left:auto !important;right:calc(max(10px, env(safe-area-inset-right,0px)) + 4px) !important;transform:none !important;padding:5px 10px !important;font-size:11px !important;border-radius:12px !important;opacity:.92}@media (orientation: landscape) and (max-height: 560px){#tg-chip{right:calc(max(10px, env(safe-area-inset-right,0px)) + 76px) !important}}</style>
 <script src="web/config.js"></script>
 <script src="web/web-shim.js"></script>
 <script src="web/supabase.min.js" defer></script>
