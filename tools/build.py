@@ -53,7 +53,7 @@ LIVE = [
    "    const gait = GAITS[a.def.key] || GAITS.cat;\n    if(window.__nanchoLive && window.__nanchoLive.drivePet(a, gait, dt)) return;   // 웹판: 고양이도 함께 같은 자리·같은 동작으로\n    let maxV = gait.v;\n    const hwg = hwGuest(a);"),
   ("function petAnimal(a){", "function petAnimal(a){\n  if(!__nlRemote && window.__nanchoLive) window.__nanchoLive.pet(a, \"pet\");"),
   ("function feedAnimal(a){", "function feedAnimal(a){\n  if(!__nlRemote && window.__nanchoLive) window.__nanchoLive.pet(a, \"feed\");"),
-  ("  tgRev = rev;\n}", "  tgRev = rev;\n  if(window.__nanchoLive) window.__nanchoLive.saved(rev);\n}"),
+  ("  tgRev = rev;\n}", "  tgRev = rev;\n  window.__nlLastPush = Date.now();   // 웹판: 방금 보낸 저장이 다른 저장과 겹쳤는지 확인되기 전에는 바로 반영하지 않아요\n  if(window.__nanchoLive) window.__nanchoLive.saved(rev);\n}"),
 ]
 EXPOSE = """
 // ---- 웹판 실시간 멀티 고리 (tools/build.py가 넣음) ----
@@ -80,6 +80,12 @@ window.__nanchoGame = {
   reveal(gx, gy, type){ createTile(gx, gy, type); settleTerrain(); refreshFrontier(gx, gy); },
   sync(){ return tgSync(false); }, toast(m){ toast(m); },
   remote(fn){ const r = Math.random; __nlRemote = true; Math.random = ()=> 0.999; try{ return fn(); } finally{ Math.random = r; __nlRemote = false; } }
+};
+// 시험 기기(두 기기 시험 도구)에서만 쓰는 손잡이. 실제 게임에서는 만들어지지 않아요.
+if(window.__NANCHO_TEST_BUS) window.__nanchoGame.__test = {
+  openStash(x, y){ return typeof openStash === "function" ? openStash(x, y) : null; },
+  stashMove(k, d){ return typeof stashMove === "function" ? stashMove(k, d) : null; },
+  closeStash(){ return typeof closeStash === "function" ? closeStash() : null; }
 };
 """
 # v35부터 게임이 베기·캐기 등을 동작으로 감싸요. 상대 행동을 다시 보여 줄 때는 감싸기 전 원래 함수를 써야
@@ -146,17 +152,28 @@ else:
 # 3-4) 함께 마을 소식 (미르 요청 12월 22일): 상대가 저장할 때마다 '소식이 왔어요'가 뜨고, 누르면 페이지를
 #      새로 고침하던 것을 바꿔요. 자원·경험치·부탁·도감처럼 화면을 다시 만들 필요 없는 소식은 새로 고침 없이
 #      바로 반영하고, 집·밭·땅처럼 다시 그려야 하는 소식만 작은 알림으로 한 번 보여 줘요.
+CHECK_AT = "      setTimeout(async ()=>{ try{ const g2 = await tgGet(); if(P && g2.val && g2.val.rev === myRev && g2.val.by !== tgDevice()) tgSetPushed(P); }catch(e){} }, 2500);"
+CHECK_NEW = "      window.__nlChecks = (window.__nlChecks | 0) + 1;   // 웹판: 이 저장이 겹쳤는지 확인이 끝날 때까지는 바로 반영하지 않아요\n      setTimeout(async ()=>{ try{ const g2 = await tgGet(); if(P && g2.val && g2.val.rev === myRev && g2.val.by !== tgDevice()) tgSetPushed(P); }catch(e){} window.__nlChecks = Math.max(0, (window.__nlChecks | 0) - 1); }, 2500);"
 SOFT_AT = "    if(tgPending && (apply || !P)){"
 SOFT_FN = """
 // ---- 웹판: 함께 마을 소식을 새로 고침 없이 반영 (tools/build.py가 넣음) ----
 function __nlSoft(L, M){
   try{
+    if(window.__nlNoSoft) return false;   // 시험용: 원본처럼 새로 고침으로만 받기
     const S = "woodland-demo-save-v1", E = "woodland-demo-extra-v1";
     const keysOf = (a, b)=> [...new Set([...Object.keys(a || {}), ...Object.keys(b || {})])];
     for(const k of keysOf(L, M)) if(k !== S && k !== E && !tgEq(L[k], M[k])) return false;
     const ls = L[S] || {}, ms = M[S] || {}, le = L[E] || {}, me = M[E] || {};
     const ADD_S = { res:1, stash:1, dishes:1, xp:1 }, SAME_S = { friendCount:1, level:1 };
-    for(const k of keysOf(ls, ms)) if(!tgEq(ls[k], ms[k]) && !ADD_S[k] && !SAME_S[k] && k !== "farm" && k !== "fell") return false;
+    for(const k of keysOf(ls, ms)) if(!tgEq(ls[k], ms[k]) && !ADD_S[k] && !SAME_S[k] && k !== "farm" && k !== "fell" && k !== "boxes") return false;
+    // v52 보관함마다 따로: 같은 보관함들 안에서 수만 바뀌었으면 차이만큼 더해요
+    const lbx = ls.boxes, mbx = ms.boxes, boxDiff = !tgEq(lbx, mbx), BOX_R = ["wood", "stone", "food", "fish"];
+    if(boxDiff){
+      if(typeof boxes !== "object" || typeof boxesReady === "undefined" || !boxesReady || !lbx || !mbx || typeof lbx !== "object" || typeof mbx !== "object") return false;
+      const bk = keysOf(lbx, mbx);
+      for(const k of bk){ const a = lbx[k], b = mbx[k]; if(!a || !b || !boxes[k] || (a.n | 0) !== (b.n | 0)) return false;
+        for(const f of keysOf(a, b)) if(!tgEq(a[f], b[f]) && BOX_R.indexOf(f) < 0) return false; }
+    }
     // 상대 화면에서 다시 보여 준 나무 베기는 그루터기 시각만 조금 달라요: 둘 다 벤 자리면 상대 값으로 맞춰요
     const lfe = ls.fell || {}, mfe = ms.fell || {}, fellKeys = keysOf(lfe, mfe).filter(k=> !tgEq(lfe[k], mfe[k]));
     for(const k of fellKeys){ const i = +k, v = mfe[k], t = i >= 0 && i < GRID * GRID ? tiles[(i / GRID) | 0][i % GRID] : null;
@@ -177,6 +194,7 @@ function __nlSoft(L, M){
     // 여기서부터 반영: 쌓이는 수는 차이만큼 더하고, 나머지는 상대가 바꾼 값으로
     const addNum = (obj, a, b)=> keysOf(a, b).forEach(k=>{ const d = (+(b || {})[k] || 0) - (+(a || {})[k] || 0); if(d) obj[k] = (+obj[k] || 0) + d; });
     addNum(res, ls.res, ms.res); addNum(stash, ls.stash, ms.stash); addNum(dishes, ls.dishes, ms.dishes);
+    if(boxDiff){ keysOf(lbx, mbx).forEach(k=> BOX_R.forEach(r=>{ const d = (+mbx[k][r] || 0) - (+lbx[k][r] || 0); if(d) boxes[k][r] = Math.max(0, (+boxes[k][r] || 0) + d); })); try{ syncStashTotal(); }catch(e){} try{ if(stashOpen) renderStash(); }catch(e){} }
     if(!tgEq(ls.xp, ms.xp)) villageXp += (+ms.xp || 0) - (+ls.xp || 0);
     if(farmDiff){
       addNum(basket, lf.basket, mf.basket); addNum(goods, lf.goods, mf.goods);
@@ -200,8 +218,9 @@ function __nlSoft(L, M){
   }catch(e){ return false; }
 }
 """
-if "function __nlSoft(" not in inner and inner.count(SOFT_AT) == 1 and inner.count("\nanimate();\n") == 1 and "lateRestored" in inner:
-    inner = inner.replace(SOFT_AT, "    if(tgPending && P && !clash.length && __nlSoft(L, tgPending)){ tgSetPushed(tgPending); tgPending = null; }   // 웹판: 새로 고침 없이 반영\n" + SOFT_AT, 1)
+if "function __nlSoft(" not in inner and inner.count(SOFT_AT) == 1 and inner.count(CHECK_AT) == 1 and inner.count("\nanimate();\n") == 1 and "lateRestored" in inner:
+    inner = inner.replace(SOFT_AT, "    if(tgPending && P && !clash.length && !apply && ((window.__nlChecks | 0) > 0 || Date.now() - (window.__nlLastPush || 0) < 3000)){ tgPending = null; clearTimeout(window.__nlSoftT); window.__nlSoftT = setTimeout(()=>{ try{ tgSync(false); }catch(e){} }, 3300); }   // 웹판: 내 저장이 겹쳤는지 확인된 뒤 다시 맞춰요\n    else if(tgPending && P && !clash.length && !(window.__nlChecks | 0) && Date.now() - (window.__nlLastPush || 0) >= 3000 && __nlSoft(L, tgPending)){ tgSetPushed(tgPending); tgPending = null; }   // 웹판: 새로 고침 없이 반영\n" + SOFT_AT, 1)
+    inner = inner.replace(CHECK_AT, CHECK_NEW, 1)
     inner = inner.replace("\nanimate();\n", SOFT_FN + "\nanimate();\n", 1)
     inner = inner.replace('c.textContent = "🔄 함께 마을 소식이 왔어요 · 눌러서 받기";', 'c.textContent = "🏡 새 소식 · 눌러서 보기";', 1)
     print("함께 마을 소식: 새로 고침 없이 반영하게 바꿨어요")

@@ -639,7 +639,7 @@
 <div id="save-badge"></div>
 <div id="sleep-veil"><div class="zz">💤</div><b id="sleep-title">미르와 난초가 잠들었어요</b><div class="saved" id="sleep-saved"></div><div class="saved">게임을 닫아도 그대로예요. 다음에 열면 여기서 이어져요.<br>숲의 시간은 실제 시계대로 흘러요.</div><button id="sleep-wake">☀️ 일어나기</button></div>
 
-<div id="hint" class="hud">땅을 탭하면 그 자리로 걸어가요. 왼쪽 아래를 누른 채 밀면 조이스틱이 떠요(살짝 밀면 방향만 돌고, 더 밀면 걸어요. 두 번 톡톡 누른 채 밀면 제자리에서 둘러봐요). 위아래로 끌면 각도가, 두 손가락을 벌리면 확대가 돼요. 캐릭터를 탭하면 옷장이, 오두막을 탭하면 집 안이 열려요. 📖 수첩 '오늘'에 오늘의 부탁과 손가락 도움말이 있어요.</div>
+<div id="hint" class="hud">땅을 탭하면 그 자리로 걸어가요. 왼쪽 아래를 누른 채 밀면 조이스틱이 떠요(살짝 밀면 방향만 돌고, 더 밀면 걸어요. 두 번 톡톡 누른 채 밀면 제자리에서 둘러봐요). 위아래로 끌면 각도가, 두 손가락을 벌리면 확대가 돼요. 캐릭터를 탭하면 옷장이, 텐트나 오두막을 탭하면 집 안이 열려요. 📖 수첩 '오늘'에 오늘의 부탁과 손가락 도움말이 있어요.</div>
 
 <div id="fish-wrap">
   <div id="fish-track"><div id="fish-zone"></div><div id="fish-cursor"></div></div>
@@ -757,7 +757,7 @@
       <button id="room-tab-cook">🍳 요리</button>
     </div>
     <button id="room-fold" class="closet-close">👁 방 보기</button>
-    <button id="room-done">나가기</button>
+    <button id="room-done" class="closet-close">나가기</button>
   </div>
   <div id="room-sel"><span id="room-sel-name">침대</span><button id="room-sel-use">쓰기</button><button id="room-sel-cook">🍳 요리</button><button id="room-sel-move">옮기기</button><button id="room-sel-rot">돌리기</button><button id="room-sel-del">치우기</button></div>
   <div id="room-body"></div>
@@ -5322,6 +5322,8 @@ function paintTexture(base, colors, count, minR, maxR){
 const grassTex = paintTexture("#8cc463", ["#a9d46c","#77ae53","#9ccd60","#c6de7c","#6aa24d"], 170, 4, 16);
 const meadowTex = paintTexture("#6a9a4c", ["#7fae58","#5a8a40","#8fbb62","#4f7d3a"], 150, 4, 16);
 meadowTex.repeat.set(64, 64);
+// v51: dry winter grass with a little frost
+const winterGrassTex = paintTexture("#8f8558", ["#978d60","#878051","#9b9166","#aca88e","#827a4f"], 170, 4, 16);
 const cliffTex = paintTexture("#a77d52", ["#8f6842","#b98e5e","#7c5a39","#c49b69"], 90, 3, 11);
 // layered earth for the island's tall cliff walls
 function strataTexture(){
@@ -6484,6 +6486,7 @@ function footprintOptions(h, lvl, relaxed){
       const own = houseOfTile(t);
       if(own === h) continue;
       if(own){ ok = false; break; }
+      if(!relaxed && decoAt(x, y)){ ok = false; break; }
       if(!FP_CLEAR[t.type]){
         if(!relaxed || t.type === "cave" || t.type === "well" || t.type === "campfire" || t.type === "storage" || t.type === "cathouse" || t.type === "farmkit"){ ok = false; break; }
         sc += 8;
@@ -9533,9 +9536,14 @@ let unlockedCatCount = 1;          // the mackerel-tabby Korean shorthair starts
 const CAT_AT = [1, 2, 4, 6, 9, 12, 15, 19, 24];
 function catsDueAt(L){ let n = 0; CAT_AT.forEach(x=>{ if(L >= x) n++; }); return Math.min(n, CAT_BREEDS.length); }
 function nextCatLevel(){ return CAT_AT[unlockedCatCount] || null; }
-var stash = { wood:0, stone:0, food:0, fish:0 };   // what is kept in the storage sheds (shared by all of them)
+var stash = { wood:0, stone:0, food:0, fish:0 };   // v52: only the total of every box now (older saves kept one pooled heap here)
+// v52: each storage shed keeps its own things, by its tile "gx,gy"; n is the order it was built in
+var boxes = {}, boxesReady = false, stashKey = null;
 let bagLevel = 0;                  // which bag the villagers carry (sets how much of each resource fits)
 // GM mode starts on (v2 key); a triple-tap on the title still turns it off and that choice is kept
+// a phone that has never played: no save, no tips seen (read before anything is written)
+let FRESH_DEVICE = false;
+try{ FRESH_DEVICE = !localStorage.getItem(SAVE_KEY) && !localStorage.getItem("tg:" + SAVE_KEY) && !localStorage.getItem("nancho-tips-v1"); }catch(e){}
 const GM_KEY = "woodland-demo-gm-v2";
 let gmMode = false;
 try{
@@ -9599,6 +9607,11 @@ if(saved){
   if(Array.isArray(saved.finish)) saved.finish.forEach(f=>{ if(FINISH_LEARN[f]) finishLearned.add(f); });
   if(saved.farm) pendingFarm = saved.farm;
   if(saved.stash) Object.keys(stash).forEach(k=>{ if(typeof saved.stash[k] === "number") stash[k] = Math.max(0, saved.stash[k]|0); });
+  boxes = {}; boxesReady = false;
+  if(saved.boxes && typeof saved.boxes === "object"){
+    Object.keys(saved.boxes).forEach(k=>{ const b = saved.boxes[k]; if(!b || typeof b !== "object") return; const o = { n: Math.max(0, b.n|0) }; Object.keys(stash).forEach(r=> o[r] = Math.max(0, b[r]|0)); boxes[k] = o; });
+    boxesReady = true;
+  }
   if(saved.dishes) Object.keys(dishes).forEach(k=>{ if(typeof saved.dishes[k] === "number") dishes[k] = clamp(saved.dishes[k], 0, 9); });
   if(Array.isArray(saved.houses)){
     // saves from the 16×16 map keep their houses: shift them so they sit around the same centre
@@ -9832,8 +9845,9 @@ function regrowSave(){
   return out;
 }
 function save(){
+  syncStashTotal();
   writeSave({ land: landString(), fell: fellSave(), regrow: regrowSave(), res, houseCount, level, xp: Math.round(villageXp * 10) / 10, landUnlockCount, unlockedCatCount, bagLevel, friendCount: animals.filter(a=>a.befriended).length, dishes, houses, finish: [...finishLearned],
-    gridSize: GRID, terrainSeed: TERRAIN_SEED, builds: savedBuilds(), stash, farm: lateRestored ? { seeds:farmSeeds, can:farmCan, started:farmStarted, basket, goods, compost:compostBags, orders, next:orderNext, done:ordersDone } : (pendingFarm || undefined) });
+    gridSize: GRID, terrainSeed: TERRAIN_SEED, builds: savedBuilds(), stash, boxes: boxesReady ? boxes : undefined, farm: lateRestored ? { seeds:farmSeeds, can:farmCan, started:farmStarted, basket, goods, compost:compostBags, orders, next:orderNext, done:ordersDone } : (pendingFarm || undefined) });
 }
 
 // every time the player's territory grows, the village "levels up" —
@@ -10347,6 +10361,7 @@ function harvestBush(rec){
 }
 
 function digPond(rec){
+  if(decoBlocked(rec.gx, rec.gy)) return;
   if(res.wood < 5){ toast("목재가 부족해요 (5 필요)"); return; }
   res.wood -= 5;
   createTile(rec.gx, rec.gy, "water");
@@ -10835,7 +10850,7 @@ function handleTap(e){
       return;
     }
     if(playerDistTo(gx,gy) > INTERACT_DIST){ walkTo(findApproachTile(gx,gy), "storage", {gx,gy}); setHint("보관함으로 걸어가는 중…", 2000); return; }
-    openStash();
+    openStash(gx, gy);
     return;
   }
   if(rec.type === "cave" || rec.type === "well" || rec.type === "campfire"){
@@ -10872,6 +10887,7 @@ function handleTap(e){
     askFillPond(rec);
     return;
   }
+  if((currentTool === "pond" || currentTool === "farm") && rec.type === "grass" && decoBlocked(gx, gy)) return;
   if(currentTool === "pond"){
     if(rec.type === "grass"){
       const d = playerDistTo(gx,gy);
@@ -11364,6 +11380,7 @@ function redrawFarm(t){
   });
 }
 function tillSoil(rec){
+  if(decoBlocked(rec.gx, rec.gy)) return;
   if(rec.type !== "grass" || rec.stumpUntil || rec.rubbleUntil || (rec.fellAt && rec.treeStage !== -1)){ toast("빈 풀밭만 갈 수 있어요"); return; }
   createTile(rec.gx, rec.gy, "farm");
   const t = tiles[rec.gy][rec.gx];
@@ -12029,7 +12046,36 @@ function storageLeft(rec){
   return `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
 }
 function storageCount(){ let n = 0; for(let y=0;y<GRID;y++) for(let x=0;x<GRID;x++){ const t = tiles[y][x]; if(t && t.type === "storage" && !t.bStart) n++; } return n; }
-function stashCap(){ return STASH_PER * storageCount(); }
+const BOX_CAP = STASH_PER;   // v52: every box holds this much of each thing, on its own
+function boxKey(gx, gy){ return gx + "," + gy; }
+function liveBoxKeys(){ const out = []; for(let y=0;y<GRID;y++) for(let x=0;x<GRID;x++){ const t = tiles[y][x]; if(t && t.type === "storage" && !t.bStart) out.push(boxKey(x, y)); } return out; }
+function emptyBox(n){ const o = { n }; Object.keys(stash).forEach(r=> o[r] = 0); return o; }
+// boxes in the order they were built (ties broken by place), so "보관함 1" stays the same box
+function boxOrder(){ return liveBoxKeys().filter(k=> boxes[k]).sort((a, b)=> ((boxes[a].n|0) - (boxes[b].n|0)) || (a < b ? -1 : a > b ? 1 : 0)); }
+function boxNumber(k){ return boxOrder().indexOf(k) + 1; }
+function boxesTidy(){
+  const live = liveBoxKeys();
+  if(!live.length) return;
+  let top = 0; Object.keys(boxes).forEach(k=> top = Math.max(top, boxes[k].n|0));
+  live.forEach(k=>{ if(!boxes[k]) boxes[k] = emptyBox(0); if(!(boxes[k].n > 0)) boxes[k].n = ++top; });
+  const order = boxOrder();
+  // an older save kept one heap for every box: it goes into box 1, and what doesn't fit into the next ones
+  if(!boxesReady){
+    Object.keys(stash).forEach(r=>{ let left = stash[r] | 0; order.forEach(k=>{ const put = Math.min(left, Math.max(0, BOX_CAP - boxes[k][r])); boxes[k][r] += put; left -= put; }); if(left > 0) boxes[order[0]][r] += left; });
+    boxesReady = true;
+  }
+  // a box whose shed is gone hands its things to box 1
+  Object.keys(boxes).forEach(k=>{ if(live.indexOf(k) >= 0) return; const b = boxes[k]; Object.keys(stash).forEach(r=> boxes[order[0]][r] += b[r] | 0); delete boxes[k]; });
+  syncStashTotal();
+}
+function syncStashTotal(){
+  if(!boxesReady) return;
+  Object.keys(stash).forEach(r=>{ let t = 0; Object.keys(boxes).forEach(k=> t += boxes[k][r] | 0); stash[r] = t; });
+}
+function stashCap(){ return BOX_CAP * storageCount(); }
+// room left for one thing across all boxes, and putting it away in box order
+function boxRoom(r){ boxesTidy(); return boxOrder().reduce((s, k)=> s + Math.max(0, BOX_CAP - boxes[k][r]), 0); }
+function boxPut(r, n){ boxesTidy(); let left = n; boxOrder().forEach(k=>{ const put = Math.min(left, Math.max(0, BOX_CAP - boxes[k][r])); boxes[k][r] += put; left -= put; }); syncStashTotal(); return n - left; }
 function buildStorage(rec){
   if(rec.type !== "grass"){ toast("빈 풀밭에만 지을 수 있어요"); return; }
   if(!canPay(STORAGE_COST)){
@@ -12065,8 +12111,9 @@ function stepStorages(dt){
     if(p >= 1){
       delete t.bStart; delete t.bDur;
       t.decor.userData.update(1, "");
+      boxesTidy();
       spawnFloatText(tileToWorld(x, y), "완성!", "#ffe8c2");
-      toast(`📦 보관함을 다 지었어요! 걸어가서 탭하면 가방 짐을 ${STASH_PER}개씩 더 맡겨 둘 수 있어요`);
+      { const no = boxNumber(boxKey(x, y)); toast(`📦 보관함${no ? " " + no + "번" : ""}을 다 지었어요! 이 보관함에만 가방 짐을 ${STASH_PER}개씩 따로 맡겨 둘 수 있어요`); }
       if(exReady) sfx("level");
       buzz([25, 50, 25]);
       save();
@@ -12076,43 +12123,58 @@ function stepStorages(dt){
 }
 let stashOpen = false;
 const STASH_NAMES = { wood:"나무", stone:"돌", food:"먹을거리", fish:"물고기" };
-function openStash(){
+function openStash(gx, gy){
   if(closetOpen) closeCloset();
+  boxesTidy();
+  const order = boxOrder();
+  stashKey = (gx != null && boxes[boxKey(gx, gy)]) ? boxKey(gx, gy) : (order[0] || null);
   stashOpen = true;
   document.getElementById("stash").style.display = "block";
   renderStash();
 }
 function closeStash(){ stashOpen = false; document.getElementById("stash").style.display = "none"; }
+function curBox(){ return stashKey && boxes[stashKey] ? boxes[stashKey] : null; }
 function stashMove(k, dir){
   if(gmMode) return;
-  const cap = stashCap();
+  const b = curBox();
+  if(!b) return;
   let n = 0;
-  if(dir > 0){ n = Math.min(res[k], Math.max(0, cap - stash[k])); res[k] -= n; stash[k] += n; }
-  else { n = Math.min(stash[k], Math.max(0, CARRY_CAP[k] - res[k])); stash[k] -= n; res[k] += n; }
+  if(dir > 0){ n = Math.min(res[k], Math.max(0, BOX_CAP - b[k])); res[k] -= n; b[k] += n; }
+  else { n = Math.min(b[k], Math.max(0, CARRY_CAP[k] - res[k])); b[k] -= n; res[k] += n; }
+  syncStashTotal();
   if(n > 0){ if(exReady) sfx(dir > 0 ? "pick" : "get"); buzz(10); }
-  else toast(dir > 0 ? (res[k] ? "보관함의 그 칸이 가득 찼어요" : "가방에 넣을 것이 없어요") : (stash[k] ? "가방이 가득 찼어요" : "보관함에 남은 것이 없어요"));
+  else toast(dir > 0 ? (res[k] ? "이 보관함의 그 칸이 가득 찼어요" : "가방에 넣을 것이 없어요") : (b[k] ? "가방이 가득 찼어요" : "이 보관함에 남은 것이 없어요"));
   updateResBar(); save(); renderStash();
 }
 function renderStash(){
   const body = document.getElementById("stash-body");
   body.innerHTML = "";
-  const cap = stashCap();
+  const b = curBox(), order = boxOrder(), no = stashKey ? order.indexOf(stashKey) + 1 : 0;
+  const head = document.querySelector("#stash .closet-head b");
+  if(head) head.textContent = no ? `📦 보관함 ${no}번` : "📦 보관함";
   const note = document.createElement("div"); note.className = "set-note";
   if(gmMode) note.textContent = "🛠️ GM 모드에서는 보관함을 쓰지 않아요. 설정에서 GM을 끄면 쓸 수 있어요.";
-  else note.textContent = `보관함 ${storageCount()}채 · 칸마다 ${cap}개까지 맡길 수 있어요. 짐은 손으로 옮겨야 해서, 무엇을 만들 땐 필요한 만큼 꺼내 가방에 담아 가요.`;
+  else note.textContent = `보관함 ${order.length}채 중 ${no}번이에요. 여기 넣은 짐은 이 보관함에만 담겨요. 칸마다 ${BOX_CAP}개까지 맡길 수 있고, 무엇을 만들 땐 필요한 만큼 꺼내 가방에 담아 가요.`;
   body.appendChild(note);
+  if(!b) return;
   Object.keys(stash).forEach(k=>{
     const row = document.createElement("div"); row.className = "stash-row";
     const ico = document.createElement("span"); ico.className = "ico"; ico.textContent = RES_ICONS[k];
     const num = document.createElement("div"); num.className = "num";
-    num.textContent = `${STASH_NAMES[k]} · 보관함 ${stash[k]}/${cap}`;
+    num.textContent = `${STASH_NAMES[k]} · 이 보관함 ${b[k]}/${BOX_CAP}`;
     const sm = document.createElement("small"); sm.textContent = `가방 ${gmMode ? "∞" : res[k] + "/" + CARRY_CAP[k]}`; num.appendChild(sm);
     const put = document.createElement("button"); put.className = "stash-btn"; put.textContent = "넣기";
     const take = document.createElement("button"); take.className = "stash-btn"; take.textContent = "꺼내기";
-    put.disabled = gmMode || !res[k] || stash[k] >= cap; take.disabled = gmMode || !stash[k] || res[k] >= CARRY_CAP[k];
+    put.disabled = gmMode || !res[k] || b[k] >= BOX_CAP; take.disabled = gmMode || !b[k] || res[k] >= CARRY_CAP[k];
     put.addEventListener("click", ()=> stashMove(k, 1)); take.addEventListener("click", ()=> stashMove(k, -1));
     row.append(ico, num, put, take); body.appendChild(row);
   });
+  // what the other boxes hold, so you know where to walk
+  if(order.length > 1){
+    const other = document.createElement("div"); other.className = "set-note";
+    other.textContent = "다른 보관함: " + order.filter(k=> k !== stashKey).map(k=> `${order.indexOf(k) + 1}번 ` + Object.keys(stash).map(r=> RES_ICONS[r] + boxes[k][r]).join(" ")).join(" · ");
+    body.appendChild(other);
+  }
 }
 document.getElementById("stash-close").addEventListener("click", closeStash);
 
@@ -12178,7 +12240,7 @@ function placeHiddenCaves(){
   hiddenCaves.forEach(([gx, gy])=>{
     REVEAL[gx + "," + gy] = "cave";
     const t = tiles[gy][gx];
-    if(t && t.type !== "locked" && t.type !== "cave" && !t.build && !t.farm && t.type !== "house" && !(typeof houseAt === "function" && houseAt(gx, gy))){ createTile(gx, gy, "cave"); changed = true; }
+    if(t && t.type !== "locked" && t.type !== "cave" && !t.build && !t.farm && t.type !== "house" && !(typeof houseAt === "function" && houseAt(gx, gy)) && !decoAt(gx, gy)){ createTile(gx, gy, "cave"); changed = true; }
   });
   if(changed) settleTerrain();
 }
@@ -12338,7 +12400,7 @@ const TIPS = [
   { anim:"swipe",  ico:"🕹️", t:"누른 채 밀기", d:"walkSide 화면 아래쪽을 누른 채 밀면 조이스틱이 떠요. 살짝 밀면 방향만 돌고, 더 밀면 걸어요." },
   { anim:"double", ico:"👀", t:"두 번 톡톡, 누른 채 밀기", d:"조이스틱 자리를 두 번 톡톡 치고 누른 채 밀면 제자리에서 둘러봐요." },
   { anim:"pinch",  ico:"✌️", t:"두 손가락", d:"두 손가락을 벌리면 가까이, 오므리면 멀리 봐요. 위아래로 끌면 내려다보는 각도가 바뀌어요." },
-  { anim:"tap",    ico:"🧑", t:"톡 누르기", d:"캐릭터를 누르면 옷장, 오두막을 누르면 집 안이 열려요. 📜 오늘의 부탁은 📖 수첩 '오늘'에 있어요." },
+  { anim:"tap",    ico:"🧑", t:"톡 누르기", d:"캐릭터를 누르면 옷장, 텐트나 오두막을 누르면 집 안이 열려요. 📜 오늘의 부탁은 📖 수첩 '오늘'에 있어요." },
 ];
 function walkSideText(){ return SET.hand === "right" ? "오른쪽" : "왼쪽"; }
 function tipText(s){ return s.replace("walkSide", walkSideText()); }
@@ -12419,7 +12481,13 @@ const DECO = {
 const decoMeshes = {};
 const FENCE_MAT = toonMat({ color:0x9a6b43 }), PATH_MAT = toonMat({ color:0xb89466 }), STEP_MAT = toonMat({ color:0xb9b2a6 });
 function decoIdx(gx, gy){ return gy * GRID + gx; }
-function decoAt(gx, gy){ if(typeof ex === "undefined" || !ex || !ex.deco) return null; const k = ex.deco[decoIdx(gx, gy)]; return DECO[k] ? k : null; }
+// v51: a fence, path or garden tree only shows on open grass; on a tile that is something else on this phone it is hidden, never thrown away
+function decoAt(gx, gy){ if(typeof ex === "undefined" || !ex || !ex.deco) return null; const k = ex.deco[decoIdx(gx, gy)]; if(!DECO[k]) return null; const t = tiles[gy] && tiles[gy][gx]; return t && t.type === "grass" && !t.fellAt ? k : null; }
+function decoBlocked(gx, gy){
+  const k = decoAt(gx, gy); if(!k) return false;
+  toast(`${DECO[k].ico} 여기에는 ${DECO[k].name}${josaIGa(DECO[k].name)} 있어요. 🔨 짓기로 눌러 먼저 걷어 주세요`);
+  return true;
+}
 function fenceAt(gx, gy){ const k = decoAt(gx, gy); return k === "fence" || (!!k && !!DECO[k].tree); }
 function isLandTree(gx, gy){ const k = decoAt(gx, gy); return !!k && !!DECO[k].tree; }
 function decoSig(kind, gx, gy){
@@ -12459,13 +12527,10 @@ let decoT = 0;
 function syncDeco(force){
   if(!exReady) return;
   ex.deco = ex.deco && typeof ex.deco === "object" ? ex.deco : {};
-  let changed = false;
-  Object.keys(ex.deco).forEach(k=>{ const i = +k, t = tiles[(i / GRID) | 0] && tiles[(i / GRID) | 0][i % GRID];
-    if(!DECO[ex.deco[k]] || !t || t.type !== "grass" || t.fellAt){ delete ex.deco[k]; changed = true; } });
-  if(changed) saveEx();
-  Object.keys(decoMeshes).forEach(k=>{ if(!ex.deco[k]){ decorGroup.remove(decoMeshes[k]); delete decoMeshes[k]; } });
+  Object.keys(decoMeshes).forEach(k=>{ const i = +k; if(!decoAt(i % GRID, (i / GRID) | 0)){ decorGroup.remove(decoMeshes[k]); delete decoMeshes[k]; } });
   Object.keys(ex.deco).forEach(k=>{
-    const i = +k, gx = i % GRID, gy = (i / GRID) | 0, kind = ex.deco[k];
+    const i = +k, gx = i % GRID, gy = (i / GRID) | 0, kind = decoAt(gx, gy);
+    if(!kind) return;
     const sig = decoSig(kind, gx, gy);
     const cur = decoMeshes[k];
     if(cur && cur.userData.sig === sig && !force) return;
@@ -12603,9 +12668,20 @@ function openLandTreeMenu(rec){
 
 /* ---- v49 업데이트 소식: after a new version lands, the game shows what changed once on each device.
    Pressing 확인 keeps it from coming back for that version; the notebook can show it again. ---- */
-const GAME_VERSION = "v50";
+const GAME_VERSION = "v52";
 const NOTES_KEY = "nancho-notes-seen";
 const UPDATE_NOTES = [
+  { v:"v52", date:"12월 23일", items:[
+    "📦 보관함마다 짐을 따로 담아요. 1번 보관함에 통나무 60개를 넣어도 2번 보관함은 그대로 0개예요",
+    "🔢 보관함을 열면 몇 번 보관함인지와 다른 보관함에 든 것이 함께 보여요",
+    "🗃️ 전에 맡겨 둔 짐은 1번 보관함에 들어 있어요",
+  ]},
+  { v:"v51", date:"12월 23일", items:[
+    "🪵 울타리·길·조경수가 있는 칸은 연못, 밭, 이사, 집 넓히기에 쓰이지 않아요. 🔨 짓기로 먼저 걷어 주세요",
+    "💎 함께 마을에서 둘이 모은 광석과 솔방울이 합쳐져요",
+    "❄️ 겨울에는 풀과 잎이 마른 겨울색이 돼요",
+    "🧱 집을 넓힐 때 화살표가 더 잘 보여요",
+  ]},
   { v:"v50", date:"12월 23일", items:[
     "🧱 집을 넓힐 때 집 안에서 넓히고 싶은 쪽 벽을 눌러 골라요. 노란 화살표가 있는 쪽으로 넓힐 수 있고, 회색은 바깥이 막힌 쪽이에요",
     "🔄 방을 끌어 돌리면 가려진 벽 쪽도 고를 수 있어요",
@@ -12625,6 +12701,8 @@ const UPDATE_NOTES = [
   ]},
 ];
 let notesEl = null;
+// a brand-new phone has no older version to hear about
+if(FRESH_DEVICE) try{ localStorage.setItem(NOTES_KEY, GAME_VERSION); }catch(e){}
 function showUpdateNotes(force){
   if(!force){ try{ if(localStorage.getItem(NOTES_KEY) === GAME_VERSION) return; }catch(e){ return; } }
   if(!notesEl){
@@ -12840,7 +12918,7 @@ function finishArrival(){
   else if(action === "farm" && rec && rec.type==="grass") tillSoil(rec);
   else if(action === "farm" && rec && rec.type==="farm") doFarm(rec);
   else if(action === "refill" && rec && (rec.type==="water" || rec.type==="well")) refillCan();
-  else if(action === "storage" && rec && rec.type==="storage" && !rec.bStart) openStash();
+  else if(action === "storage" && rec && rec.type==="storage" && !rec.bStart) openStash(rec.gx, rec.gy);
   else if(action === "farmkit" && rec && rec.type==="farmkit") tapFarmKit(rec);
   else if(action && action.startsWith("feed:")){
     const id = action.slice(5);
@@ -13191,11 +13269,17 @@ const SEASON_LEAF = {
   spring: { leaf1:[0x6cb85a,0.4], leaf2:[0x8fd06a,0.4], leafLight:[0xf2b6c8,0.55], leafDark:[0x4f9446,0.2], bush:[0x7cc46a,0.3] },
   summer: {},
   autumn: { leaf1:[0xd9822f,0.75], leaf2:[0xe8b13c,0.7], leafLight:[0xf0c84a,0.7], leafDark:[0xb5482f,0.65], bush:[0xb98a3a,0.5] },
-  winter: { leaf1:[0x7d8a6a,0.55], leaf2:[0x8f9a78,0.55], leafLight:[0x9aa38a,0.6], leafDark:[0x5f6d55,0.5], pine:[0x3a6a4c,0.2], pineLight:[0x4d7f5a,0.2], bush:[0x7b8a68,0.5] },
+  winter: { leaf1:[0x6e5834,0.8], leaf2:[0x806a40,0.8], leafLight:[0x8f7c52,0.8], leafDark:[0x55462c,0.75], pine:[0x3a6a4c,0.2], pineLight:[0x4d7f5a,0.2], bush:[0x6c5a38,0.75] },
 };
 const _sc = new THREE.Color();
 function applySeasonLook(){
   const set = SEASON_LEAF[season] || {};
+  const cold = season === "winter", gu = grassMat.uniforms;
+  grassTop.map = cold ? winterGrassTex : grassTex;
+  winterGrassTex.repeat.copy(grassTex.repeat);
+  gu.uBase.value.setHex(cold ? 0x655c36 : 0x4a8a3c);
+  gu.uTip.value.setHex(cold ? 0x9c8c58 : 0xb4dc6e);
+  gu.uTip2.value.setHex(cold ? 0xb4a672 : 0xe0e98e);
   LEAF_KEYS.forEach(k=>{
     if(!MAT[k]) return;
     MAT[k].color.copy(LEAF_BASE[k]);
@@ -15712,16 +15796,20 @@ function buildExpandMarks(){
     const g = new THREE.Group();
     g.userData.side = sd;
     g.rotation.y = EXP_ROT[sd];
-    const col = ok ? (sel ? 0xfff0a8 : 0xffc35a) : 0x6f6a66;
-    const strip = new THREE.Mesh(new THREE.PlaneGeometry(H * 1.8, 0.2), new THREE.MeshBasicMaterial({ color:col, transparent:true, opacity: ok ? 0.65 : 0.5, depthWrite:false }));
+    const col = ok ? (sel ? 0x35c06f : 0x1f7a4a) : 0x6f6a66;
+    const strip = new THREE.Mesh(new THREE.PlaneGeometry(H * 1.8, ok ? 0.28 : 0.2), new THREE.MeshBasicMaterial({ color:col, transparent:true, opacity: ok ? 0.9 : 0.5, depthWrite:false }));
     strip.rotation.x = -Math.PI / 2; strip.position.set(0, 0.06, -H + 0.12);
     strip.userData.pulse = ok;
     g.add(strip);
     if(ok){
       const sh = new THREE.Shape();
-      sh.moveTo(-0.3, 0); sh.lineTo(0.3, 0); sh.lineTo(0, 0.36); sh.closePath();
-      const arrow = new THREE.Mesh(new THREE.ShapeGeometry(sh), new THREE.MeshBasicMaterial({ color:col, transparent:true, opacity:0.9, depthWrite:false, side:THREE.DoubleSide }));
-      arrow.rotation.x = -Math.PI / 2; arrow.position.set(0, 0.07, -H + 0.62);
+      sh.moveTo(-0.46, 0); sh.lineTo(0.46, 0); sh.lineTo(0, 0.56); sh.closePath();
+      const arrow = new THREE.Mesh(new THREE.ShapeGeometry(sh), new THREE.MeshBasicMaterial({ color: sel ? 0xfff0a8 : 0xffffff, transparent:true, opacity:1, depthWrite:false, side:THREE.DoubleSide }));
+      // a dark green rim, so the white arrow reads on any floor
+      const rim = new THREE.Mesh(new THREE.ShapeGeometry(sh), new THREE.MeshBasicMaterial({ color:0x14532d, transparent:true, opacity:1, depthWrite:false, side:THREE.DoubleSide }));
+      rim.scale.setScalar(1.34); rim.position.set(0, -0.085, -0.003); rim.renderOrder = 2; arrow.renderOrder = 3; arrow.add(rim);
+      rim.renderOrder = 2;
+      arrow.rotation.x = -Math.PI / 2; arrow.position.set(0, 0.09, -H + 0.62);
       arrow.userData.bob = -H + 0.62;
       g.add(arrow);
     }
@@ -15799,7 +15887,7 @@ function upgradeRoomHouse(){
   const opts = footprintOptions(h, lv + 1, false);
   if(!opts.length){
     const [fw, fd] = HOUSE_FP[lv + 1];
-    toast(`${next.name}${josaEunNeun(next.name)} 가로 ${fw}칸, 세로 ${fd}칸 땅이 필요해요. 집 둘레의 물·동굴·우물·다른 집을 피해 자리를 비워 주세요`);
+    toast(`${next.name}${josaEunNeun(next.name)} 가로 ${fw}칸, 세로 ${fd}칸 땅이 필요해요. 집 둘레의 물·동굴·우물·다른 집을 피하고, 울타리·길·조경수는 먼저 걷어 주세요`);
     return;
   }
   const cur = houseRect(h);
@@ -15821,7 +15909,7 @@ function upgradeRoomHouse(){
   rebuildRoom();
   buildExpandMarks();
   renderRoomUI();
-  toast("🧱 넓히고 싶은 쪽 벽을 눌러 주세요. 노란 화살표가 있는 쪽으로 넓힐 수 있어요");
+  toast("🧱 넓히고 싶은 쪽 벽을 눌러 주세요. 초록 띠와 화살표가 있는 쪽으로 넓힐 수 있어요");
 }
 function startHouseUpgrade(h, lv, fp){
   if(roomExpand){ roomExpand = null; buildExpandMarks(); }
@@ -15901,7 +15989,7 @@ function renderRoomUIInner(){
       }
       roomBuildT = 0;
     } else if(roomExpand){
-      up.innerHTML = `<span class="ico">🧱</span><span class="txt"><b>어느 쪽 벽 너머로 넓힐까요?</b><br><small>넓히고 싶은 쪽 벽이나 바닥 끝의 노란 화살표를 눌러 주세요. 회색은 바깥이 막힌 쪽이에요. 방을 끌어 돌리면 뒤쪽 벽도 보여요</small></span>`;
+      up.innerHTML = `<span class="ico">🧱</span><span class="txt"><b>어느 쪽 벽 너머로 넓힐까요?</b><br><small>넓히고 싶은 쪽 벽이나 바닥 끝의 화살표를 눌러 주세요. 회색은 막혔거나 울타리·길·나무가 있는 쪽이에요. 방을 끌어 돌리면 뒤쪽 벽도 보여요</small></span>`;
       const cb = document.createElement("button");
       cb.className = "cook-btn"; cb.textContent = "그만두기";
       cb.addEventListener("click", endExpandPick);
@@ -16432,7 +16520,7 @@ function refundLoss(refund){
   const lose = {};
   if(gmMode) return lose;
   Object.keys(refund).forEach(k=>{
-    const left = refund[k] - Math.max(0, CARRY_CAP[k] - res[k]) - Math.max(0, stashCap() - stash[k]);
+    const left = refund[k] - Math.max(0, CARRY_CAP[k] - res[k]) - boxRoom(k);
     if(left > 0) lose[k] = left;
   });
   return lose;
@@ -16449,7 +16537,7 @@ function demolishHouse(h){
     const inBag = Math.min(room, refund[k]);
     if(inBag > 0) gainRes(k, inBag);
     let left = refund[k] - inBag;
-    if(left > 0){ const put = Math.min(left, Math.max(0, stashCap() - stash[k])); if(put > 0){ stash[k] += put; toStash[k] = put; left -= put; } }
+    if(left > 0){ const put = boxPut(k, left); if(put > 0){ toStash[k] = put; left -= put; } }
     if(left > 0) lost[k] = left;
   });
   settleTerrain();
@@ -16478,12 +16566,13 @@ function placeModeTap(rec){
   if(pm.kind === "house"){
     const h = pm.h, [w, d] = HOUSE_FP[h.lvl];
     const fp = { ox: rec.gx - Math.floor((w - 1) / 2), oy: rec.gy - (d - 1), w, d };
-    const bad = rectTiles(fp).some(([x, y])=>{ const t = tileAt(x, y); if(!t) return true; const own = houseOfTile(t); if(own === h) return false; return own || !FP_CLEAR[t.type] || t.fellAt; });
-    if(bad){ toast(`그 자리엔 가로 ${w}칸 × 세로 ${d}칸이 비어 있지 않아요. 물·밭·우물·다른 집을 피해 골라 주세요`); return; }
+    const bad = rectTiles(fp).some(([x, y])=>{ const t = tileAt(x, y); if(!t) return true; const own = houseOfTile(t); if(own === h) return false; return own || !FP_CLEAR[t.type] || t.fellAt || decoAt(x, y); });
+    if(bad){ toast(`그 자리엔 가로 ${w}칸 × 세로 ${d}칸이 비어 있지 않아요. 물·밭·우물·다른 집·울타리·길·조경수를 피해 골라 주세요`); return; }
     placeMode = null;
     moveHouse(h, fp, rec.gx, rec.gy);
   } else {
     if(rec.type !== "grass" || rec.fellAt || rec.stumpUntil || rec.rubbleUntil){ toast("빈 풀밭을 골라 주세요"); return; }
+    if(decoBlocked(rec.gx, rec.gy)) return;
     const old = tiles[pm.gy][pm.gx];
     if(!old || old.type !== pm.type){ placeMode = null; return; }
     placeMode = null;
@@ -17561,6 +17650,10 @@ function stepTileRegrowth(ts){
   for(let gy=0;gy<GRID;gy++) for(let gx=0;gx<GRID;gx++){
     const rec = tiles[gy][gx];
     if(!rec || rec.type !== "grass") continue;
+    if(!rec.fellAt && decoAt(gx, gy)){
+      if(rec.sapling){ if(rec.decor) decorGroup.remove(rec.decor); rec.decor = null; rec.sapling = false; }
+      continue;
+    }
 
     if(rec.fellAt){
       const st = treeStageOf(rec);
@@ -18689,7 +18782,7 @@ function renderJournal(){
   }
 
   if(journalTab === "story"){
-    body.appendChild(row("🌿", "난초밭의 파수꾼", "오래전 이 숲 한가운데에는 사계절 피는 난초밭이 있었어요. 파수꾼이 떠난 뒤 난초는 하나둘 시들었고요. 이제 두 사람이 작은 텐트 하나로 새 파수꾼이 되었어요."));
+    body.appendChild(row("🌿", "난초밭의 파수꾼", "오래전 이 숲 한가운데에는 사계절 피는 난초밭이 있었어요. 파수꾼이 떠난 뒤 난초는 하나둘 시들었고요. 이제 두 사람이 작은 텐트에서부터 새 파수꾼을 시작해요."));
     section(body, `숨은 이야기 ${ex.story.length}/${STORY.length}`);
     STORY.forEach((s, i)=>{
       if(ex.story.includes(i)) body.appendChild(row("📜", s.t, s.body));
@@ -18886,7 +18979,7 @@ function showIntro(){
   setTimeout(()=>{
     showPanel({
       title: "🌿 난초밭의 파수꾼",
-      body: "오래전 이 숲 한가운데에는 사계절 피는 난초밭이 있었어요. 그곳을 지키던 파수꾼이 떠난 뒤 난초는 하나둘 시들었고요. 이제 두 사람이 작은 텐트 하나로 새 파수꾼이 되었어요. 위쪽 📜을 누르면 오늘의 부탁 세 가지가 있어요. 부탁을 들어주고 동물들과 친해지면 난초가 다시 피어나요.",
+      body: "오래전 이 숲 한가운데에는 사계절 피는 난초밭이 있었어요. 그곳을 지키던 파수꾼이 떠난 뒤 난초는 하나둘 시들었고요. 이제 두 사람이 새 파수꾼이 되었어요. 먼저 🔨 짓기를 고르고 빈 풀밭을 눌러 작은 텐트를 쳐 보세요(🪵6). 📖 수첩 '오늘'에 부탁 세 가지가 있어요. 부탁을 들어주고 동물들과 친해지면 난초가 다시 피어나요.",
       okText: "시작하기",
       onOk: ()=>{ ex.introDone = true; saveEx(); openJournal("today"); },
     });
@@ -19124,11 +19217,12 @@ function tgEq(a, b){ return a === b || (a !== undefined && b !== undefined && tg
 // three-way merge: P what this phone last sent, L this phone now, R what is stored now.
 // Counts of things you carry add up both people's changes; land opened tile by tile; houses, rooms,
 // trees and builds item by item; anything else takes whichever side changed it.
-const TG_ADD = /^woodland-demo-save-v1\.((res|stash|dishes)\.|landUnlockCount$|xp$|farm\.(basket|goods)\.|farm\.(compost|done)$)|^woodland-demo-extra-v1\.(fishDex\.[^.]+|orchids|babyStars|quest\.list\[\]\.have|pets\.[^.]+\.fr)$/;
+const TG_ADD = /^woodland-demo-save-v1\.((res|stash|dishes)\.|boxes\.[^.]+\.(wood|stone|food|fish)$|landUnlockCount$|xp$|farm\.(basket|goods)\.|farm\.(compost|done)$)|^woodland-demo-extra-v1\.(fishDex\.[^.]+|orchids|babyStars|ores\.[^.]+|cones|quest\.list\[\]\.have|pets\.[^.]+\.fr)$/;
 function tgKeyOf(o){ return o && typeof o === "object" ? (o.id != null ? "id:" + o.id : (o.gx != null && o.gy != null ? "at:" + o.gx + "," + o.gy : null)) : null; }
 function tgMerge(P, L, R, path){
   if(tgEq(L, P)) return R;
   if(tgEq(R, P) || R === undefined && P === undefined) return L;
+  if(P === undefined && !tgEq(L, R) && /^woodland-demo-extra-v1\.(ores\.[^.]+|cones)$/.test(path)) P = 0;   // nothing yet counts as zero
   if(typeof L === "number" && typeof R === "number"){
     if(TG_ADD.test(path)) return typeof P === "number" ? Math.max(0, R + (L - P)) : Math.max(L, R);   // with no shared start point, adding would count it twice
     return Math.max(L, R);
@@ -19276,6 +19370,7 @@ async function tgGet(){
 async function tgPush(data, rev){
   await tgDb.doc(TG_DOC).set({ rev, by: tgDevice(), at: Date.now(), data });
   tgRev = rev;
+  window.__nlLastPush = Date.now();   // 웹판: 방금 보낸 저장이 다른 저장과 겹쳤는지 확인되기 전에는 바로 반영하지 않아요
   if(window.__nanchoLive) window.__nanchoLive.saved(rev);
 }
 // one round: send this phone's changes, take in the other's. apply: also show them now (reload)
@@ -19299,7 +19394,8 @@ async function tgSync(apply){
       const myRev = rRev + 1;
       await tgPush(M, myRev);
       // someone else may have saved at the same moment: if their save won, send ours again next round
-      setTimeout(async ()=>{ try{ const g2 = await tgGet(); if(P && g2.val && g2.val.rev === myRev && g2.val.by !== tgDevice()) tgSetPushed(P); }catch(e){} }, 2500);
+      window.__nlChecks = (window.__nlChecks | 0) + 1;   // 웹판: 이 저장이 겹쳤는지 확인이 끝날 때까지는 바로 반영하지 않아요
+      setTimeout(async ()=>{ try{ const g2 = await tgGet(); if(P && g2.val && g2.val.rev === myRev && g2.val.by !== tgDevice()) tgSetPushed(P); }catch(e){} window.__nlChecks = Math.max(0, (window.__nlChecks | 0) - 1); }, 2500);
     } else tgRev = rRev;
     tgSetPushed(P ? L : M);
     tgLastAt = Date.now(); tgState = "on";
@@ -19320,7 +19416,8 @@ async function tgSync(apply){
       try{ sessionStorage.setItem("tg:clash", `🏡 같은 자리에 ${other}${josaIGa(other)} 먼저 지었어요. 내가 지은 ${[...new Set(clash)].join(", ")}${josaEunNeun([...new Set(clash)].slice(-1)[0])} 거두고 쓴 재료를 돌려받았어요`); }catch(e){}
       apply = true;
     }
-    if(tgPending && P && !clash.length && __nlSoft(L, tgPending)){ tgSetPushed(tgPending); tgPending = null; }   // 웹판: 새로 고침 없이 반영
+    if(tgPending && P && !clash.length && !apply && ((window.__nlChecks | 0) > 0 || Date.now() - (window.__nlLastPush || 0) < 3000)){ tgPending = null; clearTimeout(window.__nlSoftT); window.__nlSoftT = setTimeout(()=>{ try{ tgSync(false); }catch(e){} }, 3300); }   // 웹판: 내 저장이 겹쳤는지 확인된 뒤 다시 맞춰요
+    else if(tgPending && P && !clash.length && !(window.__nlChecks | 0) && Date.now() - (window.__nlLastPush || 0) >= 3000 && __nlSoft(L, tgPending)){ tgSetPushed(tgPending); tgPending = null; }   // 웹판: 새로 고침 없이 반영
     if(tgPending && (apply || !P)){ try{ sessionStorage.setItem("tg:applied", JSON.stringify({ h: tgHash(tgPending), at: Date.now() })); }catch(e){}
       tgWriteLocal(tgPending); tgSetPushed(tgPending); tgPending = null; tgBusy = false; tgReload(); return; }
     tgChip(!!tgPending);
@@ -19413,16 +19510,31 @@ window.__nanchoGame = {
   sync(){ return tgSync(false); }, toast(m){ toast(m); },
   remote(fn){ const r = Math.random; __nlRemote = true; Math.random = ()=> 0.999; try{ return fn(); } finally{ Math.random = r; __nlRemote = false; } }
 };
+// 시험 기기(두 기기 시험 도구)에서만 쓰는 손잡이. 실제 게임에서는 만들어지지 않아요.
+if(window.__NANCHO_TEST_BUS) window.__nanchoGame.__test = {
+  openStash(x, y){ return typeof openStash === "function" ? openStash(x, y) : null; },
+  stashMove(k, d){ return typeof stashMove === "function" ? stashMove(k, d) : null; },
+  closeStash(){ return typeof closeStash === "function" ? closeStash() : null; }
+};
 
 // ---- 웹판: 함께 마을 소식을 새로 고침 없이 반영 (tools/build.py가 넣음) ----
 function __nlSoft(L, M){
   try{
+    if(window.__nlNoSoft) return false;   // 시험용: 원본처럼 새로 고침으로만 받기
     const S = "woodland-demo-save-v1", E = "woodland-demo-extra-v1";
     const keysOf = (a, b)=> [...new Set([...Object.keys(a || {}), ...Object.keys(b || {})])];
     for(const k of keysOf(L, M)) if(k !== S && k !== E && !tgEq(L[k], M[k])) return false;
     const ls = L[S] || {}, ms = M[S] || {}, le = L[E] || {}, me = M[E] || {};
     const ADD_S = { res:1, stash:1, dishes:1, xp:1 }, SAME_S = { friendCount:1, level:1 };
-    for(const k of keysOf(ls, ms)) if(!tgEq(ls[k], ms[k]) && !ADD_S[k] && !SAME_S[k] && k !== "farm" && k !== "fell") return false;
+    for(const k of keysOf(ls, ms)) if(!tgEq(ls[k], ms[k]) && !ADD_S[k] && !SAME_S[k] && k !== "farm" && k !== "fell" && k !== "boxes") return false;
+    // v52 보관함마다 따로: 같은 보관함들 안에서 수만 바뀌었으면 차이만큼 더해요
+    const lbx = ls.boxes, mbx = ms.boxes, boxDiff = !tgEq(lbx, mbx), BOX_R = ["wood", "stone", "food", "fish"];
+    if(boxDiff){
+      if(typeof boxes !== "object" || typeof boxesReady === "undefined" || !boxesReady || !lbx || !mbx || typeof lbx !== "object" || typeof mbx !== "object") return false;
+      const bk = keysOf(lbx, mbx);
+      for(const k of bk){ const a = lbx[k], b = mbx[k]; if(!a || !b || !boxes[k] || (a.n | 0) !== (b.n | 0)) return false;
+        for(const f of keysOf(a, b)) if(!tgEq(a[f], b[f]) && BOX_R.indexOf(f) < 0) return false; }
+    }
     // 상대 화면에서 다시 보여 준 나무 베기는 그루터기 시각만 조금 달라요: 둘 다 벤 자리면 상대 값으로 맞춰요
     const lfe = ls.fell || {}, mfe = ms.fell || {}, fellKeys = keysOf(lfe, mfe).filter(k=> !tgEq(lfe[k], mfe[k]));
     for(const k of fellKeys){ const i = +k, v = mfe[k], t = i >= 0 && i < GRID * GRID ? tiles[(i / GRID) | 0][i % GRID] : null;
@@ -19443,6 +19555,7 @@ function __nlSoft(L, M){
     // 여기서부터 반영: 쌓이는 수는 차이만큼 더하고, 나머지는 상대가 바꾼 값으로
     const addNum = (obj, a, b)=> keysOf(a, b).forEach(k=>{ const d = (+(b || {})[k] || 0) - (+(a || {})[k] || 0); if(d) obj[k] = (+obj[k] || 0) + d; });
     addNum(res, ls.res, ms.res); addNum(stash, ls.stash, ms.stash); addNum(dishes, ls.dishes, ms.dishes);
+    if(boxDiff){ keysOf(lbx, mbx).forEach(k=> BOX_R.forEach(r=>{ const d = (+mbx[k][r] || 0) - (+lbx[k][r] || 0); if(d) boxes[k][r] = Math.max(0, (+boxes[k][r] || 0) + d); })); try{ syncStashTotal(); }catch(e){} try{ if(stashOpen) renderStash(); }catch(e){} }
     if(!tgEq(ls.xp, ms.xp)) villageXp += (+ms.xp || 0) - (+ls.xp || 0);
     if(farmDiff){
       addNum(basket, lf.basket, mf.basket); addNum(goods, lf.goods, mf.goods);
