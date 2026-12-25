@@ -480,6 +480,8 @@
   #compass{ position:fixed; z-index:5; right:max(14px, env(safe-area-inset-right,0px)); top:calc(34% + 222px); width:48px; height:48px; border-radius:50%;
     display:none; align-items:center; justify-content:center; padding:0; border:2px solid #c9a86a; background:radial-gradient(circle at 40% 35%, #fffaf0, #efe2c4); box-shadow:0 3px 10px #0003; }
   #compass .cmp-ring{ position:absolute; top:2px; left:50%; transform:translateX(-50%); font:700 9px/1 system-ui; color:#a0522d; }
+  #compass.warm{ box-shadow:0 0 0 4px rgba(255,140,60,.95), 0 0 18px 8px rgba(255,150,70,.75) !important; animation:cmpWarm 0.9s ease-in-out infinite alternate; }
+  @keyframes cmpWarm{ from{ filter:brightness(1); } to{ filter:brightness(1.18) saturate(1.2); } }
   #compass .cmp-needle{ position:absolute; left:50%; top:50%; width:6px; height:34px; margin:-17px 0 0 -3px; transition:transform .12s linear;
     background:linear-gradient(#d9443a 0 50%, #5a6577 50% 100%); clip-path:polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
   @media (orientation:landscape) and (max-height:560px){ #compass{ right:auto; left:calc(max(10px, env(safe-area-inset-left,0px)) + 132px); top:calc(max(8px, env(safe-area-inset-top,0px)) + 142px); width:44px; height:44px; } }
@@ -9613,7 +9615,7 @@ function initialAnimals(){
 
 /* ---------------- resources, level & cat unlocks ---------------- */
 const res = { wood: 8, stone: 3, food: 4, fish: 0 };
-const dishes = { jam:0, pie:0, grill:0, stew:0, skewer:0, salad:0, jeon:0, corn:0, porridge:0, garden:0, honeycake:0, canefish:0, hwajeon:0, catbread:0, seedcake:0 };
+const dishes = { gunbam:0, mook:0, jam:0, pie:0, grill:0, stew:0, skewer:0, salad:0, jeon:0, corn:0, porridge:0, garden:0, honeycake:0, canefish:0, hwajeon:0, catbread:0, seedcake:0 };
 const houses = [];                 // cabins the player built: { id, gx, gy } — kept between visits
 let houseCount = 0;
 let level = 1;
@@ -10629,7 +10631,7 @@ function feedAnimal(a){
   try{ people[currentAvatar].userData.cheer = 1.6; }catch(e){}
   const need = a.def.likes;
   // a home-cooked dish that this animal likes counts for much more than plain berries or fish
-  const dish = DISHES.find(d=> d.likes === need && dishes[d.k] > 0);
+  const dish = DISHES.find(d=> d.likes === need && !d.people && dishes[d.k] > 0);   // v57: nut dishes are for people only
   if(dish){
     dishes[dish.k] -= 1;
     a.friendship = clamp(a.friendship + (a.befriended? 10 : 34), 0, 100);
@@ -11708,10 +11710,10 @@ function farmKits(v){ const out = []; for(let y=0;y<GRID;y++) for(let x=0;x<GRID
 
 // costs and the cook book understand basket keys too: "c:potato" is a potato from the basket, "g:kimchi" a crock good
 const _canPayRes = canPay, _payRes = pay, _costTextRes = costText;
-function costKeyHave(k){ return k.indexOf("c:") === 0 ? basketHave(k.slice(2)) : (k.indexOf("g:") === 0 ? (goods[k.slice(2)] || 0) : (ORES[k] ? oreBag()[k] | 0 : res[k])); }
+function costKeyHave(k){ if(k.indexOf("n:") === 0) return (exReady && ex.nuts && ex.nuts[k.slice(2)]) | 0; return k.indexOf("c:") === 0 ? basketHave(k.slice(2)) : (k.indexOf("g:") === 0 ? (goods[k.slice(2)] || 0) : (ORES[k] ? oreBag()[k] | 0 : res[k])); }
 canPay = function(cost){ return Object.keys(cost).every(k=> costKeyHave(k) >= cost[k]); };
-pay = function(cost){ Object.keys(cost).forEach(k=>{ if(k.indexOf("c:") === 0) takeBasket(k.slice(2), cost[k]); else if(k.indexOf("g:") === 0) goods[k.slice(2)] = Math.max(0, (goods[k.slice(2)] || 0) - cost[k]); else if(ORES[k]){ const ob = oreBag(); ob[k] = Math.max(0, (ob[k] | 0) - cost[k]); saveEx(); } else res[k] -= cost[k]; }); };
-costText = function(cost){ return Object.keys(cost).map(k=> (k.indexOf("c:") === 0 ? (CROP[k.slice(2)] || {}).ico || "🌱" : (k.indexOf("g:") === 0 ? (GOOD[k.slice(2)] || {}).ico || "🏺" : (ORES[k] ? ORES[k].ico : RES_ICONS[k]))) + cost[k]).join(" "); };
+pay = function(cost){ Object.keys(cost).forEach(k=>{ if(k.indexOf("n:") === 0){ ex.nuts = ex.nuts || {}; ex.nuts[k.slice(2)] = Math.max(0, (ex.nuts[k.slice(2)] | 0) - cost[k]); saveEx(); } else if(k.indexOf("c:") === 0) takeBasket(k.slice(2), cost[k]); else if(k.indexOf("g:") === 0) goods[k.slice(2)] = Math.max(0, (goods[k.slice(2)] || 0) - cost[k]); else if(ORES[k]){ const ob = oreBag(); ob[k] = Math.max(0, (ob[k] | 0) - cost[k]); saveEx(); } else res[k] -= cost[k]; }); };
+costText = function(cost){ return Object.keys(cost).map(k=> k.indexOf("n:") === 0 ? (k === "n:acorn" ? "도토리 " : "밤 ") + cost[k] : (k.indexOf("c:") === 0 ? (CROP[k.slice(2)] || {}).ico || "🌱" : (k.indexOf("g:") === 0 ? (GOOD[k.slice(2)] || {}).ico || "🏺" : (ORES[k] ? ORES[k].ico : RES_ICONS[k]))) + cost[k]).join(" "); };
 
 /* ---- the kit buildings: a notice board, a crock stand, a compost bin ---- */
 function makeFarmKit(v){
@@ -12418,7 +12420,9 @@ function stepCompass(dt){
     compassEl = document.createElement("button"); compassEl.id = "compass"; compassEl.setAttribute("aria-label", "나침반");
     compassEl.innerHTML = '<span class="cmp-ring">N</span><span class="cmp-needle"></span>';
     compassEl.addEventListener("pointerdown", e=> e.stopPropagation());
-    compassEl.addEventListener("click", e=>{ e.stopPropagation(); const t = compassTarget();
+    compassEl.addEventListener("click", e=>{ e.stopPropagation();
+      { const w = warmSpringSpot(); if(w && Math.hypot(w.x - playerState.pos.x, w.z - playerState.pos.z) < TILE * 8){ toast(`🧭 바늘이 가끔 다른 쪽으로 파르르 떨려요. 그쪽 ${Math.max(1, Math.round(Math.hypot(w.x - playerState.pos.x, w.z - playerState.pos.z) / TILE))}칸쯤 땅속이 따뜻한가 봐요`); return; } }
+      const t = compassTarget();
       if(!t){ toast("🧭 둘러볼 동굴을 모두 다녀왔어요"); return; }
       toast(t.open ? `🧭 바늘 쪽으로 ${Math.max(1, Math.round(t.d / TILE))}칸쯤 가면 동굴이 있어요` : `🧭 바늘 쪽 숲 속 ${Math.max(1, Math.round(t.d / TILE))}칸쯤에 동굴이 숨어 있어요. 그 숲을 헤치면 나와요`); });
     document.body.appendChild(compassEl);
@@ -12428,13 +12432,22 @@ function stepCompass(dt){
   if(!on) return;
   compassT -= dt; if(compassT > 0) return; compassT = 0.1;
   const t = compassTarget(), nd = compassEl.lastChild;
-  if(!t){ nd.style.opacity = 0.3; return; }
-  nd.style.opacity = 1;
-  const vx = t.w.x - playerState.pos.x, vz = t.w.z - playerState.pos.z;
   const rx = Math.cos(camYaw), rz = -Math.sin(camYaw), fx = -Math.sin(camYaw), fz = -Math.cos(camYaw);
-  const ang = Math.atan2(vx * rx + vz * rz, vx * fx + vz * fz);
-  nd.style.transform = `rotate(${ang}rad)`;
+  // v57: near the hidden spring the needle now and then swings over and trembles toward the warm ground
+  const W = warmHintNow();
+  if(!t && !W){ nd.style.opacity = 0.3; compassEl.classList.remove("warm"); return; }
+  nd.style.opacity = 1;
+  const ang = t ? Math.atan2((t.w.x - playerState.pos.x) * rx + (t.w.z - playerState.pos.z) * rz, (t.w.x - playerState.pos.x) * fx + (t.w.z - playerState.pos.z) * fz) : 0;
+  if(W){
+    const wx = W.x - playerState.pos.x, wz = W.z - playerState.pos.z, wa = Math.atan2(wx * rx + wz * rz, wx * fx + wz * fz);
+    nd.style.transform = `rotate(${wa + Math.sin(elapsed * 38) * 0.12}rad)`; compassEl.classList.add("warm");
+  } else { nd.style.transform = `rotate(${ang}rad)`; compassEl.classList.remove("warm"); }
 }
+// the spring that is still hidden, when it is close enough (8 tiles) to pull at the needle; it pulls for 2 s in every 7
+let warmHintT = 0, warmHintOn = false;
+function warmSpringSpot(){ try{ const S = hsSpring(); if(!S || S.found || hsClueAt < 0) return null; return hsClueG.position; }catch(e){ return null; } }
+function warmHintNow(){ const w = warmSpringSpot(); if(!w || !warmHintOn) return null; return Math.hypot(w.x - playerState.pos.x, w.z - playerState.pos.z) < TILE * 8 ? w : null; }
+function stepWarmHint(dt){ warmHintT -= dt; if(warmHintT <= 0){ warmHintOn = !warmHintOn; warmHintT = warmHintOn ? 2 : 5; } }
 // inside a cave: six ore veins, each worked with three pickaxe blows
 let caveIn = null;
 function caveVeins(gx, gy){
@@ -12657,12 +12670,20 @@ function fenceAt(gx, gy){ const k = decoAt(gx, gy); return !!k && !!DECO[k].bloc
 function isLandTree(gx, gy){ const k = decoAt(gx, gy); return !!k && !!DECO[k].tree; }
 function decoSig(kind, gx, gy){
   if(DECO[kind] && DECO[kind].hs) return hsSig(kind, gx, gy);
+  if(kind === "snowman") return kind + Math.round(clamp(0.45 + snowPile * 0.6, 0.35, 1) * 10);
+  if(DECO[kind] && DECO[kind].prop) return kind;
   if(DECO[kind] && DECO[kind].tree) return kind + ltStage(decoIdx(gx, gy)) + ltLook(DECO[kind].tree) + (LTREES[DECO[kind].tree] && LTREES[DECO[kind].tree].nut && nutShaken(decoIdx(gx, gy)) ? "s" : "");
   return kind + [[1,0],[-1,0],[0,1],[0,-1]].map(([dx, dy])=> decoAt(gx + dx, gy + dy) || "-").join("");
 }
+// v57: the top of the ground on a tile (its highest corner), so a bath's water sits on the land and never under it
+function hsBaseY(gx, gy){ const w = tileToWorld(gx, gy), L = TILE * 0.47; let m = groundH(w.x, w.z); [[-1,-1],[1,-1],[-1,1],[1,1]].forEach(([sx, sz])=>{ m = Math.max(m, groundH(w.x + sx * L, w.z + sz * L)); }); return m - 0.02; }
+// joined tiles of one bath share one level, so the water is one flat sheet and a long roof has no steps
+function hsGroupBase(gx, gy){ const k = hsKindAt(gx, gy); if(!k || k === "hs_ch") return hsBaseY(gx, gy); let m = -Infinity; hsGroup(gx, gy, k).forEach(([x, y])=>{ m = Math.max(m, hsBaseY(x, y)); }); return isFinite(m) ? m : hsBaseY(gx, gy); }
 function makeDecoMesh(kind, gx, gy){
   const g = new THREE.Group(), w = tileToWorld(gx, gy);
   g.position.copy(w);
+  if(DECO[kind] && (DECO[kind].hs || DECO[kind].prop)) g.position.y = DECO[kind].hs ? hsGroupBase(gx, gy) : groundH(w.x, w.z) - 0.03;
+  if(DECO[kind] && DECO[kind].prop){ g.add(makePropMesh(kind, gx, gy)); g.userData.kind = kind; g.userData.sig = decoSig(kind, gx, gy); return g; }
   if(DECO[kind] && DECO[kind].hs){ const h = makeHsMesh(kind, gx, gy); g.add(h); g.userData.kind = kind; g.userData.sig = decoSig(kind, gx, gy); g.userData.hsSteam = h.userData.steam || 0; return g; }
   if(kind.indexOf("brick") === 0){ g.add(brickDecoMesh(kind, [[1,0],[-1,0],[0,1],[0,-1]].filter(([dx, dy])=>{ const n = decoAt(gx + dx, gy + dy); return n === "brickwall" || n === "fence" || n === "bricklamp"; }))); g.userData.kind = kind; g.userData.sig = decoSig(kind, gx, gy); return g; }
   if(DECO[kind] && DECO[kind].tree){ g.add(makeLandTree(DECO[kind].tree, ltStage(decoIdx(gx, gy)), gx, gy)); g.userData.kind = kind; g.userData.sig = decoSig(kind, gx, gy); return g; }
@@ -12709,6 +12730,7 @@ function syncDeco(force){
 function stepDeco(dt){ decoT -= dt; if(decoT > 0) return; decoT = 1.5; try{ syncDeco(false); }catch(e){} }
 function placeDeco(rec, kind){
   const D = DECO[kind];
+  if(kind === "snowman" && snowPile < 0.45 && !gmMode){ toast("☃️ 눈이 소복이 쌓여야 눈사람을 만들 수 있어요. 눈이 더 내리길 기다려요"); return; }
   if(!rec || rec.type !== "grass" || rec.fellAt || rec.stumpUntil || rec.rubbleUntil){ toast("빈 풀밭에만 놓을 수 있어요"); return; }
   if(D.block && personOnTile(rec.gx, rec.gy)){ toast("서 있는 자리에는 놓을 수 없어요. 한 칸 옆에서 쳐 주세요"); return; }
   if(!canPay(D.cost)){ toast(`재료가 조금 모자라요 (${costText(D.cost)})`); return; }
@@ -12717,6 +12739,8 @@ function placeDeco(rec, kind){
   if(exReady) sfx(D.block ? "hammer" : "pick");
   spawnFloatText(tileToWorld(rec.gx, rec.gy), D.ico + " " + D.name, "#fff1c8");
   lastDeco = kind;
+  if(kind === "snowman"){ toast("☃️ 눈을 굴리고 또 굴려서 눈사람을 만들었어요. 눈이 녹으면 눈사람도 작아져요"); return; }
+  if(DECO[kind].prop){ toast(`${D.ico} ${D.name}${josaEulReul(D.name)} 놓았어요`); return; }
   toast(kind === "fence" ? "🪵 울타리를 쳤어요. 옆 칸에 또 치면 가로대가 이어져요" : kind === "brickwall" ? "🧱 담장을 쌓았어요. 옆 칸에 또 쌓으면 담이 이어져요" : (kind === "bricklamp" ? "🏮 벽돌 등을 세웠어요. 밤이 되면 둘레를 비춰요" : `${D.ico} ${D.name}${josaEulReul(D.name)} 냈어요. 옆 칸에 이어 내면 길이 이어져요`));
 }
 let lastDeco = null;
@@ -12997,6 +13021,42 @@ const HS_MAT = {
   lantern: toonMat({ color:0xa49c90 }),
 };
 const hsWaterMats = {};
+// v57: things to set round a bath, and snowmen
+DECO.pyeong = { name:"평상", ico:"🪵", cost:{ wood:6 }, block:true, prop:true };
+DECO.onggi  = { name:"옹기 항아리", ico:"🏺", cost:{ stone:2, clay:2 }, block:true, prop:true };
+DECO.snowman = { name:"눈사람", ico:"☃️", cost:{}, block:true, prop:true, snow:true };
+const PROP_MAT = { board: toonMat({ color:0xb98a58 }), leg: toonMat({ color:0x7a5236 }), onggi: toonMat({ color:0x5a3a28 }), onggiLip: toonMat({ color:0x6e4a34 }), lid: toonMat({ color:0x4a3022 }),
+  snow: toonMat({ color:0xf7f9fc }), coal: toonMat({ color:0x2a2a2c }), scarf: toonMat({ color:0xc8463c }), twig: toonMat({ color:0x6a4a30 }) };
+function makePropMesh(kind, gx, gy){
+  const g = new THREE.Group(), r = seeded("prop:" + kind + ":" + gx + ":" + gy), M = (geo, mat, x, y, z)=>{ const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true; g.add(m); return m; };
+  if(kind === "pyeong"){
+    // a low wooden platform on four legs, for sitting out by the bath
+    M(new THREE.BoxGeometry(1.5, 0.08, 1.1), PROP_MAT.board, 0, 0.42, 0);
+    for(let i = -3; i <= 3; i++) M(new THREE.BoxGeometry(0.02, 0.085, 1.08), PROP_MAT.leg, i * 0.2, 0.423, 0);
+    [[-1,-1],[1,-1],[-1,1],[1,1]].forEach(([sx, sz])=> M(new THREE.BoxGeometry(0.09, 0.42, 0.09), PROP_MAT.leg, sx * 0.66, 0.21, sz * 0.46));
+  } else if(kind === "onggi"){
+    // three onggi jars of different sizes, the way they stand on a 장독대
+    [[0.22, -0.2, -0.15, 0.36], [0.16, 0.28, 0.05, 0.28], [0.12, -0.05, 0.34, 0.22]].forEach(([rad, x, z, h])=>{
+      const j = M(new THREE.SphereGeometry(rad, 14, 10), PROP_MAT.onggi, x, h * 0.62, z); j.scale.y = h / rad * 0.8;
+      M(new THREE.CylinderGeometry(rad * 0.62, rad * 0.7, 0.05, 14), PROP_MAT.onggiLip, x, h * 0.62 + h * 0.62, z);
+      M(new THREE.CylinderGeometry(rad * 0.66, rad * 0.66, 0.04, 14), PROP_MAT.lid, x, h * 0.62 + h * 0.62 + 0.04, z);
+    });
+  } else if(kind === "snowman"){
+    // a Korean snowman of two snowballs, coal eyes, twig arms and a red scarf; it shrinks as the snow goes
+    const k = clamp(0.45 + snowPile * 0.6, 0.35, 1);
+    const sm = new THREE.Group(); sm.scale.setScalar(k); g.add(sm);
+    const S = (geo, mat, x, y, z)=>{ const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; sm.add(m); return m; };
+    S(new THREE.SphereGeometry(0.42, 16, 12), PROP_MAT.snow, 0, 0.38, 0).scale.y = 0.92;
+    S(new THREE.SphereGeometry(0.3, 16, 12), PROP_MAT.snow, 0, 0.98, 0);
+    [-0.1, 0.1].forEach(x=> S(new THREE.SphereGeometry(0.035, 8, 6), PROP_MAT.coal, x, 1.04, 0.27));
+    S(new THREE.CylinderGeometry(0.012, 0.02, 0.1, 5), PROP_MAT.twig, 0, 0.96, 0.31).rotation.x = Math.PI / 2;
+    const scarf = S(new THREE.TorusGeometry(0.24, 0.05, 6, 16), PROP_MAT.scarf, 0, 0.76, 0); scarf.rotation.x = Math.PI / 2;
+    S(new THREE.BoxGeometry(0.09, 0.26, 0.04), PROP_MAT.scarf, 0.12, 0.62, 0.22).rotation.z = 0.2;
+    [-1, 1].forEach(sx=>{ const arm = S(new THREE.CylinderGeometry(0.014, 0.022, 0.5, 5), PROP_MAT.twig, sx * 0.48, 0.72, 0); arm.rotation.z = -sx * 1.05; });
+    g.rotation.y = r() * 0.8 - 0.4;
+  }
+  return g;
+}
 function hsWaterMat(w){ if(!hsWaterMats[w]){ const W = HS_WATER[w] || HS_WATER.clear; hsWaterMats[w] = new THREE.MeshLambertMaterial({ color:W.col, emissive:W.col, emissiveIntensity:0.18, transparent:true, opacity:0.88 }); } return hsWaterMats[w]; }
 function hsNoGrass(gx, gy){ try{ if(!exReady) return false; if(hsClueAt === decoIdx(gx, gy)) return true; const k = decoAt(gx, gy); return !!(k && HS[k] && k !== "hs_ch"); }catch(e){ return false; } }
 function hsKindAt(gx, gy){ const k = decoAt(gx, gy); return k && HS[k] ? k : null; }
@@ -13013,6 +13073,32 @@ function hsWarmSet(){
   hsWarmCache = warm; hsWarmKey = key; return warm;
 }
 function hsWarm(gx, gy){ return hsWarmSet().has(decoIdx(gx, gy)); }
+// how many steps a spring tile is from the natural spring, so channel water can run outward
+let hsDistCache = null, hsDistKey = "";
+function hsDist(gx, gy){
+  hsWarmSet();
+  if(!hsDistCache || hsDistKey !== hsWarmKey){
+    hsDistCache = new Map(); hsDistKey = hsWarmKey; const q = [];
+    if(exReady && ex.deco) Object.keys(ex.deco).forEach(k=>{ if(ex.deco[k] === "hs_wild"){ hsDistCache.set(+k, 0); q.push(+k); } });
+    while(q.length){ const i = q.shift(), x = i % GRID, y = (i / GRID) | 0, d = hsDistCache.get(i);
+      [[1,0],[-1,0],[0,1],[0,-1]].forEach(([dx, dy])=>{ const nx = x + dx, ny = y + dy, j = decoIdx(nx, ny); if(nx < 0 || ny < 0 || nx >= GRID || ny >= GRID || hsDistCache.has(j) || !hsKindAt(nx, ny)) return; hsDistCache.set(j, d + 1); q.push(j); }); }
+  }
+  const v = hsDistCache.get(decoIdx(gx, gy)); return v === undefined ? -1 : v;
+}
+const hsFlowTex = (function(){
+  const c = document.createElement("canvas"); c.width = 64; c.height = 16; const g = c.getContext("2d");
+  g.fillStyle = "#d8e8ec"; g.fillRect(0, 0, 64, 16);
+  for(let i = 0; i < 4; i++){ const x = i * 16 + 3; const gr = g.createLinearGradient(x, 0, x + 9, 0); gr.addColorStop(0, "rgba(255,255,255,0)"); gr.addColorStop(0.5, "rgba(255,255,255,1)"); gr.addColorStop(1, "rgba(255,255,255,0)"); g.fillStyle = gr; g.fillRect(x, 2 + (i % 2) * 3, 9, 9); }
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
+})();
+const hsFlowMats = {};
+function hsFlowMat(dir){
+  if(hsFlowMats[dir]) return hsFlowMats[dir];
+  const t = hsFlowTex.clone(); t.needsUpdate = true; t.repeat.set(2, 1); t.center.set(0.5, 0.5); if(dir[1] === "z") t.rotation = Math.PI / 2;
+  const m = new THREE.MeshLambertMaterial({ color:HS_WATER.clear.col, emissive:HS_WATER.clear.col, emissiveIntensity:0.22, map:t, transparent:true, opacity:0.9 });
+  m.userData.sign = dir[0] === "+" ? 1 : -1; m.userData.z = dir[1] === "z";
+  hsFlowMats[dir] = m; return m;
+}
 // one bath = pool tiles of the same kind touching side by side
 function hsGroup(gx, gy, kind){
   const out = [], seen = new Set([decoIdx(gx, gy)]), q = [[gx, gy]];
@@ -13023,7 +13109,7 @@ function hsGroup(gx, gy, kind){
 function hsMaxSize(){ return Math.min(12, 2 + Math.floor((level | 0) / 4)); }
 function hsWaterOf(gx, gy){ const w = exReady && ex.hsw && ex.hsw[decoIdx(gx, gy)]; return HS_WATER[w] ? w : "clear"; }
 function hsSig(kind, gx, gy){
-  return kind + [[1,0],[-1,0],[0,1],[0,-1]].map(([dx, dy])=> hsKindAt(gx + dx, gy + dy) || "-").join("") + (hsWarm(gx, gy) ? "w" : "c") + hsWaterOf(gx, gy) + (kind === "hs_wild" ? "" : "");
+  return kind + [[1,0],[-1,0],[0,1],[0,-1]].map(([dx, dy])=> hsKindAt(gx + dx, gy + dy) || "-").join("") + (hsWarm(gx, gy) ? "w" : "c") + hsWaterOf(gx, gy) + (kind === "hs_ch" ? "" : "g" + hsGroup(gx, gy, kind).length);
 }
 function makeHsMesh(kind, gx, gy, thumb){
   const g = new THREE.Group(), L = TILE / 2;
@@ -13037,20 +13123,28 @@ function makeHsMesh(kind, gx, gy, thumb){
     const arms = [[1,0],[-1,0],[0,1],[0,-1]].filter(([dx, dy])=> nb(dx, dy));
     const use = arms.length ? arms : [[1,0],[-1,0]];
     M(new THREE.CylinderGeometry(0.34, 0.36, 0.1, 12), HS_MAT.granite, 0, 0.05, 0); M(new THREE.CylinderGeometry(0.24, 0.24, 0.02, 12), water, 0, 0.1, 0);
+    const here = thumb ? 0 : hsDist(gx, gy);
     use.forEach(([dx, dy])=>{
       M(new THREE.BoxGeometry(dx ? L : 0.62, 0.1, dx ? 0.62 : L), HS_MAT.granite, dx * L / 2, 0.05, dy * L / 2);
-      M(new THREE.BoxGeometry(dx ? L : 0.36, 0.02, dx ? 0.36 : L), water, dx * L / 2, 0.1, dy * L / 2);
+      // water runs from the side nearer the spring to the side farther from it
+      let wmat = water;
+      if(warm){ const there = thumb ? 1 : hsDist(gx + dx, gy + dy); const out = there > here || (thumb && dx > 0); const s = out ? 1 : -1; wmat = hsFlowMat((s * (dx || dy) > 0 ? "+" : "-") + (dx ? "x" : "z")); }
+      M(new THREE.BoxGeometry(dx ? L : 0.36, 0.02, dx ? 0.36 : L), wmat, dx * L / 2, 0.1, dy * L / 2);
     });
     g.userData.steam = warm ? 0.35 : 0;
     return g;
   }
   // the water: reaching out to the neighbours of the same kind so joined pools read as one bath
-  const ox = (same(1,0) ? L : 0) - (same(-1,0) ? L : 0), oz = (same(0,1) ? L : 0) - (same(0,-1) ? L : 0);
-  const wx = TILE * 0.78 + (same(1,0) ? L * 0.24 : 0) + (same(-1,0) ? L * 0.24 : 0), wz = TILE * 0.78 + (same(0,1) ? L * 0.24 : 0) + (same(0,-1) ? L * 0.24 : 0);
+  // v57: each tile's water runs right to the edge it shares with the same kind of pool, so joined tiles make one sheet
+  const xa = same(-1,0) ? -L : -L * 0.78, xb = same(1,0) ? L : L * 0.78, za = same(0,-1) ? -L : -L * 0.78, zb = same(0,1) ? L : L * 0.78;
   const waterY = kind === "hs_wood" ? 0.3 : 0.07;
   const alone = !same(1,0) && !same(-1,0) && !same(0,1) && !same(0,-1);
   if(alone && (kind === "hs_wild" || kind === "hs_rock")) M(new THREE.CylinderGeometry(TILE * 0.38, TILE * 0.38, 0.04, 22), water, 0, waterY, 0);
-  else M(new THREE.BoxGeometry(wx, 0.04, wz), water, ox * 0.12, waterY, oz * 0.12);
+  else {
+    M(new THREE.BoxGeometry(xb - xa, 0.04, zb - za), water, (xa + xb) / 2, waterY, (za + zb) / 2);
+    // a rock pool joined to others keeps a soft, rounded inner shore: fill the corner where two joins meet
+    if(kind === "hs_rock" || kind === "hs_wild"){ [[1,1],[1,-1],[-1,1],[-1,-1]].forEach(([sx, sz])=>{ if(same(sx, 0) && same(0, sz) && !nb(sx, sz)){ const c = M(new THREE.DodecahedronGeometry(0.16, 0), HS_MAT.rock, sx * L * 0.92, 0.08, sz * L * 0.92); c.scale.y = 0.6; } }); }
+  }
   const edges = [[1,0],[-1,0],[0,1],[0,-1]].filter(([dx, dy])=> !same(dx, dy));
   if(kind === "hs_wild" || kind === "hs_rock"){
     // a ring of rounded granite boulders on the open sides, a little moss in the cracks
@@ -13069,17 +13163,36 @@ function makeHsMesh(kind, gx, gy, thumb){
         [0.35, 0.72, 1.1].forEach(y=> M(new THREE.BoxGeometry(TILE * 0.92, 0.03, 0.06), HS_MAT.wood, 0, y, -L + 0.17));
       }
     });
-    // a 기와 roof over the back half only, like the eaves of a bath hall, so the water stays in view from the front
-    [[-1, -L + 0.12, 1.55], [1, -L + 0.12, 1.55], [-1, -0.05, 1.32], [1, -0.05, 1.32]].forEach(([sx, z, h])=> M(new THREE.CylinderGeometry(0.055, 0.065, h, 8), HS_MAT.wood, sx * (L - 0.12), h / 2, z));
-    M(new THREE.BoxGeometry(TILE * 0.98, 0.07, 0.09), HS_MAT.wood, 0, 1.33, -0.05); M(new THREE.BoxGeometry(TILE * 0.98, 0.07, 0.09), HS_MAT.wood, 0, 1.56, -L + 0.12);
-    const roof = new THREE.Group(); roof.position.set(0, 1.62, -L * 0.5); roof.rotation.x = 0.42; g.add(roof);
-    const RW = TILE * 1.06, RD = TILE * 0.66;
-    const slab = new THREE.Mesh(new THREE.BoxGeometry(RW, 0.06, RD), HS_MAT.tile); slab.castShadow = true; roof.add(slab);
-    for(let i = 0; i < 9; i++){ const rib = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, RD, 6), HS_MAT.tileEdge); rib.rotation.x = Math.PI / 2; rib.position.set(-RW / 2 + 0.11 + i * (RW - 0.22) / 8, 0.05, 0); roof.add(rib); }
-    const eave = new THREE.Mesh(new THREE.BoxGeometry(RW, 0.08, 0.1), HS_MAT.tileEdge); eave.position.set(0, 0.02, RD / 2); roof.add(eave);
-    const ridge = new THREE.Mesh(new THREE.BoxGeometry(RW, 0.14, 0.16), HS_MAT.tileEdge); ridge.position.set(0, 0.07, -RD / 2); roof.add(ridge);
-    // the corners of the eaves lift up a little, the way a hanok roof curls at its ends
-    [-1, 1].forEach(sx=>{ if(same(sx, 0)) return; const c = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.32, 5), HS_MAT.tileEdge); c.position.set(sx * RW / 2, 0.1, RD / 2 - 0.02); c.rotation.set(-0.9, 0, -sx * 0.9); roof.add(c); });
+    // v57: the 기와 roof covers the back row of a joined bath hall as one long roof; bays in front stay open to the sky.
+    // The roof is laid in three pieces, steep near the ridge and flatter at the eaves, for the gentle hollow curve of a hanok roof.
+    if(!same(0, -1)){
+      const endW = !same(-1, 0), endE = !same(1, 0);
+      [[-1, -L + 0.12, 1.6, endW], [1, -L + 0.12, 1.6, endE], [-1, -0.02, 1.32, endW], [1, -0.02, 1.32, endE]].forEach(([sx, z, h, show])=>{ if(show) M(new THREE.CylinderGeometry(0.06, 0.07, h, 8), HS_MAT.wood, sx * (L - 0.12), h / 2, z); });
+      M(new THREE.BoxGeometry(TILE, 0.08, 0.1), HS_MAT.wood, 0, 1.34, -0.02); M(new THREE.BoxGeometry(TILE, 0.08, 0.1), HS_MAT.wood, 0, 1.6, -L + 0.12);
+      const RW = TILE + (endW ? 0.14 : 0) + (endE ? 0.14 : 0), rx = (endE ? 0.07 : 0) - (endW ? 0.07 : 0);
+      const roof = new THREE.Group(); roof.position.set(rx, 1.98, -L + 0.02); g.add(roof);
+      // [start z, length, tilt]: from the ridge down toward the front eave
+      let z = 0, y = 0;
+      [[0.5, 0.72], [0.55, 0.46], [0.42, 0.24]].forEach(([len, tilt], i)=>{
+        const seg = new THREE.Group(); seg.position.set(0, y, z); seg.rotation.x = tilt; roof.add(seg);
+        const slab = new THREE.Mesh(new THREE.BoxGeometry(RW, 0.06, len), HS_MAT.tile); slab.position.z = len / 2; slab.castShadow = true; seg.add(slab);
+        const n = Math.max(6, Math.round(RW / 0.24));
+        for(let k = 0; k < n; k++){ const rib = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.042, len, 6), HS_MAT.tileEdge); rib.rotation.x = Math.PI / 2; rib.position.set(-RW / 2 + 0.1 + k * (RW - 0.2) / (n - 1), 0.045, len / 2); seg.add(rib); }
+        z += Math.cos(tilt) * len; y -= Math.sin(tilt) * len;
+        if(i === 2){
+          const eave = new THREE.Mesh(new THREE.BoxGeometry(RW, 0.08, 0.09), HS_MAT.tileEdge); eave.position.set(0, 0.03, len); seg.add(eave);
+          // the round ends of the rafters (서까래) under the eave
+          for(let k = 0; k < n + 1; k++){ const rf = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.14, 6), HS_MAT.woodLight); rf.rotation.x = Math.PI / 2; rf.position.set(-RW / 2 + 0.08 + k * (RW - 0.16) / n, -0.06, len - 0.04); seg.add(rf); }
+          // the corners lift where the roof ends, the way a hanok eave curls up
+          [[-1, endW], [1, endE]].forEach(([sx, show])=>{ if(!show) return; const c = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.4, 5), HS_MAT.tileEdge); c.position.set(sx * RW / 2, 0.12, len - 0.02); c.rotation.set(-0.95, 0, -sx * 0.85); seg.add(c); });
+        }
+      });
+      const ridge = new THREE.Mesh(new THREE.BoxGeometry(RW, 0.16, 0.18), HS_MAT.tileEdge); ridge.position.set(0, 0.08, 0); roof.add(ridge);
+      // the 망와 tiles that cap each end of the ridge, a little raised
+      [[-1, endW], [1, endE]].forEach(([sx, show])=>{ if(!show) return; const mw = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.26, 0.22), HS_MAT.tileEdge); mw.position.set(sx * (RW / 2 - 0.04), 0.18, 0); mw.rotation.z = sx * 0.25; roof.add(mw); });
+      // the back of the roof falls away behind the ridge
+      const back = new THREE.Mesh(new THREE.BoxGeometry(RW, 0.06, 0.5), HS_MAT.tile); back.position.set(0, -0.18, -0.24); back.rotation.x = -0.75; roof.add(back);
+    }
   } else if(kind === "hs_wood"){
     // a deep square tub of pale planks, a bamboo screen on the open back and side, a small stone lantern
     edges.forEach(([dx, dy])=>{
@@ -13164,6 +13277,10 @@ function stepHotSprings(dt){
   if(S && !S.found && hsClueAt >= 0 && !hsNearToast){
     const w = hsClueG.position; if(Math.hypot(playerState.pos.x - w.x, playerState.pos.z - w.z) < TILE * 1.6){ hsNearToast = true; toast("♨️ 발밑 땅이 이상하게 따뜻해요. 김이 오르고, 흰 돌가루 같은 것이 묻어 있어요. 눌러서 살펴봐요"); } }
   stepSoak(dt);
+  // v57: channel water slides along, pool water breathes a little light
+  Object.keys(hsFlowMats).forEach(k=>{ const m = hsFlowMats[k], t = m.map; if(m.userData.z) t.offset.y -= dt * 0.5 * m.userData.sign; else t.offset.x -= dt * 0.5 * m.userData.sign; });
+  const sh = 0.16 + 0.05 * Math.sin(elapsed * 1.3); Object.keys(hsWaterMats).forEach(k=> hsWaterMats[k].emissiveIntensity = sh);
+  stepWarmHint(dt);
 }
 function openSpringClue(rec){
   const S = hsSpring(); if(!S || S.found) return;
@@ -13254,7 +13371,7 @@ function startSoak(rec){
   const figs = ["a", "b"].map((key, i)=>{
     const m = makePersonFor(key), W = new THREE.Group(); W.add(m);
     const [x, y] = spots[i], w = tileToWorld(x, y), one = spots[0] === spots[1];
-    W.position.set(w.x + (one ? (i ? 0.32 : -0.32) : 0), w.y, w.z + (one ? (i ? -0.1 : 0.1) : 0));
+    W.position.set(w.x + (one ? (i ? 0.32 : -0.32) : 0), hsGroupBase(x, y), w.z + (one ? (i ? -0.1 : 0.1) : 0));
     W.rotation.y = one ? (i ? -0.5 : 0.5) + Math.PI * 0.25 : Math.PI * 0.25 + (i ? 0.2 : -0.2);
     scene.add(W);
     return { m, W, key, seat: kind === "hs_wood" ? -0.05 : -0.22 };
@@ -13296,6 +13413,7 @@ function endSoak(){
    blanket that rises a little higher; after it stops it melts slowly (faster outside winter). It never lies
    on water, in houses, or on the warm ground of the hot spring, so a snow-free patch can give the spring away. ---- */
 const SNOWPILE = { fillSec: 25 * 60, meltWinter: 10 * 3600, meltOther: 20 * 60 };
+let snowPileSet = new Set();
 let snowPile = 0, snowPileReady = false, snowPileSaveT = 0, snowPileMesh = null, snowPileKey = "", snowPileD = -1, snowPileCheckT = 0;
 const snowPileTex = (function(){
   const N = 128, c = document.createElement("canvas"); c.width = c.height = N; const g = c.getContext("2d");
@@ -13330,7 +13448,7 @@ function buildSnowPile(){
   const key = ok.map(([x, y])=> x + y * GRID).join(",");
   if(key === snowPileKey && snowPileMesh) return false;
   snowPileKey = key;
-  const okSet = new Set(ok.map(([x, y])=> x + y * GRID));
+  const okSet = new Set(ok.map(([x, y])=> x + y * GRID)); snowPileSet = okSet;
   const V = SP_N + 1, pos = new Float32Array(ok.length * V * V * 3), uv = new Float32Array(ok.length * V * V * 2), base = new Float32Array(ok.length * V * V), lift = new Float32Array(ok.length * V * V);
   const idx = [];
   ok.forEach(([gx, gy], ti)=>{
@@ -13360,6 +13478,57 @@ function snowPileHeights(){
   g.attributes.position.needsUpdate = true; g.computeVertexNormals();
   snowPileD = snowPile;
 }
+// v57: footprints in the snow. Two instanced meshes (feet and paws) keep it to two draw calls on a phone;
+// a print fades by turning toward the colour of the snow it sits in.
+const FOOT_N = 160, FOOT_LIFE = 150;
+const footGeo = new THREE.CircleGeometry(0.075, 10); footGeo.scale(0.75, 1.25, 1); footGeo.rotateX(-Math.PI / 2);
+const pawGeo = new THREE.CircleGeometry(0.04, 8); pawGeo.rotateX(-Math.PI / 2);
+const footMat = new THREE.MeshBasicMaterial({ color:0xffffff, transparent:true, opacity:0.75, depthWrite:false, polygonOffset:true, polygonOffsetFactor:-2 });
+const FOOT_COL = new THREE.Color(0x9aabc0), SNOW_COL = new THREE.Color(0xf2f5fa), footTmpC = new THREE.Color(), footTmpM = new THREE.Matrix4(), footTmpQ = new THREE.Quaternion(), footTmpS = new THREE.Vector3(), footTmpP = new THREE.Vector3(), footUp = new THREE.Vector3(0, 1, 0);
+const footSets = { foot:{ geo:footGeo }, paw:{ geo:pawGeo } };
+Object.keys(footSets).forEach(k=>{ const F = footSets[k];
+  F.mesh = new THREE.InstancedMesh(F.geo, footMat, FOOT_N); F.mesh.renderOrder = 2; F.mesh.frustumCulled = false;
+  F.life = new Float32Array(FOOT_N).fill(FOOT_LIFE); F.i = 0; F.live = 0;
+  footTmpM.makeScale(0, 0, 0); for(let n = 0; n < FOOT_N; n++){ F.mesh.setMatrixAt(n, footTmpM); F.mesh.setColorAt(n, SNOW_COL); }
+  F.mesh.visible = false; scene.add(F.mesh); });
+const footTrack = new Map();
+function snowTopAt(x, z){ return groundH(x, z) + 0.008 + (0.015 + 0.17 * snowPile) * 0.8 + 0.004; }
+function dropPrint(x, z, ry, paw){
+  const F = footSets[paw ? "paw" : "foot"], n = F.i;
+  footTmpP.set(x, snowTopAt(x, z), z); footTmpQ.setFromAxisAngle(footUp, ry); footTmpS.set(1, 1, 1);
+  footTmpM.compose(footTmpP, footTmpQ, footTmpS); F.mesh.setMatrixAt(n, footTmpM); F.mesh.setColorAt(n, FOOT_COL);
+  F.life[n] = 0; F.i = (n + 1) % FOOT_N; F.mesh.visible = true; F.mesh.instanceMatrix.needsUpdate = true; F.mesh.instanceColor.needsUpdate = true;
+}
+function onSnow(x, z){ const t = worldToTile(x, z); return snowPile > 0.12 && snowPileSet.has(t.gx + t.gy * GRID); }
+function trackPrints(key, x, z, ry, stride, paw){
+  const st = footTrack.get(key) || { x, z, side:1 }; const d = Math.hypot(x - st.x, z - st.z);
+  if(d > stride * 3){ st.x = x; st.z = z; }
+  else if(d >= stride){
+    st.x = x; st.z = z; st.side = -st.side;
+    if(onSnow(x, z)){ const off = (paw ? 0.05 : 0.09) * st.side; dropPrint(x + Math.cos(ry) * off, z - Math.sin(ry) * off, ry, paw); }
+  }
+  footTrack.set(key, st);
+}
+let footFadeT = 0;
+function stepFootprints(dt){
+  if(snowPile > 0.12){
+    try{
+      if(player.visible){ trackPrints("a", playerState.pos.x, playerState.pos.z, player.rotation.y, 0.42, false); trackPrints("b", companionState.pos.x, companionState.pos.z, companion.rotation.y, 0.42, false); }
+      // only the few cats nearest the two of you leave a trail, so their prints don't crowd out yours
+      const near = [];
+      animals.forEach((a, ai)=>{ if(a && a.pos && a.mesh && a.mesh.visible && a.def.key === "cat"){ const d = Math.hypot(a.pos.x - playerState.pos.x, a.pos.z - playerState.pos.z); if(d < 9) near.push([d, a, ai]); } });
+      near.sort((p, q)=> p[0] - q[0]).slice(0, 3).forEach(([d, a, ai])=> trackPrints("c" + ai, a.pos.x, a.pos.z, a.mesh.rotation.y, 0.3, true));
+    }catch(e){}
+  }
+  // fading: about two and a half minutes, faster while fresh snow falls into them; all go with the snow
+  footFadeT += dt; if(footFadeT < 0.5) return; const step = footFadeT * ((isSnowy() && rainOn) ? 3 : 1); footFadeT = 0;
+  Object.keys(footSets).forEach(k=>{ const F = footSets[k]; if(!F.mesh.visible) return; let live = 0, dirtyM = false;
+    for(let n = 0; n < FOOT_N; n++){ if(F.life[n] >= FOOT_LIFE) continue; F.life[n] += step;
+      if(F.life[n] >= FOOT_LIFE || snowPile < 0.1){ F.life[n] = FOOT_LIFE; footTmpM.makeScale(0, 0, 0); F.mesh.setMatrixAt(n, footTmpM); dirtyM = true; continue; }
+      live++; footTmpC.copy(FOOT_COL).lerp(SNOW_COL, Math.pow(F.life[n] / FOOT_LIFE, 0.7)); F.mesh.setColorAt(n, footTmpC); }
+    F.live = live; F.mesh.instanceColor.needsUpdate = true; if(dirtyM) F.mesh.instanceMatrix.needsUpdate = true; if(!live) F.mesh.visible = false; });
+}
+function footLive(){ return footSets.foot.live + footSets.paw.live; }
 function stepSnowPile(dt){
   if(!exReady || !HC) return;
   if(!snowPileReady){
@@ -13375,6 +13544,8 @@ function stepSnowPile(dt){
   snowPileSaveT -= dt;
   if(snowPileSaveT <= 0){ snowPileSaveT = 20; const old = ex.snowD && ex.snowD.d; if(old === undefined || Math.abs(old - snowPile) > 0.01 || (snowPile === 0 && old > 0)){ ex.snowD = { d: Math.round(snowPile * 1000) / 1000, t: Date.now() }; saveEx(); } }
   snowPileCheckT -= dt;
+  if(snowPile < 0.03 && exReady && ex.deco){ const gone = Object.keys(ex.deco).filter(k=> ex.deco[k] === "snowman"); if(gone.length){ gone.forEach(k=> delete ex.deco[k]); saveEx(); syncDeco(true); toast(`☃️ 눈이 다 녹아서 눈사람${gone.length > 1 ? " " + gone.length + "개" : ""}도 녹아 사라졌어요`); } }
+  stepFootprints(dt);
   if(snowPile <= 0.002){ if(snowPileMesh) snowPileMesh.visible = false; return; }
   if(snowPileCheckT <= 0 || !snowPileMesh){ snowPileCheckT = 3; buildSnowPile(); }
   snowPileMesh.visible = true;
@@ -13395,9 +13566,17 @@ function hsTap(rec){
 
 /* ---- v49 업데이트 소식: after a new version lands, the game shows what changed once on each device.
    Pressing 확인 keeps it from coming back for that version; the notebook can show it again. ---- */
-const GAME_VERSION = "v56";
+const GAME_VERSION = "v57";
 const NOTES_KEY = "nancho-notes-seen";
 const UPDATE_NOTES = [
+  { v:"v57", date:"12월 25일", items:[
+    "🧭 숨은 온천 가까이 가면 나침반 바늘이 가끔 따뜻한 땅 쪽으로 파르르 떨려요. 추운 날엔 고양이들이 그 자리에 모여 몸을 녹여요",
+    "🏠 한옥 탕실을 옆으로 이으면 뒷줄 지붕이 하나의 긴 기와지붕이 돼요. 처마가 살짝 휘고, 서까래와 망와도 보여요",
+    "🪵 평상과 🏺 옹기 항아리를 온천 곁에 놓을 수 있어요",
+    "💧 이어 붙인 탕은 물이 한 판으로 이어지고, 〰️ 물길에는 물이 온천에서 바깥으로 흘러가요",
+    "🌰 모닥불에 밤을 구워 군밤을, 집 화덕에서 도토리묵을 만들어요",
+    "👣 소복이 쌓인 눈 위에 둘의 발자국과 고양이 발자국이 찍히고, ☃️ 눈이 쌓인 날엔 눈사람을 세울 수 있어요",
+  ]},
   { v:"v56", date:"12월 25일", items:[
     "🔊 한 사람이 소리를 끄면 다른 사람 휴대폰까지 조용해질 수 있던 문제를 고쳤어요. 이제 소리는 휴대폰마다 따로예요",
     "📱 아이폰이 무음이어도 게임 소리가 나도록 했어요. 조용히 하려면 ⚙️ 설정에서 꺼 주세요",
@@ -13517,6 +13696,14 @@ function useWell(rec){
 }
 function useCampfire(rec){
   const d = rec.decor;
+  const chest = (exReady && ex.nuts && ex.nuts.chestnut) | 0;
+  if(d.userData.lit && !useCampfire.raw){
+    showChoices({ title:"🔥 모닥불", body: chest >= 5 ? `모은 밤이 ${chest}개 있어요. 밤 다섯 개와 장작 하나로 군밤 한 봉지를 구워요.` : `밤이 다섯 개 있으면 군밤을 구울 수 있어요 (모은 밤 ${chest}개). 🌰 밤나무는 9월에 흔들어 주워요.`, choices:[
+      { label:"🌰 군밤 굽기", sub: chest >= 5 ? "밤 5 · 🪵 1 · 따끈한 군밤 한 봉지" : "밤이 모자라요", onPick: ()=> roastChestnuts(rec) },
+      { label:"🔥 불 끄기", sub:"조심히 꺼요", onPick: ()=>{ useCampfire.raw = true; try{ useCampfire(rec); } finally { useCampfire.raw = false; } } },
+    ] });
+    return;
+  }
   if(d.userData.lit){ setCampfireLit(d, false); toast("🔥 불을 조심히 껐어요"); }
   else {
     if(!gmMode && res.wood < 1){ toast("🪵 장작이 1개 필요해요"); return; }
@@ -13526,6 +13713,18 @@ function useCampfire(rec){
   refreshCampfires(); save();
 }
 
+function roastChestnuts(rec){
+  const D = DISHES.find(x=> x.k === "gunbam");
+  if(dishes.gunbam >= 9){ toast("군밤은 더 담을 봉지가 없어요 (최대 9)"); return; }
+  if(!canPay(D.need)){ toast(`재료가 모자라요 (${costText(D.need)})`); return; }
+  workThen("reach", rec.gx, rec.gy, ()=>{
+    if(!canPay(D.need)) return false;
+    pay(D.need); dishes.gunbam += 1;
+    spawnFloatText(tileToWorld(rec.gx, rec.gy), "🌰 탁, 탁!", "#ffe2b8"); if(exReady){ sfx("get"); questProgress("cook", 1); }
+    toast("🌰 모닥불에 밤을 구웠어요. 군밤 한 봉지가 생겼어요 · 집 안 요리 탭에서 '같이 먹기'로 나눠 먹어요");
+    updateResBar(); save();
+  });
+}
 // one warm light, sparks and smoke shared by every lit campfire (the nearest one gets the light)
 const campLight = new THREE.PointLight(0xff9a4a, 0, 9, 2);
 scene.add(campLight);
@@ -15265,6 +15464,9 @@ const DISHES = [
   { k:"garden",   name:"텃밭 비빔밥",  ico:"🍚", need:{ "c:lettuce":2, "c:spinach":1, "g:kimchi":1 }, likes:"crop", note:"텃밭 채소와 백김치를 얹어요" },
   { k:"honeycake", name:"꿀 베리 경단", ico:"🍡", need:{ food:2, "c:honey":1 },     likes:"berry", note:"베리를 꿀에 굴려 동글동글 빚어요" },
   { k:"canefish",  name:"조청 생선조림", ico:"🐟", need:{ fish:1, "g:jaggery":1 },   likes:"fish",  note:"사탕수수 조청으로 달큰하게 졸여요" },
+  // v57: from the nut trees. 군밤 can also be roasted on a lit campfire outside
+  { k:"gunbam", name:"군밤",     ico:"🌰", need:{ "n:chestnut":5, wood:1 }, likes:"crop", people:true, note:"밤 껍질에 칼집을 내 불에 구워요 · 불 켠 🔥 모닥불에서도 구워요 · 둘이서만 먹어요" },
+  { k:"mook",   name:"도토리묵", ico:"🟫", need:{ "n:acorn":8, food:1 },    likes:"crop", people:true, note:"도토리를 갈아 떫은맛을 우려내고, 가라앉은 앙금을 쑤어 굳혀요 · 둘이서만 먹어요" },
 ];
 
 // the floor is a fine grid of 30 cm cells. Each house size uses a centred square of one shared
@@ -18018,7 +18220,9 @@ function stepAnimals(dt){
       maxV = gait.fv;
     } else {
       a.nextMove -= dt; a.rest = 0;
-      if(a.nextMove <= 0){
+      if(a.warmPath) stepWarmPath(a);
+      else if(a.nextMove <= 0 && a.def.key === "cat" && catWarmTrip(a)){ /* off to warm its paws */ }
+      else if(a.nextMove <= 0){
         // wander in short trips with pauses in between, not a constant shuffle
         a.nextMove = rand(3, 7.5);
         const ngx = clamp(a.gx + (Math.random()<0.5?-1:1)*(Math.random()<0.7?1:0), 0, GRID-1);
@@ -18026,7 +18230,8 @@ function stepAnimals(dt){
         const t = tiles[ngy] && tiles[ngy][ngx];
         const sdx = ngx - a.gx, sdy = ngy - a.gy;
         const cornerOk = !(sdx && sdy) || (isWalkable(tileAt(a.gx+sdx, a.gy)) && isWalkable(tileAt(a.gx, a.gy+sdy)));
-        if(t && (t.type==="grass"||t.type==="bush") && cornerOk){
+        // v57: never wander into a bath, a fence or anything else built solid on the grass
+        if(t && (t.type==="grass"||t.type==="bush") && !fenceAt(ngx, ngy) && cornerOk){
           a.gx = ngx; a.gy = ngy;
           const w = tileToWorld(ngx,ngy);
           a.target = new THREE.Vector3(w.x + rand(-0.35,0.35), 0, w.z + rand(-0.35,0.35));
@@ -18061,6 +18266,47 @@ function stepAnimals(dt){
   });
 }
 
+// v57: on a cold day (winter, or any night) a wandering cat now and then walks to the warm ground of the spring,
+// or to the edge of a warm bath, and sits there a good while. It is a hint for anyone still looking for the spring.
+function catWarmSpots(){
+  const out = [];
+  try{
+    const w = warmSpringSpot(); if(w) out.push(w);
+    hsWarmSet().forEach(i=>{ const x = i % GRID, y = (i / GRID) | 0, k = hsKindAt(x, y); if(k && k !== "hs_ch") out.push(tileToWorld(x, y)); });
+  }catch(e){}
+  return out;
+}
+function catWarmTrip(a){
+  const cold = season === "winter" || (typeof exIsNight === "function" && exIsNight()) || (env && env.night > 0.5);
+  if(!cold || Math.random() > 0.2) return false;
+  const spots = catWarmSpots().filter(w=> Math.hypot(w.x - a.pos.x, w.z - a.pos.z) < TILE * 9);
+  if(!spots.length) return false;
+  const w = spots[(Math.random() * spots.length) | 0];
+  // sit on an open tile beside it, the one nearest the cat, leaning in toward the warmth
+  const wc = worldToTile(w.x, w.z); let t = null, best = Infinity;
+  for(let dy = -1; dy <= 1; dy++) for(let dx = -1; dx <= 1; dx++){ if(!dx && !dy) continue; const tt = tileAt(wc.gx + dx, wc.gy + dy); if(!tt || !isWalkable(tt) || hsKindAt(wc.gx + dx, wc.gy + dy) || personOnTile(wc.gx + dx, wc.gy + dy)) continue;
+    const p = tileToWorld(wc.gx + dx, wc.gy + dy), dd = Math.hypot(p.x - a.pos.x, p.z - a.pos.z) + Math.random() * 1.5; if(dd < best){ best = dd; t = { gx:wc.gx + dx, gy:wc.gy + dy, p }; } }
+  if(!t) return false;
+  const lean = 0.25 + Math.random() * 0.15, tx = t.p.x + (w.x - t.p.x) * lean + rand(-0.2, 0.2), tz = t.p.z + (w.z - t.p.z) * lean + rand(-0.2, 0.2);
+  // walk there tile by tile around water, walls and houses, never straight through them
+  const path = findPath(a.gx, a.gy, t.gx, t.gy, false);
+  if(!path || path.length > 14) return false;
+  a.warmPath = path.slice(1); a.warmEnd = new THREE.Vector3(tx, 0, tz); a.nextMove = 1;
+  stepWarmPath(a, true);
+  return true;
+}
+function stepWarmPath(a, first){
+  if(!a.warmPath) return;
+  if(!first && Math.hypot(a.target.x - a.pos.x, a.target.z - a.pos.z) > 0.3) return;
+  if(!a.warmPath.length){
+    if(a.warmEnd){ a.target = a.warmEnd; a.warmEnd = null; return; }
+    a.warmPath = null; a.nextMove = rand(18, 32); a.warmSitting = true; return;   // stay a while in the warmth
+  }
+  const n = a.warmPath.shift(), w = tileToWorld(n.gx, n.gy);
+  // if it was called away (to follow, or to shelter) and the path no longer starts where it stands, drop the trip
+  if(Math.hypot(w.x - a.pos.x, w.z - a.pos.z) > TILE * 1.6){ a.warmPath = null; a.warmEnd = null; a.nextMove = rand(1, 3); return; }
+  a.gx = n.gx; a.gy = n.gy; a.target = new THREE.Vector3(w.x, 0, w.z);
+}
 // v47: a spot to walk to that lies inside a bush, a tree or a rock is moved out to its edge, so a cat
 // never keeps pushing into it and being pushed back (the back-and-forth flicker). A cat that still makes
 // no headway for a second stops and sits a moment, then picks its way again.
@@ -18964,7 +19210,7 @@ function attachProfile(a){
   let p = ex.pets[k];
   if(!p){
     const r = seeded("pet:" + k + ":" + ex.seed);
-    const favs = DISHES.filter(d=> !d.special && d.likes === a.def.likes);
+    const favs = DISHES.filter(d=> !d.special && !d.people && d.likes === a.def.likes);
     p = { nick:"", pers: PERSONALITIES[Math.floor(r() * PERSONALITIES.length)].k, fav: favs[Math.floor(r() * favs.length)].k, fr:0, bf:false, bond:0, petAt:0 };
     ex.pets[k] = p; saveEx();
   }
@@ -20475,6 +20721,10 @@ function buildItems(){
     hs_rock:"둥근 바위로 둘러싼 노천탕이에요. 같은 탕을 옆에 이어 지으면 하나의 큰 탕이 돼요.",
     hs_hanok:"화강암 판석 테두리에 기와지붕과 창호를 얹은 한옥 탕실이에요. 옆에 이어 지으면 여러 칸 탕실이 돼요.",
     hs_wood:"옅은 나무 판재로 짠 깊은 탕과 대나무 가림막이에요. 옆에 이어 지으면 넓어져요." };
+  add("spring", "deco-pyeong", DECO.pyeong.name, DECO.pyeong.ico, DECO.pyeong.cost, "탕 곁에 두고 쉬는 나무 평상이에요. 온천이 없어도 어디든 놓을 수 있어요.", ()=> placeDeco(rec, "pyeong"), ()=> makePropMesh("pyeong", 0, 0));
+  add("spring", "deco-onggi", DECO.onggi.name, DECO.onggi.ico, DECO.onggi.cost, "크고 작은 옹기 항아리 셋이에요. 한옥 탕실 곁이 잘 어울려요.", ()=> placeDeco(rec, "onggi"), ()=> makePropMesh("onggi", 0, 0));
+  add("yard", "deco-snowman", DECO.snowman.name, DECO.snowman.ico, {}, "눈이 소복이 쌓인 날, 눈을 굴려 두 덩이 눈사람을 세워요. 눈이 녹으면 함께 녹아요.", ()=> placeDeco(rec, "snowman"), ()=> makePropMesh("snowman", 0, 0),
+    { locked: snowPile >= 0.45 || gmMode ? "" : "❄️ 눈이 소복이 쌓인 날에만 만들 수 있어요" });
   ["hs_ch", "hs_rock", "hs_hanok", "hs_wood"].forEach(k=> add("spring", k, HS[k].name, HS[k].ico, HS[k].cost, hsDesc[k] + (k === "hs_ch" ? "" : ` 지금은 한 탕을 ${hsMaxSize()}칸까지 이어요.`), ()=> placeHotSpring(rec, k), ()=> makeHsMesh(k, 0, 0, true),
     { locked: !found ? "♨️ 숲 어딘가 김이 피어오르는 땅을 찾아 파면 열려요" : ((level | 0) < HS[k].lvl && !gmMode ? `마을 레벨 ${HS[k].lvl}부터 지을 수 있어요` : "") }));
   return out;
@@ -20705,7 +20955,7 @@ function openDecoMenu(rec){
     { label: D.tree ? "↔️ 옮겨 심기" : "↔️ 옮기기", sub:"무료 · 새 자리의 빈 풀밭을 눌러요", onPick: ()=>{ placeMode = { kind:"deco", gx:rec.gx, gy:rec.gy, deco:here }; setHint(`${D.ico} ${D.name}${josaEulReul(D.name)} 놓을 빈 풀밭을 눌러 주세요`, 8000); } },
     D.tree ? { label:"🪴 뽑기", sub: st === 0 ? "묘목일 때 뽑으면 솔방울을 돌려받아요" : "자란 나무를 뽑으면 솔방울은 돌아오지 않아요", onPick: ()=>{ delete ex.deco[idx]; if(ex.ltAt) delete ex.ltAt[idx]; if(st === 0 && !gmMode) ex.cones = cones() + 1; saveEx(); syncDeco(true); toast(`🪴 ${D.name}${josaEulReul(D.name)} 뽑았어요`); save(); } }
       : { label:"🧹 걷어 내기", sub: Object.keys(back).length ? costText(back) + " 돌려받아요" : "돌려받는 재료는 없어요", onPick: ()=> removeDeco(rec) },
-  ].concat(!D.tree && !D.block ? Object.keys(DECO).filter(k=> k !== here && !DECO[k].tree && !DECO[k].block && !DECO[k].hs).map(k=> ({ label:`${DECO[k].ico} ${DECO[k].name}${josaRo(DECO[k].name)} 바꾸기`, sub: costText(DECO[k].cost), onPick: ()=>{ if(!canPay(DECO[k].cost)){ toast(`재료가 조금 모자라요 (${costText(DECO[k].cost)})`); return; } removeDeco(rec); placeDeco(rec, k); } })) : []) });
+  ].concat(!D.tree && !D.block ? Object.keys(DECO).filter(k=> k !== here && !DECO[k].tree && !DECO[k].block && !DECO[k].hs && !DECO[k].prop).map(k=> ({ label:`${DECO[k].ico} ${DECO[k].name}${josaRo(DECO[k].name)} 바꾸기`, sub: costText(DECO[k].cost), onPick: ()=>{ if(!canPay(DECO[k].cost)){ toast(`재료가 조금 모자라요 (${costText(DECO[k].cost)})`); return; } removeDeco(rec); placeDeco(rec, k); } })) : []) });
 }
 function moveDeco(pm, rec){
   const a = decoIdx(pm.gx, pm.gy), b = decoIdx(rec.gx, rec.gy);
