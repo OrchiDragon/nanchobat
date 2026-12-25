@@ -7315,9 +7315,12 @@ const grassMat = new THREE.ShaderMaterial({
     uTip2: { value: new THREE.Color(0xe0e98e) },
     uTint: { value: new THREE.Color(0xffffff) },
     uSnow: { value: 0 },
+    uBury: { value: 0 },
   }]),
   vertexShader: [
     "uniform float uTime;",
+    "uniform float uBury;",
+    "uniform sampler2D uSnowMask;",
     "uniform vec3 uPlayer;",
     "uniform vec3 uPlayer2;",
     "varying float vH;",
@@ -7329,6 +7332,13 @@ const grassMat = new THREE.ShaderMaterial({
     "  vec4 wp = modelMatrix * instanceMatrix * vec4( position, 1.0 );",
     "  vec4 root = modelMatrix * instanceMatrix * vec4( 0.0, 0.0, 0.0, 1.0 );",
     "  float h = uv.y;",
+    // v57+: where snow lies deep the blades sink into it; the tallest keep a tip showing, like dry grass through snow
+    "  vec2 suv = ( root.xz / " + TILE.toFixed(4) + " + " + (CENTER + 0.5).toFixed(4) + " ) / " + GRID.toFixed(1) + ";",
+    "  float inMap = step( 0.0, suv.x ) * step( suv.x, 1.0 ) * step( 0.0, suv.y ) * step( suv.y, 1.0 );",
+    "  float smask = texture2D( uSnowMask, clamp( suv, 0.0, 1.0 ) ).r * inMap;",
+    "  float blen = ( modelMatrix * instanceMatrix * vec4( 0.0, 1.0, 0.0, 1.0 ) ).y - root.y;",
+    "  float bvar = fract( sin( dot( root.xz, vec2( 41.31, 17.77 ) ) ) * 9137.13 );",
+    "  wp.y -= uBury * smask * blen * ( 0.62 + 0.5 * bvar );",
     "  float ph = root.x * 0.45 + root.z * 0.3;",
     "  float gust = 0.55 + 0.45 * sin( uTime * 0.7 + root.x * 0.11 - root.z * 0.07 );",
     "  float sway = ( sin( uTime * 1.9 + ph ) * 0.6 + sin( uTime * 3.3 + ph * 1.9 ) * 0.25 ) * gust;",
@@ -7379,6 +7389,12 @@ const grassMat = new THREE.ShaderMaterial({
 });
 
 bindStyle(grassMat.uniforms);
+// which tiles carry the snow pile, one texel a tile, so the blades know where to sink
+const snowMaskData = new Uint8Array(GRID * GRID * 4);
+const snowMaskTex = new THREE.DataTexture(snowMaskData, GRID, GRID, THREE.RGBAFormat);
+snowMaskTex.magFilter = THREE.LinearFilter; snowMaskTex.minFilter = THREE.LinearFilter; snowMaskTex.needsUpdate = true;
+grassMat.uniforms.uSnowMask = { value: snowMaskTex };
+function updateSnowMask(set){ snowMaskData.fill(0); set.forEach(i=>{ const x = i % GRID, y = (i / GRID) | 0; snowMaskData[(y * GRID + x) * 4] = 255; }); snowMaskTex.needsUpdate = true; }
 
 const GRASS_PER = { grass:22, forest:8, bush:9, rock:6, cave:5, well:7, campfire:4, storage:5, cathouse:6, farm:0, farmkit:5 };
 const grassMesh = new THREE.InstancedMesh(bladeGeo, grassMat, GRID*GRID*GRASS_PER.grass);
@@ -12669,6 +12685,7 @@ function decoBlocked(gx, gy){
 function fenceAt(gx, gy){ const k = decoAt(gx, gy); return !!k && !!DECO[k].block; }
 function isLandTree(gx, gy){ const k = decoAt(gx, gy); return !!k && !!DECO[k].tree; }
 function decoSig(kind, gx, gy){
+  if(kind === "hs_hanok") return hsSig(kind, gx, gy) + "s" + Math.round(clamp((snowPile - 0.2) / 0.6, 0, 1) * 4);
   if(DECO[kind] && DECO[kind].hs) return hsSig(kind, gx, gy);
   if(kind === "snowman") return kind + Math.round(clamp(0.45 + snowPile * 0.6, 0.35, 1) * 10);
   if(DECO[kind] && DECO[kind].prop) return kind;
@@ -13178,6 +13195,9 @@ function makeHsMesh(kind, gx, gy, thumb){
         const slab = new THREE.Mesh(new THREE.BoxGeometry(RW, 0.06, len), HS_MAT.tile); slab.position.z = len / 2; slab.castShadow = true; seg.add(slab);
         const n = Math.max(6, Math.round(RW / 0.24));
         for(let k = 0; k < n; k++){ const rib = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.042, len, 6), HS_MAT.tileEdge); rib.rotation.x = Math.PI / 2; rib.position.set(-RW / 2 + 0.1 + k * (RW - 0.2) / (n - 1), 0.045, len / 2); seg.add(rib); }
+        // v58: a white layer of snow on the tiles when snow lies deep on the ground
+        const rs = thumb ? 0 : clamp((snowPile - 0.2) / 0.6, 0, 1);
+        if(rs > 0.05){ const sn = new THREE.Mesh(new THREE.BoxGeometry(RW - 0.1, 0.02 + 0.03 * rs, len * 0.9), PROP_MAT.snow); sn.position.set(0, 0.06 + 0.02 * rs, len * 0.47); seg.add(sn); }
         z += Math.cos(tilt) * len; y -= Math.sin(tilt) * len;
         if(i === 2){
           const eave = new THREE.Mesh(new THREE.BoxGeometry(RW, 0.08, 0.09), HS_MAT.tileEdge); eave.position.set(0, 0.03, len); seg.add(eave);
@@ -13363,6 +13383,98 @@ function openHotSpringMenu(rec, fromBuild){
   const body = `${grp.length}칸짜리 탕이에요 (한 탕은 ${hsMaxSize()}칸까지). ${W.ico} ${W.name} · ${warm ? "김이 모락모락 올라요." : "물길이 끊겨 물이 식었어요. 〰️ 온천 물길로 자연 온정과 이어 주세요."}${kind === "hs_wild" ? " 땅속 바위틈에서 솟는 자연 그대로의 온천이에요." : ""}`;
   showChoices({ title:`${D.ico} ${D.name}`, body, choices });
 }
+// ---- v58: cats that enjoy the bath. Cats don't like getting wet, so they curl up beside it: on a 평상 by the water,
+// or on the warm stones of the rim where the steam drifts over, eyes half shut. Friends come first. ----
+function onsenCatSpots(gx, gy){
+  const kind = hsKindAt(gx, gy); if(!kind) return [];
+  const grp = hsGroup(gx, gy, kind), inG = new Set(grp.map(([x, y])=> decoIdx(x, y))), out = [], seen = new Set();
+  grp.forEach(([x, y])=>{
+    for(let dy = -1; dy <= 1; dy++) for(let dx = -1; dx <= 1; dx++){ const nx = x + dx, ny = y + dy, j = decoIdx(nx, ny); if(inG.has(j) || seen.has(j)) continue;
+      if(decoAt(nx, ny) === "pyeong"){ seen.add(j); const w = tileToWorld(nx, ny); out.push({ x:w.x, z:w.z, perch:true, gx:nx, gy:ny, from:[x, y] }); } }
+    [[1,0],[-1,0],[0,1],[0,-1]].forEach(([dx, dy])=>{ const nx = x + dx, ny = y + dy, j = decoIdx(nx, ny); if(inG.has(j) || seen.has(j)) return; const t = tileAt(nx, ny);
+      if(!isWalkable(t) || hsKindAt(nx, ny) || personOnTile(nx, ny)) return; seen.add(j);
+      const c = tileToWorld(x, y); out.push({ x:c.x + dx * TILE * 0.78, z:c.z + dy * TILE * 0.78, perch:false, gx:nx, gy:ny, from:[x, y] }); });
+  });
+  return out.sort((p, q)=> (q.perch ? 1 : 0) - (p.perch ? 1 : 0));
+}
+function callOnsenCats(st){
+  const spots = onsenCatSpots(st.gx, st.gy); if(!spots.length) return;
+  const w = tileToWorld(st.gx, st.gy);
+  const cand = animals.filter(a=> a && a.def.key === "cat" && a.mesh && a.mesh.visible && !a.farmJob && !hwGuest(a) && !a.onsenJob && Math.hypot(a.pos.x - w.x, a.pos.z - w.z) < TILE * 12)
+    .sort((p, q)=> (q.befriended ? 1 : 0) - (p.befriended ? 1 : 0) || Math.hypot(p.pos.x - w.x, p.pos.z - w.z) - Math.hypot(q.pos.x - w.x, q.pos.z - w.z));
+  const n = Math.min(spots.length, cand.length, 2 + (cand.filter(a=> a.befriended).length > 2 ? 1 : 0));
+  for(let i = 0; i < n; i++){ const a = cand[i], sp = spots[i];
+    a.onsenJob = { x:sp.x, z:sp.z, perch:sp.perch, gx:sp.gx, gy:sp.gy, fx:tileToWorld(sp.from[0], sp.from[1]), until:Date.now() + 10 * 60000, arrived:false, said:false };
+    a.warmPath = null; a.via = null; a.routeT = 0; }
+}
+function steerOnsenCat(a, j, dt){
+  const ft = worldToTile(j.fx.x, j.fx.z);
+  if(Date.now() > j.until || !hsKindAt(ft.gx, ft.gy)){ a.onsenJob = null; a.nextMove = rand(1, 3); return; }
+  if(!a.target) a.target = new THREE.Vector3();
+  const near = Math.hypot(a.pos.x - j.x, a.pos.z - j.z);
+  if(j.perch && near < TILE * 0.8){
+    // a little hop up onto the platform, then settle in its middle
+    if(!j.hopped){ j.hopped = true; a._hop = 1; }
+    a.perchGoal = 0.47; a.pos.x += (j.x - a.pos.x) * Math.min(1, dt * 3); a.pos.z += (j.z - a.pos.z) * Math.min(1, dt * 3); a.target.copy(a.pos);
+  } else {
+    a.routeT = (a.routeT || 0) - dt;
+    if(a.routeT <= 0){ a.routeT = 1.0;
+      const st = worldToTile(a.pos.x, a.pos.z);
+      const path = (st.gx === j.gx && st.gy === j.gy) ? null : findPath(clamp(st.gx, 0, GRID-1), clamp(st.gy, 0, GRID-1), j.gx, j.gy);
+      // to a platform, walk to the last open tile before it
+      a.via = path && path.length > 2 ? tileToWorld(path[1].gx, path[1].gy) : null; }
+    if(a.via && Math.hypot(a.via.x - a.pos.x, a.via.z - a.pos.z) < 0.4) a.via = null;
+    if(a.via) a.target.set(a.via.x, 0, a.via.z); else a.target.set(j.x, 0, j.z);
+  }
+  a.gx = j.gx; a.gy = j.gy;
+  if(near < 0.2 && !j.arrived){ j.arrived = true; }
+  if(j.arrived){
+    // face the water and loaf; now and then a contented purr
+    turnToward(a.mesh, headingFor(j.fx.x - a.pos.x, j.fx.z - a.pos.z), dt, 2);
+    a.idle = Math.max(a.idle || 0, 3);
+    if(!j.said){ j.said = true; try{ spawnFloatText(a.pos.clone().add(new THREE.Vector3(0, 0.6 + (a.perchY || 0), 0)), "😌 골골", "#fff3e2"); }catch(e){} }
+    j.purrT = (j.purrT || rand(6, 12)) - dt; if(j.purrT <= 0){ j.purrT = rand(9, 16); try{ spawnFloatText(a.pos.clone().add(new THREE.Vector3(0, 0.6 + (a.perchY || 0), 0)), Math.random() < 0.5 ? "♨️" : "💤", "#fff3e2"); }catch(e){} }
+  }
+}
+// ---- v58: a snowy night in the bath. Snow falls and melts the moment it touches the water in little rings,
+// the steam comes up thick, and snow slowly gathers on two heads above the water. ----
+const SNOWSOAK = { rings:[], caps:[], light:null, toast:false };
+const ringGeo = new THREE.RingGeometry(0.03, 0.045, 14); ringGeo.rotateX(-Math.PI / 2);
+const capMat = toonMat({ color:0xf8fafd });
+function snowSoakOn(){ return isSnowy() && rainOn && (env.night > 0.45 || (typeof exIsNight === "function" && exIsNight())); }
+function stepSnowSoak(st, dt){
+  const on = snowSoakOn();
+  // melting flakes on the water of this bath
+  if(on){
+    st.ringT = (st.ringT || 0) - dt;
+    if(st.ringT <= 0){ st.ringT = 0.12;
+      const grp = hsGroup(st.gx, st.gy, hsKindAt(st.gx, st.gy) || "hs_rock"), [x, y] = grp[(Math.random() * grp.length) | 0], w = tileToWorld(x, y);
+      let r = SNOWSOAK.rings.find(o=> o.userData.life < 0);
+      if(!r && SNOWSOAK.rings.length < 24){ r = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color:0xffffff, transparent:true, opacity:0, depthWrite:false })); r.userData.life = -1; scene.add(r); SNOWSOAK.rings.push(r); }
+      if(r){ const kind = hsKindAt(x, y); r.position.set(w.x + rand(-0.6, 0.6), hsGroupBase(x, y) + (kind === "hs_wood" ? 0.33 : 0.1), w.z + rand(-0.6, 0.6)); r.userData.life = 0; r.visible = true; }
+    }
+  }
+  SNOWSOAK.rings.forEach(r=>{ if(r.userData.life < 0) return; r.userData.life += dt; const u = r.userData.life / 1.1;
+    if(u >= 1){ r.userData.life = -1; r.visible = false; return; } const sc = 1 + u * 4; r.scale.set(sc, 1, sc); r.material.opacity = (1 - u) * 0.55; });
+  // thick steam: more puffs from this bath while it is cold and snowing
+  if(on){ st.puffT = (st.puffT || 0) - dt; if(st.puffT <= 0){ st.puffT = 0.18; const s = hsSteam.find(o=> o.userData.life < 0), w = st.figs[(Math.random() * 2) | 0].W.position;
+    if(s){ s.visible = true; s.userData.life = 0; s.userData.max = 3 + Math.random() * 1.8; s.position.set(w.x + rand(-0.7, 0.7), w.y + 0.25, w.z + rand(-0.7, 0.7)); s.userData.dx = rand(-0.06, 0.1); } } }
+  // snow settles on the heads: each one grows a soft cap the longer it snows, and it melts away slowly after
+  st.figs.forEach((f, i)=>{
+    if(!f.cap){ f.cap = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.5), capMat); f.cap.scale.set(1, 0.001, 1); f.W.add(f.cap); f.capK = 0; }
+    f.capK = clamp(f.capK + dt * (on ? 1 / 45 : -1 / 25), 0, 1);
+    f.headT = (f.headT || 0) - dt;
+    if(f.headT <= 0){ f.headT = 1; const b = new THREE.Box3().setFromObject(f.m); f.headY = b.max.y - f.W.position.y; const c = new THREE.Vector3(); b.getCenter(c); f.headX = c.x - f.W.position.x; f.headZ = c.z - f.W.position.z; }
+    f.cap.position.set(f.headX || 0, (f.headY || 0.6) - 0.035, f.headZ || 0); f.cap.visible = f.capK > 0.02; const k = 0.4 + f.capK * 0.6; f.cap.scale.set(k, 0.25 + f.capK * 0.75, k);
+  });
+  // one warm light over the water, so the snowflakes and steam glow in the dark
+  if(!SNOWSOAK.light){ SNOWSOAK.light = new THREE.PointLight(0xffc98a, 0, 6, 2); scene.add(SNOWSOAK.light); }
+  const L = SNOWSOAK.light, w0 = st.figs[0].W.position; L.position.set(w0.x, w0.y + 1.6, w0.z);
+  L.intensity += ((on ? 1.1 : (env.night > 0.45 ? 0.6 : 0)) - L.intensity) * Math.min(1, dt * 2);
+  if(on && !SNOWSOAK.toast && st.t > 3){ SNOWSOAK.toast = true; toast("❄️ 눈 내리는 밤이에요. 눈송이가 물에 닿자마자 녹고, 머리 위엔 눈이 소복이 쌓여요"); }
+  if(on && !st.snowBonus && st.t > 20){ st.snowBonus = true; let n = 0; if(exReady){ ex.treat = Math.min(5, (ex.treat || 0) + 1); saveEx(); n = ex.treat; } try{ spawnFloatText(w0.clone().add(new THREE.Vector3(0, 1.2, 0)), "❄️♨️ 눈 오는 밤 온천", "#eaf4ff"); }catch(e){} if(n) toast(`❄️ 눈 맞으며 몸을 녹였어요 · 다음 채집에 덤이 하나 더 붙어요`); }
+}
+function snowSoakEnd(){ SNOWSOAK.rings.forEach(r=>{ r.userData.life = -1; r.visible = false; }); if(SNOWSOAK.light) SNOWSOAK.light.intensity = 0; SNOWSOAK.toast = false; }
 // ---- soaking: the two of them sink into the warm water up to the shoulders ----
 let soakSt = null;
 function startSoak(rec){
@@ -13393,6 +13505,8 @@ function stepSoak(dt){
     gltfSitPose(m, -0.35, -0.35);
     if(A){ A[0].rotation.x = -0.35; A[1].rotation.x = -0.35; A[0].rotation.z = 0.6; A[1].rotation.z = -0.6; }
   });
+  if(!st.catsCalled && st.t > 1.5){ st.catsCalled = true; callOnsenCats(st); }
+  stepSnowSoak(st, dt);
   if(!st.gave && st.t > 8){
     st.gave = true;
     const n = restBonus(st.w === "clear" ? 2 : 3, "soak");
@@ -13406,6 +13520,9 @@ function endSoak(){
   soakSt = null;
   st.figs.forEach(f=>{ scene.remove(f.W); });
   player.visible = true; companion.visible = true;
+  // the cats stay a little longer in the warmth, then wander off on their own
+  animals.forEach(a=>{ if(a.onsenJob) a.onsenJob.until = Math.min(a.onsenJob.until, Date.now() + 15000); });
+  snowSoakEnd();
   if(exReady) sfx("splash");
 }
 
@@ -13448,7 +13565,7 @@ function buildSnowPile(){
   const key = ok.map(([x, y])=> x + y * GRID).join(",");
   if(key === snowPileKey && snowPileMesh) return false;
   snowPileKey = key;
-  const okSet = new Set(ok.map(([x, y])=> x + y * GRID)); snowPileSet = okSet;
+  const okSet = new Set(ok.map(([x, y])=> x + y * GRID)); snowPileSet = okSet; updateSnowMask(okSet);
   const V = SP_N + 1, pos = new Float32Array(ok.length * V * V * 3), uv = new Float32Array(ok.length * V * V * 2), base = new Float32Array(ok.length * V * V), lift = new Float32Array(ok.length * V * V);
   const idx = [];
   ok.forEach(([gx, gy], ti)=>{
@@ -13566,9 +13683,15 @@ function hsTap(rec){
 
 /* ---- v49 업데이트 소식: after a new version lands, the game shows what changed once on each device.
    Pressing 확인 keeps it from coming back for that version; the notebook can show it again. ---- */
-const GAME_VERSION = "v57";
+const GAME_VERSION = "v58";
 const NOTES_KEY = "nancho-notes-seen";
 const UPDATE_NOTES = [
+  { v:"v58", date:"12월 25일", items:[
+    "❄️ 눈이 소복이 쌓이면 풀잎이 눈 속에 묻혀요. 키 큰 풀만 끝이 살짝 보여요",
+    "🐱 탕에 몸을 담그면 고양이들이 따뜻한 김을 따라 와요. 🪵 평상 위나 탕가 따뜻한 돌 옆에 웅크리고 골골거려요",
+    "🌙 눈 오는 밤에 탕에 들어가면 눈송이가 물에 닿자마자 녹고, 김이 짙게 오르고, 둘의 머리 위에 눈이 소복이 쌓여요",
+    "🏠 눈이 쌓인 날엔 한옥 탕실 기와지붕에도 하얗게 눈이 앉아요",
+  ]},
   { v:"v57", date:"12월 25일", items:[
     "🧭 숨은 온천 가까이 가면 나침반 바늘이 가끔 따뜻한 땅 쪽으로 파르르 떨려요. 추운 날엔 고양이들이 그 자리에 모여 몸을 녹여요",
     "🏠 한옥 탕실을 옆으로 이으면 뒷줄 지붕이 하나의 긴 기와지붕이 돼요. 처마가 살짝 휘고, 서까래와 망와도 보여요",
@@ -14256,6 +14379,7 @@ function stepSeason(dt){
   snowCover += clamp(goal - snowCover, -rate * dt, rate * dt);
   const day = 1 - env.night * 0.85;
   grassMat.uniforms.uSnow.value = snowCover * 0.85;
+  grassMat.uniforms.uBury.value = clamp(((typeof snowPile === "number" ? snowPile : 0) - 0.18) / 0.62, 0, 1);
   grassTop.emissive.setRGB(0.62, 0.66, 0.72).multiplyScalar(snowCover * 0.55 * day);
   grassTop.color.setRGB(1, 1, 1).lerp(_sc.setRGB(0.62, 0.66, 0.7), snowCover * 0.6).multiplyScalar(wetTint());
   snowOnThings(snowCover, day);
@@ -18166,12 +18290,16 @@ function stepAnimals(dt){
     if(window.__nanchoLive && window.__nanchoLive.drivePet(a, gait, dt)) return;   // 웹판: 고양이도 함께 같은 자리·같은 동작으로
     let maxV = gait.v;
     const hwg = hwGuest(a);
-    const shelter = !hwg && !(danceOn && a.danceSpot) && (a.def.key === "cat" && (rainOn || (exReady && a.prof && a.prof.bond >= 70 && exIsNight()))) ? shelterSpotFor(a) : null;
+    a.perchGoal = 0;
+    if(a.onsenJob && rainOn && !isSnowy()) a.onsenJob = null;   // real rain: off to shelter after all
+    const shelter = !hwg && !a.onsenJob && !(danceOn && a.danceSpot) && (a.def.key === "cat" && (rainOn || (exReady && a.prof && a.prof.bond >= 70 && exIsNight()))) ? shelterSpotFor(a) : null;
     if(hwg){
       hwSteer(a, hwg, dt);
       maxV = hwg.arrived ? gait.v : gait.fv;
     } else if(danceOn && a.danceSpot){
       steerDancer(a, dt); maxV = gait.fv * 1.15;
+    } else if(a.onsenJob){
+      steerOnsenCat(a, a.onsenJob, dt); maxV = a.onsenJob && a.onsenJob.arrived ? gait.v * 0.6 : gait.fv;
     } else if(shelter){
       // rain: cats hurry under the nearest eave (or a tree) and sit there together
       if(!a.target) a.target = new THREE.Vector3();
@@ -18238,7 +18366,7 @@ function stepAnimals(dt){
         }
       }
     }
-    const solidWalk = !!(a.befriended && !hwg);
+    const solidWalk = !!(a.befriended && !hwg && !a.perchGoal && !(a.perchY > 0.05));
     if(solidWalk) settleCatTarget(a);
     const dx = a.target.x - a.pos.x, dz = a.target.z - a.pos.z;
     const d = Math.sqrt(dx*dx + dz*dz);
@@ -18355,7 +18483,8 @@ function poseAnimal(a, gait, turnRate, dt){
     catModelBlend(ud, { Walk: walk, Sit: sit, Happy: happy * (1 - walk), Idle: Math.max(0, 1 - walk - sit - happy) }, dt, 0.7 + sf * 0.8);
     if(danceOn && a.dancing) a.happyT = Math.max(a.happyT, 0.3);
     const gh = groundH(a.pos.x, a.pos.z);
-    a.mesh.position.set(a.pos.x, gh + hop * Math.abs(Math.sin(a.wobble*8)) * 0.12, a.pos.z);
+    a.perchY = lerp(a.perchY || 0, a.perchGoal || 0, 1 - Math.exp(-dt * 7));
+    a.mesh.position.set(a.pos.x, gh + a.perchY + hop * Math.abs(Math.sin(a.wobble*8)) * 0.12, a.pos.z);
     const fwx = Math.cos(a.mesh.rotation.y), fwz = -Math.sin(a.mesh.rotation.y);
     const slope = Math.atan2(groundH(a.pos.x + fwx*0.3, a.pos.z + fwz*0.3) - groundH(a.pos.x - fwx*0.3, a.pos.z - fwz*0.3), 0.6);
     if(inner){ inner.rotation.z = lerp(inner.rotation.z, slope * 0.8, k); inner.rotation.x = lerp(inner.rotation.x, clamp(turnRate, -5, 5) * 0.02, k); }
@@ -18380,7 +18509,8 @@ function poseAnimal(a, gait, turnRate, dt){
   const breathe = Math.sin(a.wobble * 2.4) * 0.015 * (1 - Math.min(sf, 1));
   y += hop * Math.abs(Math.sin(a.wobble*8)) * 0.3;
   const gh = groundH(a.pos.x, a.pos.z);
-  a.mesh.position.set(a.pos.x, gh + y - a.sit * 0.04, a.pos.z);
+  a.perchY = lerp(a.perchY || 0, a.perchGoal || 0, 1 - Math.exp(-dt * 7));
+  a.mesh.position.set(a.pos.x, gh + y + a.perchY - a.sit * 0.04, a.pos.z);
   // on a hillside the body follows the slope: nose up going uphill, down going downhill
   const fwx = Math.cos(a.mesh.rotation.y), fwz = -Math.sin(a.mesh.rotation.y);
   const slope = Math.atan2(groundH(a.pos.x + fwx*0.3, a.pos.z + fwz*0.3) - groundH(a.pos.x - fwx*0.3, a.pos.z - fwz*0.3), 0.6);
