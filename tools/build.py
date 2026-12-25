@@ -39,7 +39,6 @@ if old_sync in inner and "tgBusy || tgReloading) return;" not in inner:
 # 3-2) 실시간 멀티 연결 고리 (web/live.js가 씀). 고리 자리를 하나라도 못 찾으면 실시간 없이 그대로 둬요.
 LIVE = [
   ("function stepCompanion(dt){", "function stepCompanion(dt){\n  if(window.__nanchoLive && window.__nanchoLive.drive(dt)) return;   // 웹판: 상대가 접속해 있으면 실제 움직임으로"),
-  ("function gainRes(key, amount){", "function gainRes(key, amount){\n  if(__nlRemote) return 0;   // 웹판: 상대 행동을 보여 줄 때는 내 자원이 늘지 않게"),
   ("function toast(msg){", "function toast(msg){\n  if(__nlRemote) return;"),
   ("function craftXp(n, why){", "function craftXp(n, why){\n  if(__nlRemote) return;"),
   ("function gainXp(n, where){", "function gainXp(n, where){\n  if(__nlRemote) return;   // 웹판: 상대 행동을 보여 줄 때 경험치가 두 번 쌓이지 않게"),
@@ -91,7 +90,12 @@ if(window.__NANCHO_TEST_BUS) window.__nanchoGame.__test = {
 # v35부터 게임이 베기·캐기 등을 동작으로 감싸요. 상대 행동을 다시 보여 줄 때는 감싸기 전 원래 함수를 써야
 # 내 캐릭터가 대신 도끼질하지 않아요. 감싸는 자리를 찾으면 그 앞에서 원래 함수를 붙잡아 둬요(없으면 건너뜀).
 WRAP_AT = "// the work itself stays where it was written; these wrappers only add the body that does it"
-ok = all(inner.count(a) == 1 for a, _ in LIVE) and inner.count("\nanimate();\n") == 1
+# gainRes는 버전마다 받는 값이 늘어서(v55: quiet) 이름으로만 찾아요
+GR = list(re.finditer(r"function gainRes\(([^)]*)\)\{", inner))
+ok = len(GR) == 1 and all(inner.count(a) == 1 for a, _ in LIVE) and inner.count("\nanimate();\n") == 1
+if ok:
+    g = GR[0]
+    inner = inner[:g.end()] + "\n  if(__nlRemote) return 0;   // 웹판: 상대 행동을 보여 줄 때는 내 자원이 늘지 않게" + inner[g.end():]
 if ok:
     for a, b in LIVE:
         inner = inner.replace(a, b, 1)
@@ -186,7 +190,7 @@ function __nlSoft(L, M){
       if(!lateRestored || !lf || !mf || typeof lf !== "object" || typeof mf !== "object") return false;
       for(const k of keysOf(lf, mf)) if(!tgEq(lf[k], mf[k]) && !ADD_F[k] && !SET_F[k]) return false;
     }
-    const SET_E = { deco:1, ltAt:1, cones:1, ores:1, cavesIn:1, made:1, quest:1, pets:1, fishDex:1, story:1, letters:1, toolLevel:1, orchids:1, lastDay:1, treat:1, riverDex:1, babyStars:1, dex:1, dexDone:1, todayFish:1 }, OWN_E = { sound:1, introDone:1 };
+    const SET_E = { spring:1, hsw:1, nuts:1, nutDay:1, owed:1, deco:1, ltAt:1, cones:1, ores:1, cavesIn:1, made:1, quest:1, pets:1, fishDex:1, story:1, letters:1, toolLevel:1, orchids:1, lastDay:1, treat:1, riverDex:1, babyStars:1, dex:1, dexDone:1, todayFish:1 }, OWN_E = { sound:1, introDone:1, snowD:1 };   // snowD: 기기마다 쌓인 눈 (20초마다 저장)
     const exKeys = keysOf(le, me).filter(k=> !tgEq(le[k], me[k]) && !OWN_E[k]);
     for(const k of exKeys) if(!SET_E[k] || !tgEq(ex[k], le[k])) return false;   // 그 사이 이 기기에서도 바뀌었으면 새로 고침으로
     const farmNow = { seeds:farmSeeds, orders, next:orderNext, can:farmCan, started:farmStarted };
@@ -209,6 +213,7 @@ function __nlSoft(L, M){
     }
     fellKeys.forEach(k=>{ const i = +k, v = mfe[k], t = tiles[(i / GRID) | 0][i % GRID]; if(!lfe[k] && t.decor){ decorGroup.remove(t.decor); t.decor = null; } t.fellAt = v[0]; t.fellGrow = !!v[1]; t.fellJit = (v[2] | 0) * 60000; t.fellFast = !!v[3]; t.treeStage = null; });
     exKeys.forEach(k=>{ ex[k] = me[k] === undefined ? undefined : JSON.parse(JSON.stringify(me[k])); });
+    try{ if(exKeys.some(k=> k === "deco" || k === "hsw" || k === "spring")) hsWarmCache = null; }catch(e){}   // v55 온천 따뜻함 다시 계산
     try{ save(); saveEx(); }catch(e){}
     try{ updateResBar(); }catch(e){}
     try{ refreshQuestChip(); }catch(e){}
