@@ -13395,9 +13395,15 @@ function hsTap(rec){
 
 /* ---- v49 업데이트 소식: after a new version lands, the game shows what changed once on each device.
    Pressing 확인 keeps it from coming back for that version; the notebook can show it again. ---- */
-const GAME_VERSION = "v55";
+const GAME_VERSION = "v56";
 const NOTES_KEY = "nancho-notes-seen";
 const UPDATE_NOTES = [
+  { v:"v56", date:"12월 25일", items:[
+    "🔊 한 사람이 소리를 끄면 다른 사람 휴대폰까지 조용해질 수 있던 문제를 고쳤어요. 이제 소리는 휴대폰마다 따로예요",
+    "📱 아이폰이 무음이어도 게임 소리가 나도록 했어요. 조용히 하려면 ⚙️ 설정에서 꺼 주세요",
+    "🔔 ⚙️ 설정의 '소리 시험'을 누르면 소리가 어디에서 막히는지 알려 줘요",
+    "🎵 배경음이 더 또렷해지고, 눈 오는 계절·비 오는 날·온천에 몸 담글 때의 새 곡이 흘러요",
+  ]},
   { v:"v55", date:"12월 25일", items:[
     "♨️ 마을 어딘가 김이 피어오르는 땅이 숨어 있어요. 따뜻한 흙, 눈이 안 쌓이는 자리, 흰 돌가루가 단서예요. 세 번 파면 자연 온천이 솟아요",
     "〰️ 온천 물길을 이어 원하는 곳에 🪨 바위 노천탕, 🏠 한옥 탕실, 🪵 료칸풍 나무 탕을 지어요. 같은 탕을 옆에 이으면 큰 탕이 돼요",
@@ -18600,7 +18606,7 @@ function animate(){
 const EX_KEY = "woodland-demo-extra-v1";
 const ALBUM_KEY = "woodland-demo-album-v1";
 let ex = { seed:"", pets:{}, quest:null, drift:null, story:[], orchids:0, toolLevel:0, letters:[], fishDex:{},
-           introDone:false, lastDay:"", sound:true, guest:-1, todayFish:0 };
+           introDone:false, lastDay:"", guest:-1, todayFish:0 };
 try{
   const raw = JSON.parse(lsGet(EX_KEY) || "null");
   if(raw && typeof raw === "object") ex = Object.assign(ex, raw);
@@ -18617,7 +18623,9 @@ ex.letters.forEach(l=>{ if(l && !l.id) l.id = "l" + tgId([l.from, l.to, l.day, l
 if(ex.quest && Array.isArray(ex.quest.list)) ex.quest.list.forEach(q=>{ if(q && !q.id) q.id = (ex.lastDay || "") + ":" + q.t; if(q) q.have = Math.min(q.n, q.have | 0); });
 // sound and the first story are this phone's own, even in the shared village
 const SOUND_KEY = "woodland-sound-v1", INTRO_KEY = "woodland-intro-v1";
-try{ const sv = localStorage.getItem(SOUND_KEY); if(sv !== null) ex.sound = sv === "1"; }catch(e){}
+const SOUND_KEY2 = "woodland-sound-v2";
+let soundOn = true;   // never read from the shared save: one phone going quiet must not silence the other
+try{ soundOn = localStorage.getItem(SOUND_KEY2) !== "0"; }catch(e){}
 let introSeen = false;
 try{
   const iv = localStorage.getItem(INTRO_KEY);
@@ -19234,14 +19242,34 @@ function exLevelRewards(lvl){
 let actx = null, master = null, noiseBuf = null, rainGain = null, musicGain = null, fxGain = null;
 let birdT = 3, cricketT = 2, noteT = 1.5, noteIdx = 7;
 const SCALE = [196, 220, 247, 294, 330, 392, 440, 494, 587, 659, 784, 880];
+const IS_IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+let hushEl = null, outNode = null, meter = null;
+// an iPhone treats page sound like a ringtone: the silent switch mutes it unless the page says it is playing music
+const MUSIC_UP = 2.1;
+function audioLoud(){
+  let ok = false;
+  try{ if(navigator.audioSession){ const want = soundOn ? "playback" : "auto"; if(navigator.audioSession.type !== want) navigator.audioSession.type = want; ok = navigator.audioSession.type === want; } }catch(e){}
+  if(ok || !IS_IOS) return;
+  try{   // older iPhones: a silent track in an <audio> tag moves the page to the music channel
+    if(!soundOn){ if(hushEl) hushEl.pause(); return; }
+    if(!hushEl){
+      const n = 4000, b = new Uint8Array(44 + n), v = new DataView(b.buffer), w = (o, t)=>{ for(let i=0;i<t.length;i++) b[o + i] = t.charCodeAt(i); };
+      w(0, "RIFF"); v.setUint32(4, 36 + n, true); w(8, "WAVEfmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, 8000, true); v.setUint32(28, 8000, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true); w(36, "data"); v.setUint32(40, n, true); b.fill(128, 44);
+      let t = ""; b.forEach(x=> t += String.fromCharCode(x));
+      hushEl = document.createElement("audio"); hushEl.loop = true; hushEl.setAttribute("playsinline", ""); hushEl.src = "data:audio/wav;base64," + btoa(t);
+    }
+    if(hushEl.paused){ const p = hushEl.play(); if(p && p.catch) p.catch(()=>{}); }
+  }catch(e){}
+}
 function audioInit(){
   if(actx) return;
+  audioLoud();
   const AC = window.AudioContext || window.webkitAudioContext;
   if(!AC) return;
   try{
     actx = new AC();
-    master = actx.createGain(); master.gain.value = ex.sound ? 0.8 : 0;
-    { const cp = actx.createDynamicsCompressor(); cp.threshold.value = -16; cp.ratio.value = 3; master.connect(cp); cp.connect(actx.destination); }
+    master = actx.createGain(); master.gain.value = soundOn ? 0.8 : 0;
+    { const cp = actx.createDynamicsCompressor(); cp.threshold.value = -16; cp.ratio.value = 3; master.connect(cp); cp.connect(actx.destination); outNode = cp; meter = actx.createAnalyser(); meter.fftSize = 2048; cp.connect(meter); }
     fxGain = actx.createGain(); fxGain.gain.value = SET ? SET.vFx : 1; fxGain.connect(master);
     noiseBuf = actx.createBuffer(1, actx.sampleRate * 2, actx.sampleRate);
     const d = noiseBuf.getChannelData(0);
@@ -19250,7 +19278,12 @@ function audioInit(){
     const f = actx.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = 1500;
     rainGain = actx.createGain(); rainGain.gain.value = 0;
     src.connect(f); f.connect(rainGain); rainGain.connect(master); src.start();
-    musicGain = actx.createGain(); musicGain.gain.value = 1; musicGain.connect(master);
+    musicGain = actx.createGain(); musicGain.gain.value = SET ? SET.vMusic : 1;
+    { const up = actx.createGain(); up.gain.value = MUSIC_UP; musicGain.connect(up); up.connect(master);
+      // a small room around the tune, so notes ring out instead of stopping dead
+      const len = Math.floor(actx.sampleRate * 1.8), ir = actx.createBuffer(2, len, actx.sampleRate);
+      for(let ch=0;ch<2;ch++){ const q = ir.getChannelData(ch); let lp = 0; for(let i=0;i<len;i++){ lp += ((Math.random() * 2 - 1) - lp) * 0.35; q[i] = lp * Math.pow(1 - i / len, 3.2); } }
+      const cv = actx.createConvolver(); cv.buffer = ir; const wet = actx.createGain(); wet.gain.value = 0.5; up.connect(cv); cv.connect(wet); wet.connect(master); }
   }catch(e){ actx = null; }
 }
 function tone(freq, dur, type, vol, when, slideTo, dest){
@@ -19271,7 +19304,7 @@ function noiseHit(dur, vol, ftype, freq, when){
   s.start(when, Math.random() * 1.5); s.stop(when + dur + 0.05);
 }
 function sfx(k){
-  if(!actx || !ex.sound || actx.state !== "running") return;
+  if(!actx || !soundOn || actx.state !== "running") return;
   const t = actx.currentTime;
   if(k === "chop"){ noiseHit(0.1, 0.55, "bandpass", 850, t); tone(120, 0.14, "triangle", 0.32, t, 70); }
   else if(k === "stone"){ tone(1500, 0.05, "square", 0.06, t); noiseHit(0.06, 0.35, "highpass", 2600, t); tone(260, 0.08, "triangle", 0.2, t); }
@@ -19294,8 +19327,8 @@ function sfx(k){
 }
 function stepAudio(dt){
   if(!actx || actx.state !== "running") return;
-  master.gain.value = lerp(master.gain.value, ex.sound ? 0.8 : 0, 1 - Math.exp(-dt * 6));
-  if(!ex.sound) return;
+  master.gain.value = lerp(master.gain.value, soundOn ? 0.8 : 0, 1 - Math.exp(-dt * 6));
+  if(!soundOn) return;
   rainGain.gain.value = lerp(rainGain.gain.value, rainK * (isSnowy() ? 0.05 : 0.2) * (roomOpen ? 0.5 : 1) * (SET ? SET.vRain : 1), 1 - Math.exp(-dt * 2));
   if(fxGain) fxGain.gain.value = SET ? SET.vFx : 1;
   if(musicGain) musicGain.gain.value = SET ? SET.vMusic : 1;
@@ -19316,13 +19349,13 @@ function stepAudio(dt){
   }
 }
 function setSound(on){
-  ex.sound = !!on; saveEx();
-  try{ localStorage.setItem(SOUND_KEY, on ? "1" : "0"); }catch(e){}
-  audioInit();
-  if(actx && actx.state !== "running") try{ actx.resume(); }catch(e){}
+  soundOn = !!on;
+  try{ localStorage.setItem(SOUND_KEY2, on ? "1" : "0"); }catch(e){}
+  audioInit(); audioLoud();
+  if(actx && actx.state !== "running") try{ const p = actx.resume(); if(p && p.catch) p.catch(()=>{}); }catch(e){}
   const b = document.getElementById("sound-btn");
-  if(b) b.textContent = ex.sound ? "🔊" : "🔇";
-  toast(ex.sound ? "🔊 소리를 켰어요" : "🔇 소리를 껐어요");
+  if(b) b.textContent = soundOn ? "🔊" : "🔇";
+  toast(soundOn ? "🔊 소리를 켰어요" : "🔇 소리를 껐어요");
 }
 
 /* an item that pops out flies up into the bag */
@@ -19621,7 +19654,7 @@ function renderJournal(){
 
   if(journalTab === "set"){
     section(body, "소리");
-    body.appendChild(row(ex.sound ? "🔊" : "🔇", ex.sound ? "소리 켜짐" : "소리 꺼짐", "채집 소리, 빗소리, 새소리와 풀벌레, 잔잔한 배경음", ex.sound ? "끄기" : "켜기", ()=>{ setSound(!ex.sound); renderJournal(); }));
+    body.appendChild(row(soundOn ? "🔊" : "🔇", soundOn ? "소리 켜짐" : "소리 꺼짐", "채집 소리, 빗소리, 새소리와 풀벌레, 잔잔한 배경음", soundOn ? "끄기" : "켜기", ()=>{ setSound(!soundOn); renderJournal(); }));
     section(body, "저장 옮기기");
     body.appendChild(txt("div", "room-note", "진행, 옷, 방, 고양이 이름, 편지, 앨범까지 한 줄 코드로 담아요. 다른 기기나 새 버전에서 붙여 넣으면 그대로 이어져요."));
     const out = document.createElement("textarea");
@@ -19794,8 +19827,8 @@ onNewDay(true);
 if(ex.quest && !gmMode) ex.quest.list.forEach(q=>{ if(!q.done && q.have >= q.n){ q.have = q.n - 1; questProgress(q.t, 1); } });
 refreshQuestChip();
 applyBag(); updateResBar();
-document.getElementById("sound-btn").textContent = ex.sound ? "🔊" : "🔇";
-document.getElementById("sound-btn").addEventListener("click", ()=> setSound(!ex.sound));
+document.getElementById("sound-btn").textContent = soundOn ? "🔊" : "🔇";
+document.getElementById("sound-btn").addEventListener("click", ()=> setSound(!soundOn));
 document.getElementById("quest-btn").addEventListener("click", ()=>{ sfx("ui"); openJournal("today"); });
 document.getElementById("book-btn").addEventListener("click", ()=>{ sfx("ui"); openJournal(journalTab === "pet" ? "today" : journalTab); });
 document.getElementById("journal-done").addEventListener("click", closeJournal);
@@ -19973,7 +20006,10 @@ function renderSettings(){
   const clk = document.createElement("span"); clk.className = "set-note"; clk.style.margin = "0"; clk.textContent = "기기 시계";
   body.appendChild(settingsRow("게임 시각", "기기 시계와 같은 24시간으로 흘러가요. 아침 9시면 마을도 아침 9시예요", clk));
   sec("소리");
-  body.appendChild(settingsRow("모든 소리", "끄면 효과음, 배경음, 빗소리가 모두 멈춰요", onOff(ex.sound !== false, v=> setSound(v))));
+  body.appendChild(settingsRow("모든 소리", "끄면 효과음, 배경음, 빗소리가 모두 멈춰요", onOff(soundOn, v=> setSound(v))));
+  { const wrap = document.createElement("span"), b = document.createElement("button"); b.className = "stash-btn"; b.id = "sound-check"; b.style.whiteSpace = "nowrap"; b.textContent = "🔔 들어 보기"; wrap.appendChild(b);
+    const r = settingsRow("소리 시험", "종소리 세 번을 울려서 어디에서 막히는지 알려 줘요", wrap); body.appendChild(r);
+    b.addEventListener("click", ()=> soundCheck(m=>{ let n = body.querySelector(".snd-res"); if(!n){ n = document.createElement("div"); n.className = "set-note snd-res"; n.style.cssText = "margin:0;padding:2px 0 10px"; r.insertAdjacentElement("afterend", n); } n.textContent = m; })); }
   body.appendChild(settingsRow("효과음", null, slider(SET.vFx, 0, 1, 0.05, v=>{ SET.vFx = v; })));
   body.appendChild(settingsRow("배경음", null, slider(SET.vMusic, 0, 1, 0.05, v=>{ SET.vMusic = v; })));
   body.appendChild(settingsRow("빗소리", null, slider(SET.vRain, 0, 1, 0.05, v=>{ SET.vRain = v; })));
@@ -20774,29 +20810,45 @@ function playFeather(a){
 const TUNES = {
   meadow: { bpm:84, name:"아침 들판", ch:"G D Em C G D C D Em Bm C G C G Am D", mel:"74 . 79 . 78 79 . 74|76 . 74 . 69 . . .|71 . 76 . 74 76 . 71|72 . 71 . 67 . . .|74 . 79 . 78 79 . 83|81 . 78 . 74 . . .|76 . 79 . 76 . 72 .|74 . 72 . 69 . . .|79 . 78 . 76 . 71 .|74 . 71 . 66 . . .|76 . 74 . 72 . 67 .|71 . 74 . 71 . . .|72 . 76 . 79 . 76 .|74 . 71 . 67 . . .|69 . 72 . 76 . 74 72|74 . . . 69 . 66 ." },
   breeze: { bpm:92, name:"산들바람", ch:"C Am F G C Em F G Am Em F C Dm G C C", mel:"67 . 72 . 76 . 74 72|76 . . . 72 . 69 .|65 . 69 . 72 . 74 72|74 . . . 71 . 67 .|67 . 72 . 76 . 79 .|78 79 . 76 . 71 . .|72 . 77 . 76 . 74 .|74 . . . . . 71 .|72 . 76 . 81 . 79 76|79 . 76 . 71 . . .|69 . 72 . 77 . 76 74|76 . 72 . 67 . . .|74 . 77 . 76 . 74 .|71 . 74 . 79 . 77 74|72 . . . 76 . 72 .|67 . . . . . . ." },
-  night: { bpm:62, name:"달빛 난초", ch:"Am F C G Am F G Em F C Dm Am F G Am Am", mel:"69 . . 72 76 . . .|77 . 76 . 72 . . .|67 . . 72 76 . . .|74 . . . 71 . . .|69 . . 72 76 . 81 .|79 . 77 . 76 . . .|74 . . 71 74 . 79 .|76 . . . 71 . . .|72 . . 69 72 . 77 .|76 . . 72 67 . . .|69 . . 74 77 . 76 .|72 . . . 69 . . .|77 . 76 . 72 . 69 .|71 . 74 . 71 . 67 .|69 . . . 72 . . .|69 . . . . . . ." },
-  home: { bpm:76, name:"창가의 오후", ch:"F C Dm Bb F C Bb C Dm Am Bb F Gm C F F", mel:"72 . 69 . 77 . 76 .|72 . 67 . 72 . . .|74 . 69 . 77 . 74 .|74 . 70 . 65 . . .|69 . 72 . 77 . 81 .|79 . 76 . 72 . . .|74 . 77 . 82 . 81 79|79 . . . 76 . . .|77 . 74 . 69 . 74 .|76 . 72 . 69 . . .|74 . 77 . 74 . 70 .|72 . 69 . 65 . . .|70 . 74 . 79 . 77 74|76 . 79 . 76 . 72 .|77 . . . 72 . 69 .|65 . . . . . . ." },
+  night: { bpm:62, ins:"box", name:"달빛 난초", ch:"Am F C G Am F G Em F C Dm Am F G Am Am", mel:"69 . . 72 76 . . .|77 . 76 . 72 . . .|67 . . 72 76 . . .|74 . . . 71 . . .|69 . . 72 76 . 81 .|79 . 77 . 76 . . .|74 . . 71 74 . 79 .|76 . . . 71 . . .|72 . . 69 72 . 77 .|76 . . 72 67 . . .|69 . . 74 77 . 76 .|72 . . . 69 . . .|77 . 76 . 72 . 69 .|71 . 74 . 71 . 67 .|69 . . . 72 . . .|69 . . . . . . ." },
+  home: { bpm:76, ins:"soft", name:"창가의 오후", ch:"F C Dm Bb F C Bb C Dm Am Bb F Gm C F F", mel:"72 . 69 . 77 . 76 .|72 . 67 . 72 . . .|74 . 69 . 77 . 74 .|74 . 70 . 65 . . .|69 . 72 . 77 . 81 .|79 . 76 . 72 . . .|74 . 77 . 82 . 81 79|79 . . . 76 . . .|77 . 74 . 69 . 74 .|76 . 72 . 69 . . .|74 . 77 . 74 . 70 .|72 . 69 . 65 . . .|70 . 74 . 79 . 77 74|76 . 79 . 76 . 72 .|77 . . . 72 . 69 .|65 . . . . . . ." },
+  winter: { bpm:74, ins:"box", name:"눈 내리는 난초밭", ch:"D Bm G A D F#m G A Bm G D A G A D D", mel:"78 . 81 . 86 . 81 .|83 . . 81 78 . . .|79 . 83 . 86 . 83 .|81 . . . 76 . . .|78 . 81 . 86 . 88 .|85 . . 81 78 . . .|83 . 79 . 74 . 79 .|76 . . . . . 73 .|74 . 78 . 83 . 81 .|79 . . 78 74 . . .|74 . 78 . 81 . 86 .|85 . . 83 81 . . .|83 . 86 . 83 . 79 .|81 . 79 . 76 . 73 .|74 . . . 78 . 81 .|86 . . . . . . ." },
+  onsen: { bpm:58, ins:"string", name:"김 오르는 물가", ch:"C G Am Em F C Dm G Am Em F C F G C C", mel:"76 . . 79 . . 76 .|74 . . . 67 . 69 .|72 . . 76 . . 72 .|67 . . . 64 . . .|69 . . 72 . . 76 .|79 . . 76 72 . . .|74 . . 69 . . 74 .|74 . . . . . 79 .|81 . . 79 . . 76 .|79 . . . 76 . 74 .|72 . . 69 . . 72 .|76 . . . 67 . . .|69 . . 72 . . 74 .|74 . . . 67 . . .|72 . . . 67 . 64 .|72 . . . . . . ." },
+  rain: { bpm:70, ins:"soft", name:"처마 밑 빗소리", ch:"Dm Bb F C Dm Gm Bb C F C Dm Am Bb C F F", mel:"77 . . 76 74 . . .|74 . 77 . 70 . . .|72 . . 69 72 . 77 .|76 . . . 72 . . .|74 . . 77 81 . . .|79 . 77 . 74 . . .|77 . . 74 70 . 74 .|72 . . . . . 67 .|69 . 72 . 77 . . .|76 . . 79 76 . . .|77 . 74 . 69 . . .|72 . . . 76 . . .|74 . . 77 82 . 81 .|79 . . 76 72 . . .|77 . . . 69 . 72 .|65 . . . . . . ." },
   dance: { bpm:114, name:"고양이 춤", beat:1, ch:"C F G C C F G C Am F G Em F G C C", mel:"72 72 . 76 79 . 76 .|77 . 81 . 79 77 76 74|74 74 . 77 79 . 83 .|84 . 79 . 76 . 72 .|72 72 . 76 79 . 76 .|77 81 . 84 81 . 77 .|79 . 77 . 74 . 71 .|72 . 76 . 72 . . .|81 81 . 84 81 . 76 .|77 . 81 . 77 . 72 .|79 79 . 83 79 . 74 .|76 . 79 . 76 . 71 .|77 . 81 . 84 . 81 .|79 . 83 . 86 . 83 .|84 . 79 . 76 79 . 84|84 . . . 72 . . ." },
   shop: { bpm:126, name:"요리 시간", beat:1, ch:"G G C D G Em C D C G C G Am D G G", mel:"79 . 83 79 74 . 79 .|83 83 . 86 83 . 79 .|84 . 88 84 79 . 76 .|81 . 78 . 74 . . .|79 . 83 79 74 . 79 .|76 . 79 . 83 . 79 .|84 . 79 . 76 79 . 84|86 . . . 81 . 78 .|88 . 84 . 79 . 84 .|86 . 83 . 79 . . .|84 . 88 . 84 . 79 .|83 . 79 . 74 . . .|81 81 . 84 81 . 76 .|78 . 81 . 86 . 84 81|79 . 83 . 86 . 83 .|79 . . . 74 . . ." },
 };
-const CH_ROOT = { C:48, Dm:50, D:50, Em:52, F:53, G:43, Gm:43, Am:45, Bm:47, Bb:46 };
+const CH_ROOT = { C:48, Dm:50, D:50, Em:52, F:53, G:43, Gm:43, Am:45, Bm:47, Bb:46, A:45, "F#m":42 };
 Object.keys(TUNES).forEach(k=>{ const T = TUNES[k]; T.m = T.mel.split("|").map(b=> b.split(" ").map(x=> x === "." ? 0 : +x)); T.c = T.ch.split(" "); });
 const BGM = { cur:null, step:0, next:0, plays:0, force:null, last:0 };
 const mhz = (n)=> 440 * Math.pow(2, (n - 69) / 12);
 function bgmWant(){
   if(miniOn) return "shop";
   if(danceOn) return "dance";
+  if(soakSt) return "onsen";
   if(BGM.force && roomOpen) return BGM.force;
   if(roomOpen) return "home";
   const per = periodOf(dayTime).key;
-  if(per === "night" || per === "dusk") return "night";
-  return BGM.plays % 2 ? "breeze" : "meadow";
+  const cold = isSnowy(), odd = BGM.plays % 2;
+  if(rainOn && !cold) return "rain";
+  if(per === "night" || per === "dusk") return cold && odd ? "winter" : "night";
+  return cold ? ["winter", "meadow", "winter", "breeze"][BGM.plays % 4] : odd ? "breeze" : "meadow";
 }
 function pluck(n, t, vol, dur){
   const o = actx.createOscillator(), o2 = actx.createOscillator(), g = actx.createGain(), g2 = actx.createGain();
   o.type = "triangle"; o.frequency.value = mhz(n); o2.type = "sine"; o2.frequency.value = mhz(n + 12); g2.gain.value = 0.35;
   g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.012); g.gain.exponentialRampToValueAtTime(vol * 0.35, t + dur * 0.35); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
   o.connect(g); o2.connect(g2); g2.connect(g); g.connect(musicGain); o.start(t); o2.start(t); o.stop(t + dur + 0.05); o2.stop(t + dur + 0.05);
+}
+// the lead changes with the place: a music box for snow and night, a soft reed indoors, a plucked string at the spring
+function lead(ins, n, t, vol, dur){
+  if(!ins) return pluck(n, t, vol, dur);
+  const g = actx.createGain(), f = mhz(n), end = t + dur + (ins === "box" ? 0.9 : 0.3); g.connect(musicGain);
+  const osc = (type, fr, v, d)=>{ const o = actx.createOscillator(), q = actx.createGain(); o.type = type; o.frequency.value = fr; q.gain.setValueAtTime(v, t); q.gain.exponentialRampToValueAtTime(0.0001, t + d); o.connect(q); q.connect(g); o.start(t); o.stop(end + 0.05); return o; };
+  g.gain.setValueAtTime(0.0001, t);
+  if(ins === "box"){ g.gain.exponentialRampToValueAtTime(vol * 1.15, t + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, end); osc("sine", f, 1, end - t); osc("sine", f * 3, 0.22, 0.35); osc("sine", f * 5.4, 0.08, 0.12); }
+  else if(ins === "string"){ g.gain.exponentialRampToValueAtTime(vol * 1.1, t + 0.005); g.gain.exponentialRampToValueAtTime(vol * 0.3, t + 0.3); g.gain.exponentialRampToValueAtTime(0.0001, end); const o = osc("triangle", f, 1, end - t); o.frequency.setValueAtTime(f * 1.02, t); o.frequency.exponentialRampToValueAtTime(f, t + 0.06); osc("sawtooth", f * 2, 0.1, 0.18); }
+  else { g.gain.linearRampToValueAtTime(vol * 0.95, t + 0.05); g.gain.setValueAtTime(vol * 0.8, t + dur * 0.55); g.gain.exponentialRampToValueAtTime(0.0001, end); osc("sine", f, 1, end - t + 1); osc("triangle", f * 2, 0.16, dur); }
 }
 function softPad(n, t, vol, dur){
   const o = actx.createOscillator(), g = actx.createGain(); o.type = "sine"; o.frequency.value = mhz(n);
@@ -20805,7 +20857,7 @@ function softPad(n, t, vol, dur){
 }
 function bgmTick(){
   try{
-    if(!actx || !musicGain || actx.state !== "running" || !ex.sound || (SET && SET.vMusic <= 0) || document.hidden){ BGM.next = 0; return; }
+    if(!actx || !musicGain || actx.state !== "running" || !soundOn || (SET && SET.vMusic <= 0) || document.hidden){ BGM.next = 0; return; }
     const now = actx.currentTime;
     if(BGM.next < now - 0.05) BGM.next = now + 0.12;
     while(BGM.next < now + 0.7){
@@ -20816,7 +20868,7 @@ function bgmTick(){
       if(i === 0){ const d = e * 8; softPad(root + 12, t, 0.05, d); softPad(root + 12 + (min ? 3 : 4), t, 0.038, d); softPad(root + 19, t, 0.038, d); }
       if(i === 0 || i === 4) pluck(root + 12 - (T.beat ? 0 : 0), t, 0.085, e * 3.4);
       if(i === 2 || i === 6) pluck(root + 19 + (i === 6 ? 5 : 0), t, 0.05, e * 2);
-      const m = T.m[bar][i]; if(m){ let len = 1; while(i + len < 8 && !T.m[bar][i + len]) len++; pluck(m, t, 0.17, Math.max(0.5, e * (len + 1.2))); }
+      const m = T.m[bar][i]; if(m){ let len = 1; while(i + len < 8 && !T.m[bar][i + len]) len++; lead(T.ins, m, t, 0.17, Math.max(0.5, e * (len + 1.2))); if(BGM.plays % 2 && !T.beat && i === 0) pluck(m - 12, t + e, 0.05, e * 3); }
       if(T.beat){ if(i % 4 === 0) tone(95, 0.12, "sine", 0.2, t, 52, musicGain); if(i % 2 === 1){ const s = actx.createBufferSource(), f = actx.createBiquadFilter(), g = actx.createGain(); s.buffer = noiseBuf; f.type = "highpass"; f.frequency.value = 6500; g.gain.setValueAtTime(0.05, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.05); s.connect(f); f.connect(g); g.connect(musicGain); s.start(t, Math.random()); s.stop(t + 0.08); } }
       BGM.step++; BGM.next += e;
       if(BGM.step >= 128){ BGM.step = 0; BGM.plays++; }
@@ -20827,13 +20879,32 @@ setInterval(bgmTick, 180);
 // phones put the sound to sleep after a call, a lock or another app, and only wake it on a finished touch
 let audioAskAt = 0;
 function audioWake(e){
-  audioInit(); if(!actx || actx.state === "running"){ audioAskAt = 0; return; }
+  audioInit(); if(e) audioLoud(); if(!actx || actx.state === "running"){ audioAskAt = 0; return; }
   if(audioAskAt && Date.now() - audioAskAt > 2500 && e){ const dead = actx; actx = null; audioAskAt = 0; try{ dead.close(); }catch(x){} audioInit(); if(!actx) return; }
   if(!audioAskAt) audioAskAt = Date.now();
   try{ const p = actx.resume(); if(p && p.catch) p.catch(()=>{}); }catch(x){}
 }
 ["pointerup", "touchend", "click", "keydown"].forEach(n=> window.addEventListener(n, audioWake, true));
-document.addEventListener("visibilitychange", ()=>{ if(!actx) return; if(document.hidden){ try{ actx.suspend(); }catch(e){} } else audioWake(); });
+document.addEventListener("visibilitychange", ()=>{ if(!actx) return; if(document.hidden){ try{ actx.suspend(); if(hushEl) hushEl.pause(); }catch(e){} } else audioWake(); });
+window.addEventListener("pageshow", ()=>{ if(actx) audioWake(); });
+
+function soundCheck(say){
+  if(!soundOn){ say("🔇 이 휴대폰에서 '모든 소리'가 꺼져 있어요. 위에서 켜 주세요"); return; }
+  audioWake({}); say("🔔 울리는 중이에요…");
+  let peak = 0, k = 0, rung = false; const at = Date.now();
+  const iv = setInterval(()=>{
+    if(actx && actx.state === "running"){
+      if(!rung){ rung = true; const t = actx.currentTime + 0.05; [659, 784, 1047].forEach((f, i)=> tone(f, 0.5, "sine", 0.35, t + i * 0.28, null, master)); }
+      const d = new Float32Array(2048); meter.getFloatTimeDomainData(d); for(let i=0;i<2048;i++) peak = Math.max(peak, Math.abs(d[i]));
+    }
+    if(++k < 5 || Date.now() - at < 1500) return;
+    clearInterval(iv);
+    if(!actx) say("⚠️ 이 브라우저에서는 소리를 만들 수 없어요");
+    else if(actx.state !== "running") say("⚠️ 휴대폰이 아직 소리를 막고 있어요. 화면을 한 번 누르고 다시 시험해 주세요");
+    else if(peak < 0.02) say("⚠️ 소리가 만들어지지 않았어요. 게임을 닫았다가 다시 열어 주세요");
+    else say(`✅ 게임은 소리를 내고 있어요${BGM.cur && SET.vMusic > 0 ? ` (지금 곡: ${TUNES[BGM.cur].name})` : SET.vMusic > 0 ? "" : " (배경음은 0으로 내려가 있어요)"}. 안 들리면 휴대폰 옆 버튼으로 미디어 음량을 올리고, 블루투스 이어폰이 연결돼 있는지 봐 주세요`);
+  }, 60);
+}
 
 /* ---- 🏮 light from the windows: it falls on the ground in front of the house and fades with distance ---- */
 const winLights = [0, 1].map(()=>{ const l = new THREE.PointLight(0xffb070, 0, 6.5, 2); l.userData = { id:null, k:0 }; scene.add(l); return l; });
@@ -21125,7 +21196,7 @@ function pieceCost(it){ const c = Object.assign({}, FURN[it.k].cost); for(let i=
 function useQuick(idx, it, use){
   if(use.toggle){ it.off = !it.off; saveRooms(); rebuildRoom(); renderRoomUI(); sfx("ui"); toast(`${FURN[it.k].ico} ${FURN[it.k].name}${josaEulReul(FURN[it.k].name)} ${it.off ? "껐어요" : "켰어요"}`); return true; }
   if(use.cycle){ it.v = ((it.v | 0) + 1) % use.cycle; saveRooms(); rebuildRoom(); renderRoomUI(); sfx("ui"); toast(`🖼️ ${FRAME_NAMES[it.v]}으로 바꿔 걸었어요`); return true; }
-  if(use.track){ const L = ["home", "meadow", "breeze", "night", "dance"]; const i = (L.indexOf(BGM.force || "home") + 1) % L.length; BGM.force = L[i]; BGM.cur = null; sfx("ui"); toast(ex.sound ? `📻 '${TUNES[L[i]].name}'이 흘러나와요` : "🔇 소리가 꺼져 있어요. ⚙️ 설정에서 켤 수 있어요"); return true; }
+  if(use.track){ const L = ["home", "meadow", "breeze", "winter", "rain", "onsen", "night", "dance"]; const i = (L.indexOf(BGM.force || "home") + 1) % L.length; BGM.force = L[i]; BGM.cur = null; sfx("ui"); toast(soundOn ? `📻 '${TUNES[L[i]].name}'이 흘러나와요` : "🔇 소리가 꺼져 있어요. ⚙️ 설정에서 켤 수 있어요"); return true; }
   if(use.call){
     const fp = footprint(it), c = cellCenter(it.x, it.z, fp.w, fp.d), free = roomCats.filter(k=> !k.go).sort((a, b)=> Math.hypot(a.m.position.x - c.x, a.m.position.z - c.z) - Math.hypot(b.m.position.x - c.x, b.m.position.z - c.z));
     if(!free.length){ toast("🐾 집에 놀러 온 고양이가 아직 없어요. 친구가 된 고양이가 집에 들어와요"); return true; }
