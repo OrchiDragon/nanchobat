@@ -10390,32 +10390,51 @@ fishWrap.addEventListener("pointerdown", (e)=>{ e.stopPropagation(); resolveFish
 
 /* ---------------- floating text / hearts ---------------- */
 const floaters = [];
+// v59: everything that pops up over the village (+3 🪵, 완성!, 아이 따뜻해…) comes in a little speech bubble now:
+// a soft cream bubble with a hand-drawn brown outline and a tail pointing down at whoever or whatever it is about,
+// the words written slightly unevenly, as if by hand.
+const FLOAT_FONT = '700 34px "Gaegu", "Nanum Pen Script", "Jua", ui-rounded, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif';
+function floatBubbleCanvas(text, color){
+  const r = seeded("fb:" + text), chars = (typeof Intl !== "undefined" && Intl.Segmenter) ? [...new Intl.Segmenter("ko", { granularity:"grapheme" }).segment(text)].map(x=> x.segment) : Array.from(text);
+  const m = document.createElement("canvas").getContext("2d"); m.font = FLOAT_FONT;
+  const widths = chars.map(ch=> m.measureText(ch).width), tw = widths.reduce((p, q)=> p + q, 0) + chars.length * 1.5;
+  const W = Math.ceil(Math.max(96, tw + 44)), H = 92, c = document.createElement("canvas"); c.width = W; c.height = H; const g = c.getContext("2d");
+  // the bubble: a rounded box whose sides bow a little, so it looks drawn and not stamped
+  const x0 = 6, y0 = 6, x1 = W - 6, y1 = H - 26, rad = 22, wob = ()=> (r() - 0.5) * 2.4;
+  const shape = ()=>{ g.beginPath(); g.moveTo(x0 + rad, y0 + wob()); g.quadraticCurveTo((x0 + x1) / 2, y0 - 2 + wob(), x1 - rad, y0 + wob()); g.quadraticCurveTo(x1, y0, x1 + wob(), y0 + rad);
+    g.quadraticCurveTo(x1 + 2 + wob(), (y0 + y1) / 2, x1 + wob(), y1 - rad); g.quadraticCurveTo(x1, y1, x1 - rad, y1 + wob());
+    g.lineTo(W / 2 + 10, y1 + wob() * 0.3); g.quadraticCurveTo(W / 2 + 2, y1 + 10, W / 2 - 4, H - 4); g.quadraticCurveTo(W / 2 - 4, y1 + 8, W / 2 - 12, y1 + wob() * 0.3);
+    g.lineTo(x0 + rad, y1 + wob()); g.quadraticCurveTo(x0, y1, x0 + wob(), y1 - rad); g.quadraticCurveTo(x0 - 2 + wob(), (y0 + y1) / 2, x0 + wob(), y0 + rad); g.quadraticCurveTo(x0, y0, x0 + rad, y0); g.closePath(); };
+  shape(); g.fillStyle = color && color !== "#fff" && color !== "#ffffff" ? color : "#fff8ea"; g.fill();
+  g.lineWidth = 4; g.lineJoin = g.lineCap = "round"; g.strokeStyle = "#7a5236"; g.stroke();
+  // the words, each letter set down by hand: a touch of tilt and a wandering baseline
+  g.font = FLOAT_FONT; g.textBaseline = "middle"; g.fillStyle = "#5b3a24";
+  let x = (W - tw) / 2; const cy = (y0 + y1) / 2 + 1;
+  chars.forEach((ch, i)=>{ g.save(); g.translate(x + widths[i] / 2, cy + (r() - 0.5) * 3.4); g.rotate((r() - 0.5) * 0.12); g.textAlign = "center"; g.fillText(ch, 0, 0); g.restore(); x += widths[i] + 1.5; });
+  return c;
+}
 function spawnFloatText(worldPos, text, color){
   if(exReady) exFly(worldPos, text);
-  const canvas = document.createElement("canvas");
-  canvas.width = 128; canvas.height = 64;
-  const ctx = canvas.getContext("2d");
-  ctx.font = "bold 34px sans-serif";
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.fillStyle = color || "#fff";
-  ctx.fillText(text, 64, 32);
-  const tex = new THREE.CanvasTexture(canvas);
-  const mat = new THREE.SpriteMaterial({ map: tex, depthTest:false, transparent:true });
-  const sprite = new THREE.Sprite(mat);
-  sprite.scale.set(1.2,0.6,1);
-  sprite.position.copy(worldPos);
-  sprite.position.y += 1.1;
+  const canvas = floatBubbleCanvas(String(text), color);
+  const tex = new THREE.CanvasTexture(canvas); tex.anisotropy = 2;
+  const mat = new THREE.SpriteMaterial({ map: tex, depthTest:false, transparent:true, opacity:0 });
+  const sprite = new THREE.Sprite(mat); sprite.renderOrder = 8;
+  const h = 0.62, w = h * canvas.width / canvas.height; sprite.userData.w = w; sprite.userData.h = h;
+  sprite.scale.set(0.01, 0.01, 1);
+  sprite.position.copy(worldPos); sprite.position.y += 1.15;
   scene.add(sprite);
   floaters.push({ sprite, t:0 });
 }
 function stepFloaters(dt){
   for(let i=floaters.length-1;i>=0;i--){
-    const f = floaters[i];
+    const f = floaters[i], sp = f.sprite;
     f.t += dt;
-    f.sprite.position.y += dt*0.8;
-    f.sprite.material.opacity = clamp(1 - f.t/1.1, 0, 1);
-    if(f.t > 1.1){ scene.remove(f.sprite); floaters.splice(i,1); }
+    // a quick pop, a slow drift upward, and a fade at the end
+    const pop = f.t < 0.22 ? Math.sin(f.t / 0.22 * Math.PI * 0.5) * 1.1 : 1 + Math.max(0, 0.1 - (f.t - 0.22) * 0.5);
+    sp.scale.set(sp.userData.w * pop, sp.userData.h * pop, 1);
+    sp.position.y += dt * 0.32;
+    sp.material.opacity = f.t < 0.12 ? f.t / 0.12 : clamp(1 - (f.t - 1.2) / 0.4, 0, 1);
+    if(f.t > 1.6){ scene.remove(sp); sp.material.map.dispose(); sp.material.dispose(); floaters.splice(i,1); }
   }
 }
 
@@ -13301,6 +13320,7 @@ function stepHotSprings(dt){
   Object.keys(hsFlowMats).forEach(k=>{ const m = hsFlowMats[k], t = m.map; if(m.userData.z) t.offset.y -= dt * 0.5 * m.userData.sign; else t.offset.x -= dt * 0.5 * m.userData.sign; });
   const sh = 0.16 + 0.05 * Math.sin(elapsed * 1.3); Object.keys(hsWaterMats).forEach(k=> hsWaterMats[k].emissiveIntensity = sh);
   stepWarmHint(dt);
+  stepCatBubbles(dt);
 }
 function openSpringClue(rec){
   const S = hsSpring(); if(!S || S.found) return;
@@ -13407,6 +13427,139 @@ function callOnsenCats(st){
     a.onsenJob = { x:sp.x, z:sp.z, perch:sp.perch, gx:sp.gx, gy:sp.gy, fx:tileToWorld(sp.from[0], sp.from[1]), until:Date.now() + 10 * 60000, arrived:false, said:false };
     a.warmPath = null; a.via = null; a.routeT = 0; }
 }
+// v59: a small speech bubble over a cat, drawn by hand on a canvas (no font): a cream bubble with a wobbly brown
+// outline and a tail that points down at the cat, holding a little drawing. It pops in, bobs, and fades.
+const CAT_BUBBLE_TEX = {};
+function catBubbleTex(kind){
+  if(CAT_BUBBLE_TEX[kind]) return CAT_BUBBLE_TEX[kind];
+  const W = 160, H = 132, c = document.createElement("canvas"); c.width = W; c.height = H; const g = c.getContext("2d");
+  const r = seeded("bubble:" + kind), jit = (v)=> v + (r() - 0.5) * 2.2;
+  // the bubble: a soft rounded blob drawn as a ring of points with a little wobble, and a tail at the lower left
+  const cx = 82, cy = 56, rx = 64, ry = 44, pts = [];
+  for(let i = 0; i < 28; i++){ const t = i / 28 * Math.PI * 2; pts.push([cx + Math.cos(t) * rx * (1 + (r() - 0.5) * 0.04), cy + Math.sin(t) * ry * (1 + (r() - 0.5) * 0.05)]); }
+  g.beginPath(); pts.forEach(([x, y], i)=>{ const [nx, ny] = pts[(i + 1) % pts.length]; if(!i) g.moveTo((x + nx) / 2, (y + ny) / 2); else g.quadraticCurveTo(x, y, (x + nx) / 2, (y + ny) / 2); });
+  g.quadraticCurveTo(pts[0][0], pts[0][1], (pts[0][0] + pts[1][0]) / 2, (pts[0][1] + pts[1][1]) / 2); g.closePath();
+  g.fillStyle = "#fff8ea"; g.fill();
+  g.beginPath(); g.moveTo(50, cy + ry * 0.8); g.quadraticCurveTo(42, H - 14, 30, H - 6); g.quadraticCurveTo(58, H - 16, 72, cy + ry * 0.92); g.closePath(); g.fill();
+  g.lineWidth = 4.5; g.lineJoin = g.lineCap = "round"; g.strokeStyle = "#7a5236";
+  g.beginPath(); pts.forEach(([x, y], i)=>{ const [nx, ny] = pts[(i + 1) % pts.length]; if(!i) g.moveTo((x + nx) / 2, (y + ny) / 2); else g.quadraticCurveTo(jit(x), jit(y), (x + nx) / 2, (y + ny) / 2); });
+  g.quadraticCurveTo(pts[0][0], pts[0][1], (pts[0][0] + pts[1][0]) / 2, (pts[0][1] + pts[1][1]) / 2); g.stroke();
+  // paint over the outline where the tail joins, then draw the tail's two sides
+  g.fillStyle = "#fff8ea"; g.beginPath(); g.ellipse(61, cy + ry * 0.86, 12, 7, 0, 0, Math.PI * 2); g.fill();
+  g.beginPath(); g.moveTo(50, cy + ry * 0.82); g.quadraticCurveTo(42, H - 14, 30, H - 6); g.quadraticCurveTo(58, H - 16, 72, cy + ry * 0.9); g.stroke();
+  // the drawing inside, in the same brown pencil
+  g.lineWidth = 4; g.strokeStyle = "#8a5a3a"; g.fillStyle = "#e9787a";
+  if(kind === "purr"){
+    // 골골 written by hand, one stroke at a time with a slightly shaky pencil, and a little eighth note
+    g.strokeStyle = "#6b4428"; g.lineWidth = 5.2;
+    const pen = (pts, ox, oy, w, h, rot)=>{ g.save(); g.translate(ox + w / 2, oy + h / 2); g.rotate(rot); g.beginPath();
+      pts.forEach(([x, y], i)=>{ const X = (x - 0.5) * w + (r() - 0.5) * 1.6, Y = (y - 0.5) * h + (r() - 0.5) * 1.6; if(!i) g.moveTo(X, Y); else g.lineTo(X, Y); }); g.stroke(); g.restore(); };
+    const gol = (ox, oy, w, h, rot)=>{
+      pen([[0.14, 0.1], [0.84, 0.08], [0.82, 0.2], [0.74, 0.34]], ox, oy, w, h, rot);   // ㄱ
+      pen([[0.48, 0.36], [0.49, 0.5]], ox, oy, w, h, rot);                                  // ㅗ: the short stroke
+      pen([[0.04, 0.52], [0.96, 0.5]], ox, oy, w, h, rot);                                  // ㅗ: the long one
+      pen([[0.16, 0.62], [0.82, 0.61], [0.83, 0.75], [0.2, 0.76], [0.19, 0.91], [0.9, 0.9]], ox, oy, w, h, rot);   // ㄹ
+    };
+    gol(30, 30, 34, 48, -0.06); gol(68, 25, 34, 48, 0.08);
+    // ♪: a filled oval head, a stem and a curling flag
+    g.fillStyle = "#6b4428"; g.save(); g.translate(116, 70); g.rotate(-0.45); g.beginPath(); g.ellipse(0, 0, 7.5, 5.5, 0, 0, Math.PI * 2); g.fill(); g.restore();
+    g.lineWidth = 3.6; g.beginPath(); g.moveTo(122, 68); g.lineTo(124, 34); g.quadraticCurveTo(134, 40, 138, 52); g.stroke();
+  } else {
+    // a sleepy cat face line and two hand-drawn z's
+    g.beginPath(); g.arc(56, 56, 10, 0.15 * Math.PI, 0.85 * Math.PI); g.stroke(); g.beginPath(); g.arc(84, 56, 10, 0.15 * Math.PI, 0.85 * Math.PI); g.stroke();
+    const z = (x, y, s)=>{ g.beginPath(); g.moveTo(x, y); g.lineTo(x + s, y); g.lineTo(x, y + s); g.lineTo(x + s, y + s); g.stroke(); };
+    g.lineWidth = 3.5; z(104, 30, 16); g.lineWidth = 3; z(124, 50, 11);
+  }
+  const t = new THREE.CanvasTexture(c); t.anisotropy = 2; CAT_BUBBLE_TEX[kind] = t; return t;
+}
+const catBubbles = [];
+function catBubble(a, kind){
+  if(!a || !a.mesh) return;
+  let b = catBubbles.find(o=> o.userData.cat === a) || catBubbles.find(o=> o.userData.life < 0);
+  if(!b){ if(catBubbles.length >= 4) return; b = new THREE.Sprite(new THREE.SpriteMaterial({ transparent:true, depthWrite:false, opacity:0 })); b.renderOrder = 6; b.userData.life = -1; scene.add(b); catBubbles.push(b); }
+  b.material.map = catBubbleTex(kind); b.material.needsUpdate = true; b.userData.cat = a; b.userData.life = 0; b.visible = true;
+}
+function stepCatBubbles(dt){
+  catBubbles.forEach(b=>{ if(b.userData.life < 0) return; const a = b.userData.cat; b.userData.life += dt; const t = b.userData.life;
+    if(t > 3.2 || !a || !a.mesh || !a.mesh.visible){ b.userData.life = -1; b.visible = false; b.userData.cat = null; return; }
+    // up and to the side of the head, so it never sits on the cat; a little pop and a slow bob
+    const pop = t < 0.28 ? Math.sin(t / 0.28 * Math.PI * 0.5) * 1.12 : 1 + Math.max(0, 0.12 - (t - 0.28) * 0.6);
+    const k = Math.min(pop, 1.12), up = 0.82 + (a.perchY || 0) + Math.sin(t * 2.2) * 0.025;
+    b.position.set(a.pos.x + 0.26, groundH(a.pos.x, a.pos.z) + up, a.pos.z - 0.1); b.scale.set(0.5 * k, 0.41 * k, 1);
+    b.material.opacity = t > 2.6 ? Math.max(0, 1 - (t - 2.6) / 0.6) : Math.min(1, t / 0.15); });
+}
+// v59: a cat warming itself by the bath shows it with its body: the eyes narrow to slits, slowly close,
+// and the tail lies curled and only its tip twitches now and then
+const _cbQ = new THREE.Quaternion(), _cbQ2 = new THREE.Quaternion(), _cbA = new THREE.Vector3(), _cbR = new THREE.Vector3(), _cbU = new THREE.Vector3(0, 1, 0);
+// turn a bone about an axis given in the world (the cat's own right or up), on top of what the animation set this frame
+function catBoneTurn(b, axW, ang){ if(!b || !ang) return; b.parent.getWorldQuaternion(_cbQ); _cbQ.invert(); _cbA.copy(axW).applyQuaternion(_cbQ).normalize(); _cbQ2.setFromAxisAngle(_cbA, ang); b.quaternion.premultiply(_cbQ2); }
+const ease = t=> t < 0 ? 0 : t > 1 ? 1 : t * t * (3 - 2 * t);
+// v59: what a cat does once it has settled by the warm bath. Every owner knows these:
+//  - eyes narrowed to happy slits, and now and then a 골골 ♪ bubble
+//  - 꾸벅꾸벅: the head sinks, catches itself, sinks again, until it startles awake, eyes wide, and looks round
+//  - 기지개: after waking, a long stretch, chest down and front paws reaching out
+//  - 꾹꾹이: kneading the warm 평상 with alternate front paws
+//  - 눈 키스: a slow blink at you when you are close
+function catContentPose(a, ud, dt){
+  const j = a.onsenJob, here = !!(j && j.arrived);
+  a.content = lerp(a.content || 0, here ? 1 : 0, 1 - Math.exp(-dt * (here ? 0.8 : 3)));
+  if(a.content < 0.01){ a.bl = null; return; }
+  if(!ud.cbones){ ud.cbones = {}; a.mesh.traverse(o=>{ if(o.isBone && /^(eyes|head|chest|front_upL|front_upR|tail[1-4])$/.test(o.name)) ud.cbones[o.name] = o; }); }
+  const B = ud.cbones, c = a.content;
+  if(!a.bl) a.bl = { s:"settle", t:0, dur:rand(4, 7) };
+  const L = a.bl; L.t += dt;
+  const ry = a.mesh.rotation.y; _cbR.set(Math.sin(ry), 0, Math.cos(ry));   // the cat's right side; nodding is a turn about it
+  let eye = 0.5, nod = 0, chest = 0, legL = 0, legR = 0, yaw = 0, sink = 0;
+  const near = Math.hypot(playerState.pos.x - a.pos.x, playerState.pos.z - a.pos.z) < TILE * 3;
+  const next = ()=>{
+    const pick = Math.random(), perch = !!(j && j.perch);
+    if(L.s === "doze"){ a.bl = { s:"wake", t:0, dur:2.4 }; return; }
+    if(L.s === "wake"){ a.bl = Math.random() < 0.6 ? { s:"stretch", t:0, dur:3.6 } : { s:"settle", t:0, dur:rand(4, 7) }; return; }
+    if(near && !L.blinked && pick < 0.3){ a.bl = { s:"blink", t:0, dur:2.6, blinked:true }; return; }
+    if(pick < (perch ? 0.35 : 0.2)){ a.bl = { s:"knead", t:0, dur:rand(4, 6) }; catBubble(a, "purr"); return; }
+    if(pick < 0.75){ a.bl = { s:"doze", t:0, dur:rand(9, 13), nods:0 }; catBubble(a, "sleep"); return; }
+    a.bl = { s:"settle", t:0, dur:rand(5, 8) }; if(Math.random() < 0.5) catBubble(a, "purr");
+  };
+  if(L.s === "settle"){
+    eye = 0.42 + (Math.sin(L.t * 0.9) > 0.985 ? 0.4 : 0);
+  } else if(L.s === "doze"){
+    // a slow sink of the head over about two seconds, a little jerk back up, and again, each time a bit lower
+    const per = 2.6, k = L.t % per, depth = Math.min(1.0, 0.7 + Math.floor(L.t / per) * 0.1);
+    nod = k < per - 0.3 ? ease(k / (per - 0.3)) * depth : depth * (1 - ease((k - (per - 0.3)) / 0.3)) * 0.8 + 0.12;
+    if(L.t > L.dur - 2.2) nod = Math.min(1.05, nod + 0.3);
+    eye = 0.1; sink = 0.015 * ease(L.t / 2);
+  } else if(L.s === "wake"){
+    // startled awake: head snaps up, eyes round, two quick blinks, a look to each side
+    const t = L.t;
+    nod = t < 0.16 ? lerp(1.0, -0.38, ease(t / 0.16)) : -0.38 * (1 - ease((t - 0.16) / 0.8));
+    eye = t < 0.7 ? 1.12 : ((t > 0.85 && t < 0.95) || (t > 1.1 && t < 1.2) ? 0.1 : 1);
+    yaw = t > 1.3 ? Math.sin((t - 1.3) * 3.2) * 0.7 * (1 - ease((t - 1.3) / 1.1)) : 0;
+  } else if(L.s === "stretch"){
+    // 기지개: front paws reach out, chest goes down, rear stays up; held a moment, then back
+    // it stands up first (the sitting animation lets go of it), then bows into the stretch
+    a.idle = 0;
+    const t = L.t / L.dur, u = t < 0.3 ? 0 : t < 0.5 ? ease((t - 0.3) / 0.2) : t > 0.82 ? 1 - ease((t - 0.82) / 0.18) : 1;
+    chest = -0.75 * u; legL = legR = 1.35 * u; nod = -0.35 * u; eye = 0.25;
+  } else if(L.s === "knead"){
+    // 꾹꾹이: left, right, left, right, pressing into the warm boards, eyes nearly shut
+    const ph = L.t * 2 * Math.PI * 1.7;
+    legL = Math.max(0, Math.sin(ph)) * 1.05; legR = Math.max(0, Math.sin(ph + Math.PI)) * 1.05; eye = 0.22; nod = 0.12 + Math.sin(ph * 2) * 0.04; chest = Math.sin(ph) * 0.06;
+  } else if(L.s === "blink"){
+    // the slow blink that cats give someone they trust: look at you, close slowly, hold, open slowly
+    turnToward(a.mesh, headingFor(playerState.pos.x - a.pos.x, playerState.pos.z - a.pos.z), dt, 2.5);
+    const t = L.t; eye = t < 0.5 ? 0.9 : t < 1.4 ? 0.9 - 0.8 * ease((t - 0.5) / 0.9) : t < 1.9 ? 0.1 : 0.1 + 0.8 * ease((t - 1.9) / 0.7);
+  }
+  if(L.t >= L.dur) next();
+  // the pose, laid over the sitting animation
+  if(B.eyes) B.eyes.scale.y = lerp(1, eye, c);
+  catBoneTurn(B.head, _cbR, -nod * c); catBoneTurn(B.head, _cbU, yaw * c);
+  catBoneTurn(B.chest, _cbR, chest * c);
+  catBoneTurn(B.front_upL, _cbR, legL * c); catBoneTurn(B.front_upR, _cbR, legR * c);
+  a.mesh.position.y -= sink * c;
+  // the tail lies curled and only its tip flicks now and then
+  a.blinkT = (a.blinkT || 0) + dt; const tip = Math.sin(a.blinkT * 1.3) * Math.max(0, Math.sin(a.blinkT * 0.31)) * 0.5;
+  catBoneTurn(B.tail1, _cbU, 0.35 * c); catBoneTurn(B.tail3, _cbU, 0.25 * c); catBoneTurn(B.tail4, _cbU, tip * c);
+}
 function steerOnsenCat(a, j, dt){
   const ft = worldToTile(j.fx.x, j.fx.z);
   if(Date.now() > j.until || !hsKindAt(ft.gx, ft.gy)){ a.onsenJob = null; a.nextMove = rand(1, 3); return; }
@@ -13415,7 +13568,7 @@ function steerOnsenCat(a, j, dt){
   if(j.perch && near < TILE * 0.8){
     // a little hop up onto the platform, then settle in its middle
     if(!j.hopped){ j.hopped = true; a._hop = 1; }
-    a.perchGoal = 0.47; a.pos.x += (j.x - a.pos.x) * Math.min(1, dt * 3); a.pos.z += (j.z - a.pos.z) * Math.min(1, dt * 3); a.target.copy(a.pos);
+    a.perchGoal = 0.44; a.pos.x += (j.x - a.pos.x) * Math.min(1, dt * 3); a.pos.z += (j.z - a.pos.z) * Math.min(1, dt * 3); a.target.copy(a.pos);
   } else {
     a.routeT = (a.routeT || 0) - dt;
     if(a.routeT <= 0){ a.routeT = 1.0;
@@ -13431,9 +13584,8 @@ function steerOnsenCat(a, j, dt){
   if(j.arrived){
     // face the water and loaf; now and then a contented purr
     turnToward(a.mesh, headingFor(j.fx.x - a.pos.x, j.fx.z - a.pos.z), dt, 2);
-    a.idle = Math.max(a.idle || 0, 3);
-    if(!j.said){ j.said = true; try{ spawnFloatText(a.pos.clone().add(new THREE.Vector3(0, 0.6 + (a.perchY || 0), 0)), "😌 골골", "#fff3e2"); }catch(e){} }
-    j.purrT = (j.purrT || rand(6, 12)) - dt; if(j.purrT <= 0){ j.purrT = rand(9, 16); try{ spawnFloatText(a.pos.clone().add(new THREE.Vector3(0, 0.6 + (a.perchY || 0), 0)), Math.random() < 0.5 ? "♨️" : "💤", "#fff3e2"); }catch(e){} }
+    if(!(a.bl && a.bl.s === "stretch")) a.idle = Math.max(a.idle || 0, 3);   // sits, except to stand up for a stretch
+    if(!j.said){ j.said = true; }
   }
 }
 // ---- v58: a snowy night in the bath. Snow falls and melts the moment it touches the water in little rings,
@@ -13441,6 +13593,41 @@ function steerOnsenCat(a, j, dt){
 const SNOWSOAK = { rings:[], caps:[], light:null, toast:false };
 const ringGeo = new THREE.RingGeometry(0.03, 0.045, 14); ringGeo.rotateX(-Math.PI / 2);
 const capMat = toonMat({ color:0xf8fafd });
+// v59: snow on a head. The crown is treated as part of a ball of this radius; flakes and clumps sit on its top.
+const HEAD_SNOW_R = 0.2;
+// the top of the hair, straight above the head bone, so the snow sits on the crown and not off to one side
+const _hsV = new THREE.Vector3();
+function headTopOf(f){
+  if(f.hb === undefined){ f.hb = null; f.hair = null; f.m.traverse(o=>{ if(o.isBone && o.name === "head") f.hb = o; if(o.isMesh && /hair/i.test(o.name || "") && !f.hair) f.hair = o; }); }
+  f.m.updateMatrixWorld(true);
+  const b = new THREE.Box3().setFromObject(f.hair || f.m);
+  if(f.hb){ f.hb.getWorldPosition(_hsV); f.headX = _hsV.x - f.W.position.x; f.headZ = _hsV.z - f.W.position.z; }
+  else { b.getCenter(_hsV); f.headX = _hsV.x - f.W.position.x; f.headZ = _hsV.z - f.W.position.z; }
+  f.headY = b.max.y - f.W.position.y;
+}
+function makeHeadSnow(seed){
+  // flakes don't settle as a hat: they catch on the hair one by one, gather in soft uneven patches on the crown,
+  // and leave gaps where the hair still shows through
+  const g = new THREE.Group(), r = seeded("headsnow:" + seed), R = HEAD_SNOW_R, up = new THREE.Vector3(0, 1, 0);
+  g.userData.bits = [];
+  const put = (rad, tiltMax, at, flat)=>{
+    const a = r() * 6.28, tilt = Math.pow(r(), 0.7) * tiltMax, nrm = new THREE.Vector3(Math.sin(tilt) * Math.cos(a), Math.cos(tilt), Math.sin(tilt) * Math.sin(a));
+    const holder = new THREE.Group(); holder.position.copy(nrm).multiplyScalar(R); holder.quaternion.setFromUnitVectors(up, nrm);
+    const m = new THREE.Mesh(flat ? new THREE.SphereGeometry(rad, 9, 5) : new THREE.DodecahedronGeometry(rad, 0), capMat);
+    m.rotation.y = r() * 6.28; m.userData.flat = flat; m.userData.sx = 0.7 + r() * 0.6; holder.add(m); holder.visible = false; holder.userData.at = at; holder.userData.m = m;
+    g.add(holder); g.userData.bits.push(holder);
+  };
+  for(let k = 0; k < 26; k++) put(0.008 + r() * 0.007, 0.95, r() * 0.45, false);          // single flakes caught in the hair
+  for(let k = 0; k < 12; k++) put(0.03 + r() * 0.035, 0.62, 0.25 + r() * 0.6, true);      // soft patches, flattened against the crown
+  for(let k = 0; k < 5; k++) put(0.014 + r() * 0.012, 0.5, 0.5 + r() * 0.4, false);        // a few small clumps on top of the patches
+  g.visible = false; return g;
+}
+function layHeadSnow(g, k){
+  g.visible = k > 0.01;
+  g.userData.bits.forEach(h=>{ const u = clamp((k - h.userData.at) / 0.18, 0, 1); h.visible = u > 0; if(!h.visible) return;
+    const m = h.userData.m, s = 0.35 + 0.65 * u;
+    if(m.userData.flat) m.scale.set(s * m.userData.sx, 0.18 + 0.14 * u, s); else m.scale.set(s, s * 0.7, s); });
+}
 function snowSoakOn(){ return isSnowy() && rainOn && (env.night > 0.45 || (typeof exIsNight === "function" && exIsNight())); }
 function stepSnowSoak(st, dt){
   const on = snowSoakOn();
@@ -13459,13 +13646,15 @@ function stepSnowSoak(st, dt){
   // thick steam: more puffs from this bath while it is cold and snowing
   if(on){ st.puffT = (st.puffT || 0) - dt; if(st.puffT <= 0){ st.puffT = 0.18; const s = hsSteam.find(o=> o.userData.life < 0), w = st.figs[(Math.random() * 2) | 0].W.position;
     if(s){ s.visible = true; s.userData.life = 0; s.userData.max = 3 + Math.random() * 1.8; s.position.set(w.x + rand(-0.7, 0.7), w.y + 0.25, w.z + rand(-0.7, 0.7)); s.userData.dx = rand(-0.06, 0.1); } } }
-  // snow settles on the heads: each one grows a soft cap the longer it snows, and it melts away slowly after
+  // snow settles on the heads the way it does on hair: first a few flakes that stay, then little clumps,
+  // then a thin uneven layer hugging the crown. It melts away slowly once the snow stops.
   st.figs.forEach((f, i)=>{
-    if(!f.cap){ f.cap = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.5), capMat); f.cap.scale.set(1, 0.001, 1); f.W.add(f.cap); f.capK = 0; }
-    f.capK = clamp(f.capK + dt * (on ? 1 / 45 : -1 / 25), 0, 1);
+    if(!f.cap){ f.cap = makeHeadSnow(i); f.W.add(f.cap); f.capK = 0; }
+    f.capK = clamp(f.capK + dt * (on ? 1 / 50 : -1 / 25), 0, 1);
     f.headT = (f.headT || 0) - dt;
-    if(f.headT <= 0){ f.headT = 1; const b = new THREE.Box3().setFromObject(f.m); f.headY = b.max.y - f.W.position.y; const c = new THREE.Vector3(); b.getCenter(c); f.headX = c.x - f.W.position.x; f.headZ = c.z - f.W.position.z; }
-    f.cap.position.set(f.headX || 0, (f.headY || 0.6) - 0.035, f.headZ || 0); f.cap.visible = f.capK > 0.02; const k = 0.4 + f.capK * 0.6; f.cap.scale.set(k, 0.25 + f.capK * 0.75, k);
+    if(f.headT <= 0){ f.headT = 1; headTopOf(f); }
+    f.cap.position.set(f.headX || 0, (f.headY || 0.6) - HEAD_SNOW_R - 0.004, f.headZ || 0);
+    layHeadSnow(f.cap, f.capK);
   });
   // one warm light over the water, so the snowflakes and steam glow in the dark
   if(!SNOWSOAK.light){ SNOWSOAK.light = new THREE.PointLight(0xffc98a, 0, 6, 2); scene.add(SNOWSOAK.light); }
@@ -13683,9 +13872,15 @@ function hsTap(rec){
 
 /* ---- v49 업데이트 소식: after a new version lands, the game shows what changed once on each device.
    Pressing 확인 keeps it from coming back for that version; the notebook can show it again. ---- */
-const GAME_VERSION = "v58";
+const GAME_VERSION = "v59";
 const NOTES_KEY = "nancho-notes-seen";
 const UPDATE_NOTES = [
+  { v:"v59", date:"12월 25일", items:[
+    "❄️ 눈 오는 밤 온천에서 머리 위 눈이 모자처럼 보이지 않게 바꿨어요. 눈송이가 하나둘 머리카락에 앉다가 정수리에 고르지 않게 소복이 쌓여요",
+    "🐱 탕가 고양이가 가끔 손글씨 '골골 ♪' 말풍선을 띄워요",
+    "😴 꾸벅꾸벅 졸다가 화들짝 깨고, 두리번거리다 쭉 기지개를 켜요. 평상 위에선 꾹꾹이를 하고, 가까이 가면 천천히 눈을 깜빡여 줘요",
+    "💬 머리 위로 떠오르던 글자들(+3, 완성!, 아이 따뜻해…)이 모두 손그림 말풍선 안에 담겨요",
+  ]},
   { v:"v58", date:"12월 25일", items:[
     "❄️ 눈이 소복이 쌓이면 풀잎이 눈 속에 묻혀요. 키 큰 풀만 끝이 살짝 보여요",
     "🐱 탕에 몸을 담그면 고양이들이 따뜻한 김을 따라 와요. 🪵 평상 위나 탕가 따뜻한 돌 옆에 웅크리고 골골거려요",
@@ -18489,6 +18684,7 @@ function poseAnimal(a, gait, turnRate, dt){
     const slope = Math.atan2(groundH(a.pos.x + fwx*0.3, a.pos.z + fwz*0.3) - groundH(a.pos.x - fwx*0.3, a.pos.z - fwz*0.3), 0.6);
     if(inner){ inner.rotation.z = lerp(inner.rotation.z, slope * 0.8, k); inner.rotation.x = lerp(inner.rotation.x, clamp(turnRate, -5, 5) * 0.02, k); }
     catDancePose(a, dt);
+    catContentPose(a, ud, dt);
     return;
   }
   let y = 0.1, pitch = 0, squash = 1;

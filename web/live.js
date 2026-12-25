@@ -190,7 +190,7 @@
     m.c.forEach(function(c){
       if(!c || typeof c.n !== "string") return;
       var s = catStates[c.n] || (catStates[c.n] = {});
-      s.x = +c.x; s.z = +c.z; s.r = +c.r; s.v = +c.v || 0; s.i = !!c.i; s.h = !!c.h; s.p = !!c.p; s.at = t;
+      s.x = +c.x; s.z = +c.z; s.r = +c.r; s.v = +c.v || 0; s.i = !!c.i; s.h = !!c.h; s.p = !!c.p; s.o = c.o | 0; s.at = t;
     });
     // 바뀌지 않은 고양이는 보내지 않으니, 받은 지 오래되지 않았다면 그대로 살아 있는 것으로 봐요
     if(m.full) Object.keys(catStates).forEach(function(n){ catStates[n].seen = t; });
@@ -211,10 +211,11 @@
     var t = now(), full = t - catFullAt > 3000, list = [];
     catList().forEach(function(a){
       var c = { n: a.def.name, x: +a.pos.x.toFixed(2), z: +a.pos.z.toFixed(2), r: +a.mesh.rotation.y.toFixed(2),
-        v: +((a.vel || 0).toFixed(2)), i: (a.idle || 0) > 2.5 ? 1 : 0, h: (a.happyT || 0) > 0.2 ? 1 : 0, p: (a._hop || 0) > 0.5 ? 1 : 0 };
+        v: +((a.vel || 0).toFixed(2)), i: (a.idle || 0) > 2.5 ? 1 : 0, h: (a.happyT || 0) > 0.2 ? 1 : 0, p: (a._hop || 0) > 0.5 ? 1 : 0,
+        o: a.onsenJob && a.onsenJob.arrived ? (a.onsenJob.perch ? 2 : 1) : 0 };   // v59: 온천에 자리 잡은 고양이 (2 = 평상 위)
       var o = catSent[c.n];
       if(full || !o || Math.abs(o.x - c.x) > 0.04 || Math.abs(o.z - c.z) > 0.04 || Math.abs(o.r - c.r) > 0.15 ||
-         o.i !== c.i || o.h !== c.h || o.p !== c.p || (o.v > 0.05) !== (c.v > 0.05)){
+         o.i !== c.i || o.h !== c.h || o.p !== c.p || o.o !== c.o || (o.v > 0.05) !== (c.v > 0.05)){
         list.push(c); catSent[c.n] = c;
       }
     });
@@ -239,6 +240,11 @@
     else a.idle = Math.min((a.idle || 0) + dt, 2.0);
     if(s.h) a.happyT = Math.max(a.happyT || 0, 0.4);
     if(s.p) a._hop = Math.max(a._hop || 0, 0.7);
+    // v59: 미르 쪽에서 온천에 자리 잡은 고양이는 난초 쪽에서도 졸고·기지개·꾹꾹이를 해요 (몸짓은 각 화면이 골라요)
+    if(s.o){ if(!a.onsenJob || !a.onsenJob.__nl){ var fw = { x: a.pos.x + Math.cos(s.r) * 2, z: a.pos.z - Math.sin(s.r) * 2 };
+        a.onsenJob = { __nl: true, x: a.pos.x, z: a.pos.z, perch: s.o === 2, gx: a.gx, gy: a.gy, fx: fw, until: now() + 15000, arrived: true }; }
+      else { a.onsenJob.until = now() + 15000; a.onsenJob.x = a.pos.x; a.onsenJob.z = a.pos.z; } }
+    else if(a.onsenJob && a.onsenJob.__nl) a.onsenJob = null;
     try{ var tt = G.worldToTile(a.pos.x, a.pos.z); a.gx = tt.gx; a.gy = tt.gy; }catch(e){}
     if(a.target && a.target.set) a.target.set(a.pos.x, 0, a.pos.z);   // 혼자가 되면 그 자리에서 다시 스스로 움직여요
     try{ G.poseAnimal(a, gait, turnRate, dt); }catch(e){}
