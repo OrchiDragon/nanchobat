@@ -40,6 +40,7 @@
         peer = { vx: 0, vz: 0 };
       }
       peer.x = m.x; peer.z = m.z; peer.r = m.r; peer.v = m.v; peer.s = m.s; peer.inside = !!m.i; peer.at = t; peer.d = m.d;
+      checkPeerVer(m.vr);
       return;
     }
     if(m.k === "bye"){ if(peer) peer.at = 0; return; }
@@ -122,9 +123,30 @@
       Math.abs(cur.r - lastSent.r) > 0.06 || cur.s !== lastSent.s || cur.i !== lastSent.i || (lastSent.v > 0.05) !== (cur.v > 0.05);
     if((changed && t - lastSend >= 160) || t - lastSend >= 3000){
       cur.k = "p"; cur.d = SESSION;
+      if(window.__nlGameVer) cur.vr = window.__nlGameVer;
       send(cur); lastSent = cur; lastSend = t;
     }
   }
+
+  // 두 폰의 게임 버전이 다르면 알려 줘요 (12월 27일: 난초 폰이 옛 버전을 띄워 두어 온실이 안 보였어요).
+  // 상대가 아주 옛 버전이라 버전을 안 보내면, 내 쪽에서 알 수 없어요.
+  var verWarned = {};
+  function checkPeerVer(v){
+    var mine = window.__nlGameVer || "";
+    if(!v || !mine || v === mine || verWarned[v]) return;
+    verWarned[v] = true;
+    var num = window.__nlVerNum || function(x){ var mm = String(x).match(/(\d+)/); return mm ? +mm[1] : 0; };
+    var who = (other === "a" ? "🐉 " : "🌸 ") + nameOf(other);
+    if(num(v) < num(mine)){
+      try{ G.toast(who + " 폰은 아직 " + v + "이에요. " + nameOf(other) + " 폰에서 게임을 닫았다 다시 열면 같은 마을이 보여요"); }catch(e){}
+    } else {
+      try{ if(window.__nlNewer) window.__nlNewer(v); }catch(e){}
+      try{ G.toast(who + " 폰은 " + v + "이고 이 폰은 " + mine + "이에요. 위의 띠를 눌러 새로 고침해 주세요"); }catch(e){}
+    }
+  }
+
+  // 온천(v78): 함께 마을에서는 상대가 진짜로 탕 가까이 있을 때만 같이 들어가요. 상대가 마을에 없으면 null.
+  live.peerPos = function(){ return (peer && peer.at && now() - peer.at < 7000) ? { x: peer.x, z: peer.z, inside: !!peer.inside } : null; };
 
   /* ---------- 상대 캐릭터 움직이기 (stepCompanion 대신) ---------- */
   live.drive = function(dt){

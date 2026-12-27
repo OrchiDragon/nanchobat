@@ -14117,7 +14117,7 @@ function stepSnowSoak(st, dt){
   SNOWSOAK.rings.forEach(r=>{ if(r.userData.life < 0) return; r.userData.life += dt; const u = r.userData.life / 1.1;
     if(u >= 1){ r.userData.life = -1; r.visible = false; return; } const sc = 1 + u * 4; r.scale.set(sc, 1, sc); r.material.opacity = (1 - u) * 0.55; });
   // thick steam: more puffs from this bath while it is cold and snowing
-  if(on){ st.puffT = (st.puffT || 0) - dt; if(st.puffT <= 0){ st.puffT = 0.18; const s = hsSteam.find(o=> o.userData.life < 0), w = st.figs[(Math.random() * 2) | 0].W.position;
+  if(on){ st.puffT = (st.puffT || 0) - dt; if(st.puffT <= 0){ st.puffT = 0.18; const s = hsSteam.find(o=> o.userData.life < 0), w = st.figs[(Math.random() * st.figs.length) | 0].W.position;
     if(s){ s.visible = true; s.userData.life = 0; s.userData.max = 3 + Math.random() * 1.8; s.position.set(w.x + rand(-0.7, 0.7), w.y + 0.25, w.z + rand(-0.7, 0.7)); s.userData.dx = rand(-0.06, 0.1); } } }
   // snow settles on the heads the way it does on hair: first a few flakes that stay, then little clumps,
   // then a thin uneven layer hugging the crown. It melts away slowly once the snow stops.
@@ -14139,21 +14139,38 @@ function stepSnowSoak(st, dt){
 function snowSoakEnd(){ SNOWSOAK.rings.forEach(r=>{ r.userData.life = -1; r.visible = false; }); if(SNOWSOAK.light) SNOWSOAK.light.intensity = 0; SNOWSOAK.toast = false; }
 // ---- soaking: the two of them sink into the warm water up to the shoulders ----
 let soakSt = null;
+// v78: only someone who is really at the bath gets in. The partner joins only when they stand close to it
+// (on a phone playing alone the partner walks over and climbs in a moment later; in the shared village it goes by
+// where the other person really is), so nobody appears in the water from the other side of the village.
+const SOAK_NEAR = TILE * 1.7;
+function soakPartnerNear(st){
+  if(!companion.visible) return false;
+  const __lp = (sharedMode && window.__nanchoLive && window.__nanchoLive.peerPos) ? window.__nanchoLive.peerPos() : undefined;   // 웹판: 상대의 실제 자리
+  if(__lp === null || (__lp && __lp.inside)) return false;
+  const w = tileToWorld(st.gx, st.gy), p = __lp || companion.position;
+  return Math.hypot(p.x - w.x, p.z - w.z) < SOAK_NEAR + (st.grpR || 0);
+}
+function soakFig(st, key, i){
+  const kind = st.kind, spots = st.spots, one = spots[0] === spots[1];
+  const m = makePersonFor(key), W = new THREE.Group(); W.add(m);
+  const [x, y] = spots[i], w = tileToWorld(x, y);
+  W.position.set(w.x + (one ? (i ? 0.32 : -0.32) : 0), hsGroupBase(x, y), w.z + (one ? (i ? -0.1 : 0.1) : 0));
+  W.rotation.y = one ? (i ? -0.5 : 0.5) + Math.PI * 0.25 : Math.PI * 0.25 + (i ? 0.2 : -0.2);
+  scene.add(W);
+  return { m, W, key, seat: kind === "hs_wood" ? -0.05 : -0.22 };
+}
 function startSoak(rec){
   const kind = hsKindAt(rec.gx, rec.gy); if(!kind || !hsWarm(rec.gx, rec.gy) || soakSt) return;
   const grp = hsGroup(rec.gx, rec.gy, kind), spots = grp.length > 1 ? [grp[0], grp[1]] : [grp[0], grp[0]];
-  const figs = ["a", "b"].map((key, i)=>{
-    const m = makePersonFor(key), W = new THREE.Group(); W.add(m);
-    const [x, y] = spots[i], w = tileToWorld(x, y), one = spots[0] === spots[1];
-    W.position.set(w.x + (one ? (i ? 0.32 : -0.32) : 0), hsGroupBase(x, y), w.z + (one ? (i ? -0.1 : 0.1) : 0));
-    W.rotation.y = one ? (i ? -0.5 : 0.5) + Math.PI * 0.25 : Math.PI * 0.25 + (i ? 0.2 : -0.2);
-    scene.add(W);
-    return { m, W, key, seat: kind === "hs_wood" ? -0.05 : -0.22 };
-  });
-  player.visible = false; companion.visible = false;
-  soakSt = { figs, t:0, gave:false, gx:rec.gx, gy:rec.gy, w:hsWaterOf(rec.gx, rec.gy) };
+  const me = currentAvatar, other = me === "a" ? "b" : "a";
+  const st = { figs:[], t:0, gave:false, gx:rec.gx, gy:rec.gy, w:hsWaterOf(rec.gx, rec.gy), kind, spots, me, other, grpR: Math.min(3, grp.length) * TILE * 0.3 };
+  st.figs.push(soakFig(st, me, 0));
+  player.visible = false;
+  const both = soakPartnerNear(st);
+  if(both){ st.figs.push(soakFig(st, other, 1)); companion.visible = false; st.partnerIn = true; }
+  soakSt = st;
   if(exReady) sfx("splash");
-  toast(`♨️ 둘이 나란히 ${HS[kind].name}에 몸을 담갔어요. 화면을 누르면 나와요`);
+  toast(both ? `♨️ 둘이 나란히 ${HS[kind].name}에 몸을 담갔어요. 화면을 누르면 나와요` : `♨️ ${HS[kind].name}에 몸을 담갔어요. 화면을 누르면 나와요`);
 }
 function stepSoak(dt){
   const st = soakSt; if(!st) return;
@@ -14168,6 +14185,8 @@ function stepSoak(dt){
     if(A){ A[0].rotation.x = -0.35; A[1].rotation.x = -0.35; A[0].rotation.z = 0.6; A[1].rotation.z = -0.6; }
   });
   if(!st.catsCalled && st.t > 1.5){ st.catsCalled = true; callOnsenCats(st); }
+  // the partner who was walking over climbs in once they reach the water
+  if(!st.partnerIn && st.t > 0.6 && soakPartnerNear(st)){ st.partnerIn = true; st.figs.push(soakFig(st, st.other, 1)); companion.visible = false; if(exReady) sfx("splash"); }
   stepSnowSoak(st, dt);
   if(!st.gave && st.t > 8){
     st.gave = true;
@@ -14345,9 +14364,17 @@ function hsTap(rec){
 
 /* ---- v49 업데이트 소식: after a new version lands, the game shows what changed once on each device.
    Pressing 확인 keeps it from coming back for that version; the notebook can show it again. ---- */
-const GAME_VERSION = "v76";
+const GAME_VERSION = "v78"; window.__nlGameVer = GAME_VERSION;   // 웹판: 버전을 바깥 코드에도 알려요
 const NOTES_KEY = "nancho-notes-seen";
 const UPDATE_NOTES = [
+  { v:"v78", date:"12월 27일", items:[
+    "♨️ 온천에 들어가면 탕 가까이 있는 사람만 함께 들어가요. 멀리 있던 사람은 탕까지 걸어와서 그다음에 들어와요",
+  ]},
+  { v:"v77", date:"12월 27일", items:[
+    "♨️ 레벨 8부터 황토 한증막을 지을 수 있어요 (🔨 짓기의 집·생활 칸). 땀을 빼고 찬물 항아리 놀이로 몸을 알맞게 식혀요",
+    "✨ 개운해지면 한동안 나무·돌·베리를 거둘 때 가끔 하나씩 더 나와요. 두 시간에 한 번 들어갈 수 있어요",
+    "⬆️ 레벨 12부터 한증막을 숯가마 찜질터로 넓혀요. 방이 둘이 되고 개운함이 더 오래가요",
+  ]},
   { v:"v76", date:"12월 27일", items:[
     "🎠 고양이 놀이동산이 열렸어요. 고양이 놀이터를 지은 뒤 🔨 짓기의 고양이 칸에서 놀이기구를 하나씩 놓아요",
     "🌲 숲속 놀이터(레벨 6): 나무줄기 캣타워, 통나무 터널, 그루터기 징검다리, 바위 언덕, 덩굴 그네",
@@ -21410,7 +21437,7 @@ async function tgGet(){
   return { exists: !!snap.exists, fromCache, val: snap.exists ? snap.data() : null };
 }
 async function tgPush(data, rev){
-  await tgDb.doc(TG_DOC).set({ rev, by: tgDevice(), at: Date.now(), data });
+  await tgDb.doc(TG_DOC).set({ rev, by: tgDevice(), at: Date.now(), data, ver: (typeof GAME_VERSION === "string" ? GAME_VERSION : "") });   // 웹판: 어느 버전이 저장했는지
   tgRev = rev;
   window.__nlLastPush = Date.now();   // 웹판: 방금 보낸 저장이 다른 저장과 겹쳤는지 확인되기 전에는 바로 반영하지 않아요
   if(window.__nanchoLive) window.__nanchoLive.saved(rev);
@@ -21423,6 +21450,7 @@ async function tgSync(apply){
   try{
     try{ save(); saveRooms(); if(typeof saveEx === "function") saveEx(); }catch(e){}
     const got = await tgGet();
+    if(got.val && got.val.ver && window.__nlVerNum && window.__nlVerNum(got.val.ver) > window.__nlVerNum(GAME_VERSION)){ tgBusy = false; try{ window.__nlNewer(got.val.ver); }catch(e){} return; }   // 웹판: 더 새 버전이 저장한 마을은 옛 버전이 덮지 않아요
     if(!got.exists && got.fromCache){ tgBusy = false; return; }   // can't tell yet: leave it for the next round
     const L = tgReadLocal(), P = tgPushed();
     const R = got.val ? (got.val.data || {}) : null, rRev = got.val ? (got.val.rev | 0) : 0;
@@ -23579,6 +23607,123 @@ function parkTick(dt){
 }
 { const o = stepAnimals; stepAnimals = function(dt){ o(dt); try{ parkTick(dt); }catch(e){} }; }
 
+/* ---- ♨️ v77 황토 사우나: a clay 한증막 (dome) built on open grass, later widened into a 숯가마 찜질터 (charcoal
+   kiln with two domes). Sweat it out, then cool off in the cold onggi jar: a short game of keeping your body at a
+   pleasant warmth with ladles of cold water. A good soak leaves you refreshed, and for a while felling, mining and
+   picking berries now and then gives one more. One soak every two hours, on the real clock. ---- */
+FARMKIT.sauna = { name:"황토 한증막", ico:"♨️", cost:{ stone:16, clay:8, wood:10 }, max:1, lv:8, life:true, sub:"황토와 돌로 둥글게 쌓은 찜질방. 땀을 빼고 찬물 항아리에 몸을 식히면 한동안 채집이 더 잘돼요" };
+const SAUNA_UP = { cost:{ stone:20, brick:8, wood:12, clay:6 }, lv:12 };
+const SAUNA_GAP = 2 * 3600000;
+function saunaState(){ if(!ex.sauna || typeof ex.sauna !== "object") ex.sauna = { lv:1, last:0, until:0, p:0 }; return ex.sauna; }
+function saunaMesh(lv){
+  const M = (c, o)=> toonMat(Object.assign({ color:c }, o || {}));
+  const W = { clay:M(0xc08a5c), clayDk:M(0x9c6a44), clayLt:M(0xd0a070), stoneDk:M(0x8d877c), straw:M(0xd9c48a), wood:M(0xc99a64, { map:plankTex }), woodDk:M(0x8a5d3b, { map:plankTex }), dark:M(0x2a1e18), onggi:M(0x5a3a28), water:M(0x8fc9e0), log:M(0x8a6440, { map:barkTex }) };
+  const g = new THREE.Group();
+  const cyl = (r0, r1, h, m, x, y, z, rz)=>{ const o = new THREE.Mesh(new THREE.CylinderGeometry(r0, r1, h, 14), m); o.position.set(x, y, z); if(rz) o.rotation.z = rz; o.castShadow = true; o.receiveShadow = true; g.add(o); return o; };
+  const box = (w, h, d, m, x, y, z)=>{ const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); o.castShadow = true; o.receiveShadow = true; g.add(o); return o; };
+  const dome = (r, h, m, x, z)=>{ const o = new THREE.Mesh(new THREE.SphereGeometry(r, 26, 14, 0, Math.PI * 2, 0, Math.PI / 2), m); o.scale.y = h / r; o.position.set(x, 0, z); o.castShadow = true; o.receiveShadow = true; g.add(o);
+    for(let i = 0; i < 5; i++){ const b = new THREE.Mesh(new THREE.TorusGeometry(r * Math.cos(i * 0.28) * 1.005, 0.022, 6, 30), i % 2 ? W.clayDk : W.stoneDk); b.rotation.x = Math.PI / 2; b.position.set(x, h * Math.sin(i * 0.28), z); g.add(b); } };
+  const arch = (x, z, w, h, ry)=>{ const s = new THREE.Shape(); s.moveTo(-w / 2, 0); s.lineTo(-w / 2, h - w / 2); s.absarc(0, h - w / 2, w / 2, Math.PI, 0, true); s.lineTo(w / 2, 0); s.closePath(); const m = new THREE.Mesh(new THREE.ShapeGeometry(s), W.dark); m.position.set(x, 0.03, z); m.rotation.y = ry || 0; g.add(m); };
+  const jar = (x, z, s)=>{ const j = new THREE.Mesh(new THREE.SphereGeometry(0.2 * s, 14, 10), W.onggi); j.scale.y = 1.15; j.position.set(x, 0.22 * s, z); j.castShadow = true; g.add(j); cyl(0.13 * s, 0.15 * s, 0.05, W.onggi, x, 0.45 * s, z); cyl(0.11 * s, 0.11 * s, 0.02, W.water, x, 0.47 * s, z); };
+  const logs = (x, z)=>{ for(let i = 0; i < 6; i++){ const l = cyl(0.055, 0.055, 0.42, W.log, x + (i % 3) * 0.11 - 0.11, 0.055 + Math.floor(i / 3) * 0.1, z, Math.PI / 2); l.rotation.y = Math.PI / 2; } };
+  if((lv | 0) < 2){
+    // 둥근 한증막: a beehive of clay on a ring of stones, a low arched door, a stone chimney, firewood and the cold jar
+    cyl(1.0, 1.04, 0.1, W.stoneDk, 0, 0.05, -0.15); dome(0.95, 1.25, W.clay, 0, -0.15); arch(0, 0.8, 0.5, 0.72);
+    cyl(0.09, 0.11, 0.38, W.stoneDk, 0.4, 1.12, -0.5); logs(-0.68, 0.62); jar(0.72, 0.62, 1);
+  } else {
+    // 숯가마 찜질터: a big and a small dome, the kiln mouth glowing at the back, a straw shade with a bench, two cold jars
+    cyl(0.78, 0.82, 0.1, W.stoneDk, -0.38, 0.05, -0.32); dome(0.74, 1.05, W.clay, -0.38, -0.32); arch(-0.38, 0.4, 0.44, 0.66);
+    cyl(0.56, 0.6, 0.08, W.stoneDk, 0.62, 0.04, -0.42); dome(0.52, 0.8, W.clayLt, 0.62, -0.42); arch(0.62, 0.08, 0.36, 0.52);
+    box(0.62, 0.42, 0.4, W.stoneDk, 0.1, 0.21, -0.98); const fire = box(0.3, 0.18, 0.04, new THREE.MeshBasicMaterial({ color:0xff8a3a }), 0.1, 0.17, -0.77); g.userData.fire = fire;
+    [[-1.05, 0.5], [-0.25, 0.5], [-1.05, 0.95], [-0.25, 0.95]].forEach(([x, z])=> cyl(0.035, 0.035, 0.95, W.woodDk, x, 0.47, z)); box(1.0, 0.04, 0.6, W.straw, -0.65, 0.96, 0.72);
+    box(0.7, 0.05, 0.26, W.wood, -0.65, 0.32, 0.75); [-0.95, -0.35].forEach(x=> box(0.06, 0.3, 0.22, W.woodDk, x, 0.15, 0.75));
+    jar(0.9, 0.35, 1.05); jar(0.45, 0.85, 0.8); logs(0.8, -0.95);
+  }
+  // steam puffs that drift up from the chimney or the domes
+  g.userData.steam = [];
+  for(let i = 0; i < 3; i++){ const st = new THREE.Sprite(new THREE.SpriteMaterial({ map:GLOW_TEX, color:0xffffff, transparent:true, opacity:0.4, depthWrite:false })); st.scale.set(0.45, 0.45, 1); st.userData.p = i / 3; st.userData.x = lv < 2 ? 0.4 : -0.38; st.userData.z = lv < 2 ? -0.5 : -0.32; st.userData.y = lv < 2 ? 1.3 : 1.1; g.add(st); g.userData.steam.push(st); }
+  return g;
+}
+{ const o = makeFarmKit; makeFarmKit = function(v){ return v === "sauna" ? saunaMesh(exReady ? saunaState().lv : 1) : o(v); }; }
+function saunaTile(){ return farmKits("sauna")[0] || null; }
+function saunaRedraw(){ const t = saunaTile(); if(!t || !t.decor) return; const old = t.decor, m = saunaMesh(saunaState().lv); m.position.copy(old.position); m.rotation.copy(old.rotation); m.scale.copy(old.scale); decorGroup.remove(old); decorGroup.add(m); t.decor = m; }
+function saunaSteam(dt){ const t = saunaTile(); if(!t || !t.decor || !t.decor.userData.steam) return; const T = performance.now() / 1000;
+  t.decor.userData.steam.forEach(st=>{ st.userData.p = (st.userData.p + dt * 0.18) % 1; const p = st.userData.p; st.position.set(st.userData.x + 0.1 * Math.sin(T + p * 6), st.userData.y + p * 1.1, st.userData.z); st.material.opacity = 0.42 * Math.sin(p * Math.PI); st.scale.setScalar(0.35 + p * 0.5); });
+  if(t.decor.userData.fire) t.decor.userData.fire.material.color.setHSL(0.07, 1, 0.55 + 0.08 * Math.sin(T * 7)); }
+// the bonus: felling and mining (through the tool bonus) and berry picking now and then give one more
+function saunaBuffOn(){ return exReady && ex.sauna && Date.now() < (ex.sauna.until || 0); }
+function saunaLuck(){ return saunaBuffOn() && Math.random() < (ex.sauna.p || 0.5) ? 1 : 0; }
+{ const o = exToolBonus; exToolBonus = function(){ return o() + saunaLuck(); }; }
+{ const o = harvestBush; harvestBush = function(rec){ const r = o(rec); try{ if(saunaLuck() && gainRes("food", 1) > 0){ spawnFloatText(tileToWorld(rec.gx, rec.gy), "♨️ +1 🍓", "#ffe2c8"); updateResBar(); } }catch(e){} return r; }; }
+{ const o = renderFarmPanelIn; renderFarmPanelIn = function(){
+  const t = farmPanelOf; if(!t || t.kitV !== "sauna") return o();
+  const body = document.getElementById("farmpanel-body"), head = document.getElementById("farmpanel-title"), S = saunaState(), now = Date.now();
+  body.innerHTML = ""; head.textContent = S.lv >= 2 ? "♨️ 숯가마 찜질터" : "♨️ 황토 한증막";
+  body.appendChild(fpNote("뜨끈한 황토방에서 땀을 빼고, 찬물 항아리에서 몸을 알맞게 식혀요. 기분 좋은 온도를 오래 지킬수록 개운함이 오래가요."));
+  const wait = Math.max(0, (S.last || 0) + SAUNA_GAP - now), on = saunaBuffOn();
+  const left = (ms)=>{ const m = Math.ceil(ms / 60000); return m >= 60 ? `${Math.floor(m / 60)}시간 ${m % 60}분` : `${m}분`; };
+  body.appendChild(fpRow("🔥", "땀 빼고 찬물 항아리", wait > 0 ? `몸이 쉬는 중이에요 · ${left(wait)} 뒤에 또 할 수 있어요` : "한 판 15초 · 찬물을 끼얹어 알맞은 온도를 지켜요", [["들어가기", wait <= 0, ()=>{ closeFarmPanel(); saunaOpen(); }]]));
+  body.appendChild(fpNote(on ? `✨ 개운해요: ${left(S.until - now)} 동안 나무·돌·베리를 거둘 때 가끔 하나씩 더 나와요 (${Math.round((S.p || 0) * 100)}%)` : "개운함이 남아 있지 않아요"));
+  if(S.lv < 2){ const lock = (level | 0) < SAUNA_UP.lv && !gmMode;
+    body.appendChild(fpRow("⬆️", "숯가마 찜질터로 넓히기", lock ? `🔒 레벨 ${SAUNA_UP.lv}부터 · ${costText(SAUNA_UP.cost)}` : `둥근 방이 둘, 숯가마와 그늘 평상이 생겨요 · 개운함이 더 오래가요 · ${costText(SAUNA_UP.cost)}`,
+      [["넓히기", !lock && canPay(SAUNA_UP.cost), ()=>{ pay(SAUNA_UP.cost); S.lv = 2; saveEx(); saunaRedraw(); craftXp(2); gainXp(10, tileToWorld(t.gx, t.gy)); sfx("hammer"); toast("♨️ 숯가마 찜질터로 넓혔어요. 둥근 방이 하나 더 생기고 숯가마에 불이 들어왔어요"); updateResBar(); save(); }]])); }
+}; }
+// ---- the cold jar game ----
+const SN = { on:false };
+const snEl = document.createElement("div"); snEl.id = "sauna-game";
+snEl.style.cssText = "position:fixed;inset:0;z-index:60;display:none;align-items:center;justify-content:center;background:rgba(40,26,18,.55);touch-action:none";
+snEl.innerHTML = '<div style="background:#fbf3e4;border-radius:22px;padding:16px 18px 14px;width:min(340px,92vw);box-shadow:0 10px 30px rgba(0,0,0,.25);text-align:center;color:#5a3a28;font-family:inherit">'
+  + '<div id="sn-title" style="font-size:18px;font-weight:700;margin-bottom:4px">🏺 찬물 항아리</div><div id="sn-sub" style="font-size:13px;opacity:.85;min-height:34px"></div>'
+  + '<div style="display:flex;gap:14px;align-items:stretch;justify-content:center;margin:10px 0">'
+  + '<div style="position:relative;width:46px;height:190px;border-radius:23px;background:linear-gradient(#e2574c,#f3a55a 30%,#f6e3a0 50%,#9fd6e8 80%,#5fa3d6);overflow:hidden;border:3px solid #8a5d3b">'
+  + '<div id="sn-band" style="position:absolute;left:0;right:0;border-top:2px dashed #fff;border-bottom:2px dashed #fff;background:rgba(130,200,110,.45)"></div>'
+  + '<div id="sn-needle" style="position:absolute;left:-4px;right:-4px;height:6px;border-radius:3px;background:#3a2a20"></div></div>'
+  + '<div style="display:flex;flex-direction:column;justify-content:space-between;align-items:center;min-width:120px"><div id="sn-face" style="font-size:46px">🥵</div><div id="sn-time" style="font-size:14px"></div>'
+  + '<button id="sn-pour" class="stash-btn" style="font-size:17px;padding:12px 14px;border-radius:16px">🪣 찬물 끼얹기</button></div></div>'
+  + '<button id="sn-close" class="stash-btn" style="margin-top:4px">닫기</button></div>';
+document.body.appendChild(snEl);
+snEl.addEventListener("pointerdown", e=> e.stopPropagation());
+const SN_BAND = [0.42, 0.64], SN_SECS = 15;
+function saunaOpen(){
+  const S = saunaState(); if(Date.now() < (S.last || 0) + SAUNA_GAP && !gmMode){ toast("♨️ 몸이 아직 쉬는 중이에요. 조금 있다가 다시 들어가요"); return; }
+  Object.assign(SN, { on:true, st:"heat", t:0, h:0.35, v:0, inBand:0, splash:0, last:performance.now() });
+  snEl.style.display = "flex"; document.getElementById("sn-pour").disabled = true; document.getElementById("sn-close").textContent = "그만두기";
+  const b = document.getElementById("sn-band"); b.style.top = ((1 - SN_BAND[1]) * 100) + "%"; b.style.height = ((SN_BAND[1] - SN_BAND[0]) * 100) + "%";
+  audioWake && audioWake(); cancelAnimationFrame(SN.raf); SN.raf = requestAnimationFrame(saunaLoop);
+}
+function saunaClose(){ SN.on = false; snEl.style.display = "none"; cancelAnimationFrame(SN.raf); }
+document.getElementById("sn-close").addEventListener("click", ()=>{ if(SN.st === "play") saunaFinish(); else saunaClose(); });
+document.getElementById("sn-pour").addEventListener("click", ()=>{ if(SN.st !== "play") return; SN.h -= 0.11 + Math.random() * 0.03; SN.v = Math.min(SN.v, 0) - 0.05; SN.splash = 0.35; sfx("pop"); buzz && buzz(8); });
+function saunaLoop(ts){
+  if(!SN.on) return; const dt = Math.min(0.05, (ts - SN.last) / 1000); SN.last = ts; SN.t += dt;
+  const sub = document.getElementById("sn-sub"), face = document.getElementById("sn-face"), tm = document.getElementById("sn-time");
+  if(SN.st === "heat"){ SN.h = Math.min(0.86, SN.h + dt * 0.2); sub.textContent = "🔥 뜨끈한 황토방에서 땀을 빼는 중이에요…"; face.textContent = "🥵"; tm.textContent = "";
+    if(SN.t > 3){ SN.st = "play"; SN.t = 0; document.getElementById("sn-pour").disabled = false; sfx("get"); } }
+  else if(SN.st === "play"){
+    // body heat keeps creeping up in little waves; each ladle of cold water knocks it down
+    SN.v += (0.06 + 0.05 * Math.sin(SN.t * 1.7) + (Math.random() - 0.5) * 0.08) * dt; SN.v = clamp(SN.v, -0.12, 0.16); SN.h = clamp(SN.h + SN.v * dt * 3, 0, 1);
+    const ok = SN.h >= SN_BAND[0] && SN.h <= SN_BAND[1]; if(ok) SN.inBand += dt;
+    sub.textContent = SN.h > 0.8 ? "앗 뜨거워! 찬물을 끼얹어요" : (SN.h < 0.3 ? "으슬으슬… 조금 기다려요" : (ok ? "아아, 시원하고 따뜻해요" : (SN.h > SN_BAND[1] ? "조금 더 식혀요" : "조금 더 따뜻해져요")));
+    face.textContent = SN.splash > 0 ? "💦" : (ok ? "😌" : (SN.h > SN_BAND[1] ? "🥵" : "🥶"));
+    tm.textContent = `${Math.ceil(SN_SECS - SN.t)}초 · 알맞은 온도 ${Math.round(SN.inBand / Math.max(0.01, SN.t) * 100)}%`;
+    if(SN.t >= SN_SECS) saunaFinish(); }
+  SN.splash = Math.max(0, SN.splash - dt);
+  document.getElementById("sn-needle").style.top = `calc(${(1 - SN.h) * 100}% - 3px)`;
+  SN.raf = requestAnimationFrame(saunaLoop);
+}
+function saunaFinish(){
+  if(SN.st !== "play"){ saunaClose(); return; }
+  SN.st = "end"; const k = SN.inBand / SN_SECS, stars = k >= 0.72 ? 3 : (k >= 0.45 ? 2 : 1), S = saunaState(), up = S.lv >= 2;
+  const mins = [20, 35, 50][stars - 1] * (up ? 1.3 : 1);
+  S.last = Date.now(); S.until = Date.now() + mins * 60000; S.p = up ? 0.7 : 0.5; saveEx();
+  gainXp(2 + stars * 2); questProgress && questProgress("sauna", 1); save();
+  document.getElementById("sn-pour").disabled = true; document.getElementById("sn-close").textContent = "닫기";
+  document.getElementById("sn-sub").textContent = `${"★".repeat(stars)}${"☆".repeat(3 - stars)} 개운해요! ${Math.round(mins)}분 동안 나무·돌·베리를 거둘 때 ${Math.round(S.p * 100)}%로 하나씩 더 나와요`;
+  document.getElementById("sn-face").textContent = stars === 3 ? "😊" : "🙂"; sfx("level");
+  toast(`♨️ 개운해요 ${"★".repeat(stars)} · ${Math.round(mins)}분 동안 채집이 더 잘돼요`);
+}
+{ const o = stepAnimals; stepAnimals = function(dt){ o(dt); try{ saunaSteam(dt); }catch(e){} }; }
+
 /* ---- 🍳 special dishes: a one-minute stall game in the spirit of old web cooking games (all drawn here) ----
    The materials are paid when it starts. Pour, flip when it turns golden, then finish it with what the cat asked for.
    Even a slow round makes one dish, so nothing that was paid is ever lost. */
@@ -23784,7 +23929,7 @@ function __nlSoft(L, M){
       if(!lateRestored || !lf || !mf || typeof lf !== "object" || typeof mf !== "object") return false;
       for(const k of keysOf(lf, mf)) if(!tgEq(lf[k], mf[k]) && !ADD_F[k] && !SET_F[k]) return false;
     }
-    const SET_E = { spring:1, hsw:1, nuts:1, nutDay:1, owed:1, deco:1, ltAt:1, cones:1, ores:1, cavesIn:1, made:1, quest:1, pets:1, fishDex:1, story:1, letters:1, toolLevel:1, orchids:1, lastDay:1, treat:1, riverDex:1, babyStars:1, dex:1, dexDone:1, todayFish:1, kbest:1, cxbest:1, cxdays:1, mine:1, cq:1, hswp:1, spray:1 }, OWN_E = { sound:1, introDone:1, snowD:1 };   // snowD: 기기마다 쌓인 눈 (20초마다 저장)
+    const SET_E = { spring:1, hsw:1, nuts:1, nutDay:1, owed:1, deco:1, ltAt:1, cones:1, ores:1, cavesIn:1, made:1, quest:1, pets:1, fishDex:1, story:1, letters:1, toolLevel:1, orchids:1, lastDay:1, treat:1, riverDex:1, babyStars:1, dex:1, dexDone:1, todayFish:1, kbest:1, cxbest:1, cxdays:1, mine:1, cq:1, hswp:1, spray:1, sauna:1 }, OWN_E = { sound:1, introDone:1, snowD:1 };   // snowD: 기기마다 쌓인 눈 (20초마다 저장)
     const exKeys = keysOf(le, me).filter(k=> !tgEq(le[k], me[k]) && !OWN_E[k]);
     for(const k of exKeys) if(!SET_E[k] || !tgEq(ex[k], le[k])) return false;   // 그 사이 이 기기에서도 바뀌었으면 새로 고침으로
     const farmNow = { seeds:farmSeeds, orders, next:orderNext, can:farmCan, started:farmStarted };

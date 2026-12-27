@@ -190,7 +190,7 @@ function __nlSoft(L, M){
       if(!lateRestored || !lf || !mf || typeof lf !== "object" || typeof mf !== "object") return false;
       for(const k of keysOf(lf, mf)) if(!tgEq(lf[k], mf[k]) && !ADD_F[k] && !SET_F[k]) return false;
     }
-    const SET_E = { spring:1, hsw:1, nuts:1, nutDay:1, owed:1, deco:1, ltAt:1, cones:1, ores:1, cavesIn:1, made:1, quest:1, pets:1, fishDex:1, story:1, letters:1, toolLevel:1, orchids:1, lastDay:1, treat:1, riverDex:1, babyStars:1, dex:1, dexDone:1, todayFish:1, kbest:1, cxbest:1, cxdays:1, mine:1, cq:1, hswp:1, spray:1 }, OWN_E = { sound:1, introDone:1, snowD:1 };   // snowD: 기기마다 쌓인 눈 (20초마다 저장)
+    const SET_E = { spring:1, hsw:1, nuts:1, nutDay:1, owed:1, deco:1, ltAt:1, cones:1, ores:1, cavesIn:1, made:1, quest:1, pets:1, fishDex:1, story:1, letters:1, toolLevel:1, orchids:1, lastDay:1, treat:1, riverDex:1, babyStars:1, dex:1, dexDone:1, todayFish:1, kbest:1, cxbest:1, cxdays:1, mine:1, cq:1, hswp:1, spray:1, sauna:1 }, OWN_E = { sound:1, introDone:1, snowD:1 };   // snowD: 기기마다 쌓인 눈 (20초마다 저장)
     const exKeys = keysOf(le, me).filter(k=> !tgEq(le[k], me[k]) && !OWN_E[k]);
     for(const k of exKeys) if(!SET_E[k] || !tgEq(ex[k], le[k])) return false;   // 그 사이 이 기기에서도 바뀌었으면 새로 고침으로
     const farmNow = { seeds:farmSeeds, orders, next:orderNext, can:farmCan, started:farmStarted };
@@ -264,6 +264,30 @@ elif "withTileRng(" in inner and "withTileRng(gx, gy, 3" in inner:
 else:
     print("주의: 덤불숲 그리는 자리를 찾지 못했어요")
 
+# 3-8) 옛 버전 폰 막기 (12월 27일 미르: 난초 화면에 온실이 안 보이고 밭만 있어요): 폰은 게임을 닫지 않으면
+#      처음 연 옛 버전을 몇 시간이고 띄워 두고, 옛 버전은 모르는 칸(온실 등)을 빼고 저장해서 함께 마을에서 지워요.
+#      저장에 버전을 적고, 더 새 버전이 저장한 마을이면 맞추지 않고 새로 고침을 안내해요(web/web-shim.js의 __nlNewer).
+PUSH_AT = "await tgDb.doc(TG_DOC).set({ rev, by: tgDevice(), at: Date.now(), data });"
+GET_AT = "    const got = await tgGet();\n"
+if inner.count(PUSH_AT) == 1 and inner.count(GET_AT) == 1:
+    import re as _re2
+    _gv = _re2.search(r'const GAME_VERSION = "[^"]+";', inner)
+    if _gv: inner = inner.replace(_gv.group(0), _gv.group(0) + " window.__nlGameVer = GAME_VERSION;   // 웹판: 버전을 바깥 코드에도 알려요", 1)
+    inner = inner.replace(PUSH_AT, "await tgDb.doc(TG_DOC).set({ rev, by: tgDevice(), at: Date.now(), data, ver: (typeof GAME_VERSION === \"string\" ? GAME_VERSION : \"\") });   // 웹판: 어느 버전이 저장했는지", 1)
+    inner = inner.replace(GET_AT, GET_AT + "    if(got.val && got.val.ver && window.__nlVerNum && window.__nlVerNum(got.val.ver) > window.__nlVerNum(GAME_VERSION)){ tgBusy = false; try{ window.__nlNewer(got.val.ver); }catch(e){} return; }   // 웹판: 더 새 버전이 저장한 마을은 옛 버전이 덮지 않아요\n", 1)
+    print("옛 버전 막기: 저장에 버전을 적고, 더 새 버전 마을은 덮지 않게 했어요")
+else:
+    print("주의: 옛 버전 막기 자리를 찾지 못했어요")
+
+# 3-9) v78 온천: 상대가 탕 3칸 안에 있을 때만 같이 들어가요. 함께 마을에서는 화면 속 짝꿍 대신 상대의 실제 자리로 봐요
+#      (12월 27일 미르: 다른 곳에 있는데도 둘이 들어간 것처럼 보여요). 상대가 마을에 없으면 혼자 들어가요.
+SOAK_AT = "  const w = tileToWorld(st.gx, st.gy), p = companion.position;\n  return Math.hypot("
+if inner.count(SOAK_AT) == 1:
+    inner = inner.replace(SOAK_AT, "  const __lp = (sharedMode && window.__nanchoLive && window.__nanchoLive.peerPos) ? window.__nanchoLive.peerPos() : undefined;   // 웹판: 상대의 실제 자리\n  if(__lp === null || (__lp && __lp.inside)) return false;\n  const w = tileToWorld(st.gx, st.gy), p = __lp || companion.position;\n  return Math.hypot(", 1)
+    print("온천 같이 들어가기: 함께 마을에서는 상대의 실제 자리로 봐요")
+elif "function soakPartnerNear(" in inner:
+    print("주의: 온천 같이 들어가기 자리를 찾지 못했어요")
+
 # 4) 홈 화면 앱 태그와 웹 연결 스크립트 넣기
 HEAD = """<!-- 웹판 전용 (tools/build.py가 넣음) -->
 <link rel="manifest" href="manifest.webmanifest">
@@ -289,3 +313,9 @@ inner = inner[:i] + HEAD + inner[i:]
 
 (out_dir / "index.html").write_text(inner, encoding="utf-8")
 print("index.html", len(inner), "bytes")
+# 웹판: 지금 올린 버전을 따로 적어 둬요. 열려 있는 옛 버전 폰이 이걸 보고 새로 고침을 안내해요.
+import re as _re, json as _json
+_vm = _re.search(r'const GAME_VERSION = "([^"]+)"', inner)
+if _vm:
+    (out_dir / "web" / "version.json").write_text(_json.dumps({"v": _vm.group(1)}), encoding="utf-8")
+    print("web/version.json", _vm.group(1))

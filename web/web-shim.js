@@ -177,6 +177,35 @@
     };
   }
 
+  /* ---------- 옛 버전 알림 (12월 27일) ----------
+   * 폰은 게임을 닫지 않으면 처음 연 버전을 계속 띄워 둬요. 새 버전이 올라왔거나, 함께 마을을 더 새 버전이
+   * 저장했으면 화면 위에 작은 띠를 띄우고, 누르면 새로 고침해요. 옛 버전은 마을 저장을 덮지 않아요(index.html 쪽). */
+  window.__nlVerNum = function(v){ var m = String(v || "").match(/(\d+)/); return m ? +m[1] : 0; };
+  function myVer(){ return window.__nlGameVer || ""; }
+  var newerShown = null;
+  window.__nlNewer = function(v){
+    if(!v || newerShown === v || !myVer()) return;
+    if(window.__nlVerNum(v) <= window.__nlVerNum(myVer())) return;
+    newerShown = v;
+    whenBody(function(){
+      addCss();
+      var old = document.getElementById("nw-newer"); if(old) old.remove();
+      var b = document.createElement("button"); b.id = "nw-newer";
+      b.style.cssText = "position:fixed;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top,0px) + 8px);z-index:99998;border:0;border-radius:14px;padding:10px 16px;background:#e8935a;color:#fff;font:600 14px -apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo',sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.25);max-width:92vw";
+      b.textContent = "🆕 새 버전 " + v + "이 나왔어요 · 눌러서 새로 고침";
+      b.addEventListener("click", function(){ b.textContent = "새로 고치는 중이에요"; location.reload(); });
+      document.body.appendChild(b);
+    });
+  };
+  function checkVersion(){
+    if(document.visibilityState === "hidden") return;
+    fetch("web/version.json?t=" + Date.now(), { cache: "no-store" }).then(function(r){ return r.ok ? r.json() : null; })
+      .then(function(j){ if(j && j.v) window.__nlNewer(j.v); }).catch(function(){});
+  }
+  setTimeout(checkVersion, 20000);
+  setInterval(checkVersion, 5 * 60000);
+  document.addEventListener("visibilitychange", function(){ if(document.visibilityState === "visible") checkVersion(); });
+
   window.claude = window.claude || {
     use: function(name){
       if(name === "user"){
