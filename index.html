@@ -10831,7 +10831,7 @@ function playerDistTo(gx, gy){
 }
 
 function isWalkable(t){
-  return t && (t.type === "grass" || t.type === "bush" || t.type === "farm") && !(t.type === "grass" && typeof fenceAt === "function" && fenceAt(t.gx, t.gy));
+  return t && (t.type === "grass" || t.type === "bush" || (t.type === "farm" && !(t.farm && t.farm.gh))) && !(t.type === "grass" && typeof fenceAt === "function" && fenceAt(t.gx, t.gy));   // v68: a covered plot is a building; you tend it from beside
 }
 // people can also swim: water is slow going, so routes keep to the land when they can
 function isSwimmable(t){ return isWalkable(t) || (!!t && t.type === "water"); }
@@ -10859,6 +10859,7 @@ function solidOf(t){
   if(!t) return null;
   if(t.type === "grass" && typeof fenceAt === "function" && fenceAt(t.gx, t.gy)) return isLandTree(t.gx, t.gy) ? { r:0.45 } : { box:0.88 };
   if(t.type === "house" || t.type === "housepart") return { box:0.92 };
+  if(t.type === "farm" && t.farm && t.farm.gh) return { box:0.96 };   // v68: a vinyl house or glass greenhouse is solid
   const r = SOLID_R[t.type];
   if(r) return { r };
   if(t.stumpUntil && t.decor) return { r:0.28 };
@@ -13441,12 +13442,13 @@ const hsFlowTex = (function(){
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
 })();
 const hsFlowMats = {};
-function hsFlowMat(dir){
-  if(hsFlowMats[dir]) return hsFlowMats[dir];
+function hsFlowMat(dir, w){
+  const W = HS_WATER[w] || HS_WATER.clear, key = dir + ":" + (HS_WATER[w] ? w : "clear");
+  if(hsFlowMats[key]) return hsFlowMats[key];
   const t = hsFlowTex.clone(); t.needsUpdate = true; t.repeat.set(2, 1); t.center.set(0.5, 0.5); if(dir[1] === "z") t.rotation = Math.PI / 2;
-  const m = new THREE.MeshLambertMaterial({ color:HS_WATER.clear.col, emissive:HS_WATER.clear.col, emissiveIntensity:0.22, map:t, transparent:true, opacity:0.9 });
+  const m = new THREE.MeshLambertMaterial({ color:W.col, emissive:W.col, emissiveIntensity:0.22, map:t, transparent:true, opacity:0.9 });
   m.userData.sign = dir[0] === "+" ? 1 : -1; m.userData.z = dir[1] === "z";
-  hsFlowMats[dir] = m; return m;
+  hsFlowMats[key] = m; return m;
 }
 // one bath = pool tiles of the same kind touching side by side
 function hsGroup(gx, gy, kind){
@@ -13477,7 +13479,7 @@ function makeHsMesh(kind, gx, gy, thumb){
       M(new THREE.BoxGeometry(dx ? L : 0.62, 0.1, dx ? 0.62 : L), HS_MAT.granite, dx * L / 2, 0.05, dy * L / 2);
       // water runs from the side nearer the spring to the side farther from it
       let wmat = water;
-      if(warm){ const there = thumb ? 1 : hsDist(gx + dx, gy + dy); const out = there > here || (thumb && dx > 0); const s = out ? 1 : -1; wmat = hsFlowMat((s * (dx || dy) > 0 ? "+" : "-") + (dx ? "x" : "z")); }
+      if(warm){ const there = thumb ? 1 : hsDist(gx + dx, gy + dy); const out = there > here || (thumb && dx > 0); const s = out ? 1 : -1; wmat = hsFlowMat((s * (dx || dy) > 0 ? "+" : "-") + (dx ? "x" : "z"), thumb ? "clear" : hsWaterOf(gx, gy)); }
       M(new THREE.BoxGeometry(dx ? L : 0.36, 0.02, dx ? 0.36 : L), wmat, dx * L / 2, 0.1, dy * L / 2);
     });
     g.userData.steam = warm ? 0.35 : 0;
@@ -13692,7 +13694,7 @@ function removeHotSpring(rec){
   syncDeco(true); updateResBar(); save();
   toast(`🧹 ${HS[kind].name}${josaEulReul(HS[kind].name)} 걷어 냈어요${Object.keys(back).length ? ` · ${costText(back)} 돌려받았어요` : ""}`);
 }
-function setHsWater(rec, kind, w){
+function setHsWaterOld(rec, kind, w){
   ex.hsw = ex.hsw || {};
   hsGroup(rec.gx, rec.gy, kind).forEach(([x, y])=>{ if(w === "clear") delete ex.hsw[decoIdx(x, y)]; else ex.hsw[decoIdx(x, y)] = w; });
   saveEx(); syncDeco(true); save();
@@ -13702,11 +13704,13 @@ function openHotSpringMenu(rec, fromBuild){
   const kind = hsKindAt(rec.gx, rec.gy); if(!kind) return;
   const D = HS[kind], warm = hsWarm(rec.gx, rec.gy);
   if(kind === "hs_ch"){
-    showChoices({ title:`${D.ico} ${D.name}`, body: warm ? "자연 온정에서 온 따뜻한 물이 흘러요. 바로 옆에 탕을 지을 수 있어요." : "물이 끊겨 식어 있어요. 자연 온정에서 이어 주세요.", choices:[{ label:"🧹 걷어 내기", sub:"이 물길에 기대던 탕은 식어요 · " + costText({ stone:1 }) + " 돌려받아요", onPick: ()=> removeHotSpring(rec) }] });
+    showChoices({ title:`${D.ico} ${D.name}`, body: warm ? "자연 온정에서 온 따뜻한 물이 흘러요. 바로 옆에 탕을 지을 수 있어요." : "물이 끊겨 식어 있어요. 자연 온정에서 이어 주세요.", choices:(warm ? [{ label:"〰️ 물길 더 잇기", sub:"바로 옆 칸으로 · " + costText(HS.hs_ch.cost), onPick: ()=> openHsExpand(rec, "hs_ch") }, { label:"🪨 옆에 노천탕 짓기", sub: (level | 0) >= HS.hs_rock.lvl || gmMode ? costText(HS.hs_rock.cost) : `마을 레벨 ${HS.hs_rock.lvl}부터`, onPick: ()=> openHsExpand(rec, "hs_rock") }] : []).concat([{ label:"🧹 걷어 내기", sub:"이 물길에 기대던 탕은 식어요 · " + costText({ stone:1 }) + " 돌려받아요", onPick: ()=> removeHotSpring(rec) }]) });
     return;
   }
   const grp = hsGroup(rec.gx, rec.gy, kind), w = hsWaterOf(rec.gx, rec.gy), W = HS_WATER[w];
   const choices = [];
+  if(warm && kind !== "hs_wild") choices.push({ label:"➕ 탕 넓히기", sub:`옆으로 한 칸 · ${costText(D.cost)} · 지금 ${grp.length}/${hsMaxSize()}칸`, onPick: ()=> openHsExpand(rec, kind) });
+  if(warm && kind === "hs_wild") choices.push({ label:"〰️ 물길 내기", sub:"여기서 따뜻한 물을 끌어가요 · " + costText(HS.hs_ch.cost), onPick: ()=> openHsExpand(rec, "hs_ch") });
   if(warm) choices.push({ label:"♨️ 몸 담그기", sub:"둘이 함께 들어가요 · 화면을 누르면 나와요", onPick: ()=> walkTo(findApproachTile(rec.gx, rec.gy), "soak", { gx:rec.gx, gy:rec.gy }) });
   choices.push({ label:"🌿 탕 물 바꾸기", sub:`지금은 ${W.ico} ${W.name}`, onPick: ()=>{
     showChoices({ title:"🌿 어떤 탕으로 할까요?", body:"마을 레벨이 오르면 고를 수 있는 탕이 늘어요. 이어진 탕 전체가 함께 바뀌어요.", choices: Object.keys(HS_WATER).map(k=>{ const X = HS_WATER[k], ok = gmMode || (level | 0) >= X.lvl;
@@ -13827,6 +13831,7 @@ function catContentPose(a, ud, dt){
   const next = ()=>{
     const pick = Math.random(), perch = !!(j && j.perch);
     if(L.s === "doze"){ a.bl = { s:"wake", t:0, dur:2.4 }; return; }
+    if(j && j.soak){ a.bl = pick < 0.55 ? { s:"doze", t:0, dur:rand(9, 13), nods:0 } : { s:"settle", t:0, dur:rand(5, 8) }; catBubble(a, pick < 0.55 ? "sleep" : "purr"); return; }
     if(L.s === "wake"){ a.bl = Math.random() < 0.6 ? { s:"stretch", t:0, dur:3.6 } : { s:"settle", t:0, dur:rand(4, 7) }; return; }
     if(near && !L.blinked && pick < 0.3){ a.bl = { s:"blink", t:0, dur:2.6, blinked:true }; return; }
     if(pick < (perch ? 0.35 : 0.2)){ a.bl = { s:"knead", t:0, dur:rand(4, 6) }; catBubble(a, "purr"); return; }
@@ -14185,9 +14190,15 @@ function hsTap(rec){
 
 /* ---- v49 업데이트 소식: after a new version lands, the game shows what changed once on each device.
    Pressing 확인 keeps it from coming back for that version; the notebook can show it again. ---- */
-const GAME_VERSION = "v67";
+const GAME_VERSION = "v68";
 const NOTES_KEY = "nancho-notes-seen";
 const UPDATE_NOTES = [
+  { v:"v68", date:"12월 27일", items:[
+    "🌿 탕 물을 바꾸면 그 색이 이어진 물길을 따라 흘러가, 이어진 다른 탕까지 천천히 같은 물로 바뀌어요",
+    "➕ 탕을 누르면 '탕 넓히기'가 있어요. 화면에 뜬 번호 자리 가운데 하나를 고르면 옆으로 한 칸 커져요. 자연 온정과 물길을 누르면 물길을 이어 낼 수 있어요",
+    "🏕️ 비닐하우스와 유리 온실을 이제 뚫고 지나가지 않아요. 옆에 서서 돌보면 돼요",
+    "🐱 친구가 된 고양이는 이제 탕 안에 들어와 머리에 작은 수건을 얹고 몸을 녹여요. 아직 낯선 고양이는 따뜻한 돌가와 평상에 있어요",
+  ]},
   { v:"v67", date:"12월 27일", items:[
     "🐾 친구가 된 고양이가 하루에 하나씩 부탁을 해요. 머리 위에 ❗가 뜬 고양이에게 다가가 보세요",
     "📜 고양이마다 부탁이 다섯 개 이어져요. 베리 나누기, 쓰다듬기, 좋아하는 요리, 냥냥 체조, 광산 탐험까지 지은 것에 맞춰 바뀌어요",
@@ -22816,6 +22827,138 @@ function cqMarkStep(){
 { const o = mnEnd; mnEnd = function(foundOne){ const had = !!MN.res, reached = (MN.st === "found" || foundOne) ? MN.floor + 1 : MN.floor; o(foundOne); if(!had && MN.res) cqHit("mine", null, reached); }; }
 { const o = stepAnimals; stepAnimals = function(dt){ o(dt); try{ cqMarkStep(); }catch(e){} }; }
 
+/* ---- ♨️ v68 온정 손보기: a new colour runs out from the bath you changed, tile by tile along the channels
+   into every bath joined to it (the spring itself keeps its own water); tapping a bath offers to make it one
+   tile bigger right there; and cats who are friends climb into the warm water with a little towel on the head. ---- */
+var HS_SPREAD_S = 2.2;
+function hsNetOrder(gx, gy, kind){
+  const start = hsGroup(gx, gy, kind), d = new Map(), q = [];
+  start.forEach(([x, y])=>{ const i = decoIdx(x, y); d.set(i, 0); q.push(i); });
+  while(q.length){ const i = q.shift(), x = i % GRID, y = (i / GRID) | 0, k = d.get(i);
+    [[1,0],[-1,0],[0,1],[0,-1]].forEach(([dx, dy])=>{ const nx = x + dx, ny = y + dy, j = decoIdx(nx, ny), nk = nx >= 0 && ny >= 0 && nx < GRID && ny < GRID ? hsKindAt(nx, ny) : null;
+      if(!nk || d.has(j) || (nk === "hs_wild" && kind !== "hs_wild")) return;
+      d.set(j, k + (nk === hsKindAt(x, y) && nk !== "hs_ch" ? 0.4 : 1)); q.push(j); }); }
+  return [...d.entries()].sort((p, q2)=> p[1] - q2[1]);
+}
+function hsSetTile(i, w){ ex.hsw = ex.hsw || {}; if(w === "clear") delete ex.hsw[i]; else ex.hsw[i] = w; }
+function setHsWater(rec, kind, w){
+  const order = hsNetOrder(rec.gx, rec.gy, kind);
+  order.filter(([i, d])=> d === 0).forEach(([i])=> hsSetTile(i, w));
+  const rest = order.filter(([i, d])=> d > 0);
+  ex.hswp = rest.length ? { w, t:Date.now(), list:rest } : null;
+  saveEx(); syncDeco(true); save();
+  toast(`${HS_WATER[w].ico} 탕 물을 ${HS_WATER[w].name}${josaRo(HS_WATER[w].name)} 바꿨어요. ${HS_WATER[w].note}${rest.length ? " · 이어진 물길과 탕으로 천천히 번져 가요" : ""}`);
+}
+var hsSpreadT = 0;
+function hsSpreadTick(dt){
+  hsSpreadT -= dt; if(hsSpreadT > 0) return; hsSpreadT = 0.4;
+  const P = exReady && ex.hswp; if(!P || !Array.isArray(P.list)) return;
+  const el = (Date.now() - P.t) / 1000; let changed = false;
+  while(P.list.length && P.list[0][1] * HS_SPREAD_S <= el){ const [i] = P.list.shift(); if(HS[ex.deco && ex.deco[i]]){ hsSetTile(i, P.w); changed = true; } }
+  if(!P.list.length) ex.hswp = null;
+  if(changed || !ex.hswp){ saveEx(); if(changed) syncDeco(true); }
+}
+// ---- make a bath one tile bigger, or run a channel on: numbered marks show where it can go ----
+var hsMarks = [];
+function hsClearMarks(){ hsMarks.forEach(m=>{ scene.remove(m); if(m.material.map) m.material.map.dispose(); m.material.dispose(); }); hsMarks = []; }
+function hsMarkSprite(n){
+  const cv = document.createElement("canvas"); cv.width = cv.height = 128; const c = cv.getContext("2d");
+  c.fillStyle = "rgba(255,248,234,0.95)"; c.strokeStyle = "#7a5236"; c.lineWidth = 9; c.beginPath(); c.arc(64, 64, 50, 0, Math.PI * 2); c.fill(); c.stroke();
+  c.fillStyle = "#c2603a"; c.font = "900 64px sans-serif"; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText(String(n), 64, 68);
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map:new THREE.CanvasTexture(cv), transparent:true, depthWrite:false, depthTest:false }));
+  s.scale.set(0.7, 0.7, 1); s.renderOrder = 7; return s;
+}
+function hsFreeTile(x, y){ const t = tileAt(x, y); return !!t && t.type === "grass" && !t.fellAt && !t.stumpUntil && !t.rubbleUntil && !decoAt(x, y) && !personOnTile(x, y); }
+function openHsExpand(rec, build){
+  const kind = hsKindAt(rec.gx, rec.gy); if(!kind) return;
+  const D = HS[build], from = kind === "hs_ch" ? [[rec.gx, rec.gy]] : hsGroup(rec.gx, rec.gy, kind);
+  if(build !== "hs_ch" && build === kind && from.length >= hsMaxSize()){ toast(`${D.ico} 지금은 한 탕을 ${hsMaxSize()}칸까지 넓힐 수 있어요. 마을 레벨이 4 오를 때마다 한 칸씩 커져요`); return; }
+  if(!hsWarm(rec.gx, rec.gy)){ toast("♨️ 이 탕은 물이 끊겨 있어요. 먼저 〰️ 온천 물길로 자연 온정과 이어 주세요"); return; }
+  const seen = new Set(), spots = [];
+  from.forEach(([x, y])=> [[1,0],[-1,0],[0,1],[0,-1]].forEach(([dx, dy])=>{ const nx = x + dx, ny = y + dy, j = decoIdx(nx, ny); if(seen.has(j)) return; seen.add(j); if(hsFreeTile(nx, ny)) spots.push([nx, ny]); }));
+  if(!spots.length){ toast("옆에 빈 풀밭이 없어서 더 넓힐 수 없어요. 둘레의 나무나 꾸밈을 옮겨 주세요"); return; }
+  hsClearMarks();
+  const use = spots.slice(0, 8);
+  use.forEach(([x, y], i)=>{ const m = hsMarkSprite(i + 1), w = tileToWorld(x, y); m.position.set(w.x, groundH(w.x, w.z) + 0.55, w.z); scene.add(m); hsMarks.push(m); });
+  showChoices({ title: build === "hs_ch" ? "〰️ 물길을 어디로 이을까요?" : `➕ ${D.name}${josaEulReul(D.name)} 어느 쪽으로 넓힐까요?`,
+    body: `화면에 뜬 번호 자리 가운데 하나를 골라요. ${costText(D.cost)}가 들어요.${build !== "hs_ch" && build === kind ? ` 지금 ${from.length}/${hsMaxSize()}칸이에요.` : ""}`,
+    choices: use.map(([x, y], i)=> ({ label:`${i + 1}번 자리`, sub: canPay(D.cost) ? costText(D.cost) : `재료가 모자라요 (${costText(D.cost)})`, onPick: ()=>{ hsClearMarks(); placeHotSpring(tileAt(x, y), build); } }))
+      .concat([{ label:"그만두기", sub:"번호 표시를 지워요", onPick: ()=> hsClearMarks() }]) });
+  setTimeout(hsClearMarks, 45000);
+}
+// ---- cats in the bath: friends get a spot in the water, the others keep to the warm rim and the 평상 ----
+var HS_TOWEL_MAT = null, HS_TOWEL_GEO = null;
+function onsenSoakSpots(gx, gy){
+  const kind = hsKindAt(gx, gy); if(!kind || kind === "hs_ch") return [];
+  const grp = hsGroup(gx, gy, kind), out = [];
+  grp.forEach(([x, y], i)=>{
+    const rim = [[1,0],[-1,0],[0,1],[0,-1]].map(([dx, dy])=> [x + dx, y + dy]).find(([nx, ny])=> isWalkable(tileAt(nx, ny)) && !hsKindAt(nx, ny));
+    if(!rim) return;
+    const c = tileToWorld(x, y), off = grp.length > 1 ? 0.42 : 0.5, side = i % 2 ? 1 : -1;
+    const rw = tileToWorld(rim[0], rim[1]), dx = Math.sign(rw.x - c.x), dz = Math.sign(rw.z - c.z);
+    out.push({ x:c.x + dx * off * 0.6 + (dz ? side * off : 0), z:c.z + dz * off * 0.6 + (dx ? side * off : 0), soak:true, perch:false, gx:rim[0], gy:rim[1], from:[x, y], kind });
+  });
+  return out;
+}
+{ const o = callOnsenCats; callOnsenCats = function(st){
+    o(st);
+    try{
+      const soak = onsenSoakSpots(st.gx, st.gy); if(!soak.length) return;
+      const w = tileToWorld(st.gx, st.gy);
+      const friends = animals.filter(a=> a && a.def.key === "cat" && a.befriended && a.mesh && a.mesh.visible && !a.farmJob && !hwGuest(a) && Math.hypot(a.pos.x - w.x, a.pos.z - w.z) < TILE * 12)
+        .sort((p, q)=> ((q.prof && q.prof.bond) | 0) - ((p.prof && p.prof.bond) | 0));
+      friends.slice(0, Math.min(2, soak.length)).forEach((a, i)=>{ const sp = soak[i];
+        a.onsenJob = { x:sp.x, z:sp.z, perch:false, soak:true, kind:sp.kind, bx:sp.from[0], by:sp.from[1], gx:sp.gx, gy:sp.gy, fx:tileToWorld(sp.from[0], sp.from[1]), until:Date.now() + 10 * 60000, arrived:false, said:false };
+        a.warmPath = null; a.via = null; a.routeT = 0; });
+    }catch(e){}
+  }; }
+{ const o = steerOnsenCat; steerOnsenCat = function(a, j, dt){
+    if(!j || !j.soak) return o(a, j, dt);
+    if(Date.now() > j.until || !hsKindAt(j.bx, j.by) || !hsWarm(j.bx, j.by)){ a.onsenJob = null; a.perchGoal = 0; a.nextMove = rand(1, 3); hsTowelOff(a); return; }
+    if(!a.target) a.target = new THREE.Vector3();
+    const rim = tileToWorld(j.gx, j.gy), atRim = Math.hypot(a.pos.x - rim.x, a.pos.z - rim.z) < TILE * 0.55;
+    if(j.inWater || atRim){
+      if(!j.inWater){ j.inWater = true; a._hop = 1; if(exReady) sfx("splash"); }
+      a.pos.x += (j.x - a.pos.x) * Math.min(1, dt * 2.4); a.pos.z += (j.z - a.pos.z) * Math.min(1, dt * 2.4); a.target.copy(a.pos);
+      const wy = (j.kind === "hs_wood" ? 0.3 : 0.07) + hsGroupBase(j.bx, j.by);
+      a.perchGoal = wy - groundH(a.pos.x, a.pos.z) - 0.2;
+      if(Math.hypot(a.pos.x - j.x, a.pos.z - j.z) < 0.15) j.arrived = true;
+      if(j.arrived){ turnToward(a.mesh, headingFor(rim.x - a.pos.x, rim.z - a.pos.z) + Math.PI, dt, 1.5); a.idle = Math.max(a.idle || 0, 3); hsTowelOn(a); }
+      a.gx = j.gx; a.gy = j.gy;
+      return;
+    }
+    a.routeT = (a.routeT || 0) - dt;
+    if(a.routeT <= 0){ a.routeT = 1.0; const st = worldToTile(a.pos.x, a.pos.z);
+      const path = (st.gx === j.gx && st.gy === j.gy) ? null : findPath(clamp(st.gx, 0, GRID-1), clamp(st.gy, 0, GRID-1), j.gx, j.gy);
+      a.via = path && path.length > 1 ? tileToWorld(path[1].gx, path[1].gy) : null; }
+    if(a.via && Math.hypot(a.via.x - a.pos.x, a.via.z - a.pos.z) < 0.4) a.via = null;
+    if(a.via) a.target.set(a.via.x, 0, a.via.z); else a.target.set(rim.x, 0, rim.z);
+  }; }
+function hsTowelOn(a){
+  if(a._towel) return;
+  if(!HS_TOWEL_MAT){ HS_TOWEL_MAT = toonMat({ color:0xfbf6ee }); HS_TOWEL_GEO = new THREE.BoxGeometry(0.16, 0.035, 0.12); }
+  const t = new THREE.Mesh(HS_TOWEL_GEO, HS_TOWEL_MAT); t.castShadow = true; scene.add(t); a._towel = t;
+  a.mesh.traverse(o=>{ if(o.isBone && o.name === "head" && !a._towelBone) a._towelBone = o; });
+}
+function hsTowelOff(a){ if(a._towel){ scene.remove(a._towel); a._towel = null; } }
+var _hsTw = null;
+function hsTowelStep(){
+  animals.forEach(a=>{ if(!a._towel) return;
+    if(!a.onsenJob || !a.onsenJob.soak){ hsTowelOff(a); return; }
+    _hsTw = _hsTw || new THREE.Vector3();
+    if(a._towelBone){ a._towelBone.getWorldPosition(_hsTw); } else { _hsTw.copy(a.mesh.position); _hsTw.y += 0.42; }
+    a._towel.position.set(_hsTw.x, _hsTw.y + 0.085, _hsTw.z); a._towel.rotation.y = a.mesh.rotation.y + 0.3; a._towel.rotation.z = 0.12; });
+}
+{ const o = stepAnimals; stepAnimals = function(dt){ o(dt); try{ hsSpreadTick(dt); hsTowelStep(); }catch(e){} }; }
+// a new tile joined onto a bath or channel takes on the water already flowing next to it
+{ const o = placeHotSpring; placeHotSpring = function(rec, kind){
+    const had = rec && hsKindAt(rec.gx, rec.gy); o(rec, kind);
+    try{ if(!rec || had || hsKindAt(rec.gx, rec.gy) !== kind) return;
+      const nb = [[1,0],[-1,0],[0,1],[0,-1]].map(([dx, dy])=> [rec.gx + dx, rec.gy + dy]).filter(([x, y])=> { const k = hsKindAt(x, y); return k && k !== "hs_wild"; });
+      const pick = nb.find(([x, y])=> hsKindAt(x, y) === kind) || nb[0];
+      if(pick){ const w = hsWaterOf(pick[0], pick[1]); if(w !== "clear"){ hsSetTile(decoIdx(rec.gx, rec.gy), w); saveEx(); syncDeco(true); } }
+    }catch(e){} }; }
+
 /* ---- 🍳 special dishes: a one-minute stall game in the spirit of old web cooking games (all drawn here) ----
    The materials are paid when it starts. Pour, flip when it turns golden, then finish it with what the cat asked for.
    Even a slow round makes one dish, so nothing that was paid is ever lost. */
@@ -23021,7 +23164,7 @@ function __nlSoft(L, M){
       if(!lateRestored || !lf || !mf || typeof lf !== "object" || typeof mf !== "object") return false;
       for(const k of keysOf(lf, mf)) if(!tgEq(lf[k], mf[k]) && !ADD_F[k] && !SET_F[k]) return false;
     }
-    const SET_E = { spring:1, hsw:1, nuts:1, nutDay:1, owed:1, deco:1, ltAt:1, cones:1, ores:1, cavesIn:1, made:1, quest:1, pets:1, fishDex:1, story:1, letters:1, toolLevel:1, orchids:1, lastDay:1, treat:1, riverDex:1, babyStars:1, dex:1, dexDone:1, todayFish:1, kbest:1, cxbest:1, cxdays:1, mine:1, cq:1 }, OWN_E = { sound:1, introDone:1, snowD:1 };   // snowD: 기기마다 쌓인 눈 (20초마다 저장)
+    const SET_E = { spring:1, hsw:1, nuts:1, nutDay:1, owed:1, deco:1, ltAt:1, cones:1, ores:1, cavesIn:1, made:1, quest:1, pets:1, fishDex:1, story:1, letters:1, toolLevel:1, orchids:1, lastDay:1, treat:1, riverDex:1, babyStars:1, dex:1, dexDone:1, todayFish:1, kbest:1, cxbest:1, cxdays:1, mine:1, cq:1, hswp:1 }, OWN_E = { sound:1, introDone:1, snowD:1 };   // snowD: 기기마다 쌓인 눈 (20초마다 저장)
     const exKeys = keysOf(le, me).filter(k=> !tgEq(le[k], me[k]) && !OWN_E[k]);
     for(const k of exKeys) if(!SET_E[k] || !tgEq(ex[k], le[k])) return false;   // 그 사이 이 기기에서도 바뀌었으면 새로 고침으로
     const farmNow = { seeds:farmSeeds, orders, next:orderNext, can:farmCan, started:farmStarted };
