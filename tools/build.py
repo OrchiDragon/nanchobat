@@ -245,7 +245,9 @@ else:
 # 3-6) v71 나무 종류 (자작·느티·은행·단풍·버들)를 칸마다 고정: 원본은 나무를 만들 때마다 아무렇게나 골라서
 #      함께 마을에서 같은 나무가 미르 화면과 난초 화면에서 다른 나무로 보였어요. 마을 씨앗과 칸 자리로 골라요.
 TK_AT = "  const r = Math.random();\n  if(nearWater && r < 0.35) return \"willow\";"
-if inner.count(TK_AT) == 1 and "__nlTk" not in inner:
+if "withTileRng(" in inner:
+    print("나무 종류: 원본이 칸 자리로 고르니 웹판 고침은 넣지 않았어요")
+elif inner.count(TK_AT) == 1 and "__nlTk" not in inner:
     inner = inner.replace(TK_AT, "  const r = (function __nlTk(){ let h = ((TERRAIN_SEED | 0) ^ 0x7f4a7c15) + gx * 374761393 + gy * 668265263; h = Math.imul(h ^ (h >>> 13), 1274126177); h ^= h >>> 16; return (h >>> 0) / 4294967296; })();   // 웹판: 같은 칸은 같은 나무\n  if(nearWater && r < 0.35) return \"willow\";", 1)
     print("나무 종류: 칸마다 같게 고정했어요")
 elif "function pickTreeKind(" in inner:
