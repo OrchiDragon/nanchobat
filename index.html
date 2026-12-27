@@ -5688,7 +5688,70 @@ function extMat(part, i){
 }
 function houseExt(h){
   const e = h && h.ext;
-  return { w: e ? clamp(e.w|0, 0, EXT_WALLS.length - 1) : 0, r: e ? clamp(e.r|0, 0, EXT_ROOFS.length - 1) : 0 };
+  return { w: e ? clamp(e.w|0, 0, EXT_WALLS.length - 1) : 0, r: e ? clamp(e.r|0, 0, EXT_ROOFS.length - 1) : 0, a: e ? clamp(e.a|0, 0, 7) : 0 };
+}
+/* v63: small things that dress a house from outside, each built once with materials and opened by level */
+const EXT_ADDS = [
+  { bit:1, key:"flower", name:"꽃 창틀", ico:"🌼", lv:6,  cost:{ wood:4, food:2 },  sub:"창마다 작은 꽃 상자를 달아요" },
+  { bit:2, key:"lamp",   name:"처마 등", ico:"🏮", lv:9,  cost:{ brick:2, stone:2 }, sub:"문 양옆에 밤에 켜지는 등을 달아요" },
+  { bit:4, key:"vine",   name:"덩굴",    ico:"🌿", lv:11, cost:{ wood:3, food:3 },  sub:"문 옆 벽을 타고 꽃 덩굴이 올라가요" },
+];
+const ADD_M = { box:toonMat({ color:0x8a5d3b }), leaf:toonMat({ color:0x6fae5c }), leaf2:toonMat({ color:0x86c06a }), pink:toonMat({ color:0xf3a6b6 }), yel:toonMat({ color:0xffe08a }), white:toonMat({ color:0xfff6ee }),
+  iron:toonMat({ color:0x4f4a46 }), lampOn:new THREE.MeshBasicMaterial({ color:0xffd58a }) };
+const ADD_FLOWER_GEO = new THREE.SphereGeometry(0.03, 8, 6), ADD_LEAF_GEO = new THREE.SphereGeometry(0.045, 8, 6);
+function addOpen(A){ return gmMode || level >= A.lv; }
+function dressHouse(g, h){
+  if(!g) return;
+  if(g.userData.adds){ g.remove(g.userData.adds); g.userData.adds = null; }
+  const a = houseExt(h).a;
+  if(!a || g.userData.lvl === 0) return;
+  const grp = new THREE.Group(); g.add(grp); g.userData.adds = grp;
+  const ky = g.scale.y ? g.scale.x / g.scale.y : 1;   // the house is drawn taller than wide; round things are drawn round again
+  const put = (geo, mat, x, y, z, ry, round)=>{ const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); if(ry) m.rotation.y = ry; if(round) m.scale.y = ky; m.castShadow = true; grp.add(m); return m; };
+  const wins = [], doors = [];
+  g.children.forEach(c=>{ if(!c.isMesh || c.parent !== g) return; if(c.material === WINDOW_MAT) wins.push(c);
+    else if(c.material === MAT.door && c.geometry.parameters && c.geometry.parameters.height > 0.2) doors.push(c); });
+  const door = doors.sort((p, q)=> (q.geometry.parameters.height * q.scale.y) - (p.geometry.parameters.height * p.scale.y))[0];
+  if(a & 1) wins.forEach(w=>{ const ry = w.rotation.y, nx = Math.sin(ry), nz = Math.cos(ry), x = w.position.x + nx * 0.045, z = w.position.z + nz * 0.045, y = w.position.y - 0.125;
+    put(new THREE.BoxGeometry(0.26, 0.05, 0.06), ADD_M.box, x, y, z, ry);
+    for(let i=0;i<4;i++){ const d = -0.09 + i * 0.06, cx = x + Math.cos(ry) * d, cz = z - Math.sin(ry) * d;
+      put(ADD_LEAF_GEO, ADD_M.leaf, cx, y + 0.035, cz, 0, true).scale.multiplyScalar(0.7);
+      put(ADD_FLOWER_GEO, [ADD_M.pink, ADD_M.yel, ADD_M.white, ADD_M.pink][i], cx, y + 0.06, cz, 0, true); } });
+  if(door){ const ry = door.rotation.y, nx = Math.sin(ry), nz = Math.cos(ry), dw = (door.geometry.parameters.width || 0.2) * door.scale.x / 2, top = door.position.y + door.geometry.parameters.height * door.scale.y / 2;
+    const side = (s, off)=>({ x: door.position.x + Math.cos(ry) * s * (dw + off) + nx * 0.04, z: door.position.z - Math.sin(ry) * s * (dw + off) + nz * 0.04 });
+    if(a & 2) [-1, 1].forEach(s=>{ const p = side(s, 0.07);
+      put(new THREE.BoxGeometry(0.02, 0.02, 0.06), ADD_M.iron, p.x - nx * 0.02, top - 0.02, p.z - nz * 0.02, ry);
+      const l = put(new THREE.CylinderGeometry(0.03, 0.035, 0.07, 8), ADD_M.lampOn, p.x + nx * 0.02, top - 0.07, p.z + nz * 0.02, 0, true); l.userData.addLamp = 1;
+      put(new THREE.ConeGeometry(0.045, 0.035, 8), ADD_M.iron, p.x + nx * 0.02, top - 0.02, p.z + nz * 0.02, 0, true); });
+    if(a & 4) [-1, 1].forEach(s=>{ const p = side(s, 0.13); const r = seeded("vine" + (h.id || "") + s);
+      for(let i=0;i<9;i++){ const y = 0.04 + i * (top / 8.5), w = Math.sin(i * 1.3) * 0.025;
+        put(ADD_LEAF_GEO, i % 2 ? ADD_M.leaf : ADD_M.leaf2, p.x + Math.cos(ry) * w, y, p.z - Math.sin(ry) * w, 0, true);
+        if(r() < 0.45) put(ADD_FLOWER_GEO, ADD_M.pink, p.x + Math.cos(ry) * (w + 0.03) + nx * 0.03, y + 0.02, p.z - Math.sin(ry) * (w + 0.03) + nz * 0.03, 0, true); } }); }
+}
+function openHouseAdds(h){
+  const e = houseExt(h);
+  showChoices({
+    title:"🌼 집 꾸미기",
+    body:"한 번 재료를 들여 달면 그대로 남아요. 떼어 내면 재료는 돌아오지 않아요.",
+    choices: EXT_ADDS.map(A=>{ const has = !!(e.a & A.bit), open = addOpen(A);
+      return { label: (open ? "" : "🔒 ") + A.ico + " " + A.name + (has ? " ✓" : ""),
+        sub: !open ? `레벨 ${A.lv}부터 · ${costText(A.cost)}` : (has ? "달려 있어요 · 누르면 떼어 내요" : `${A.sub} · ${costText(A.cost)}`),
+        onPick: ()=>{
+          if(!open){ toast(`🔒 ${A.name}${josaEunNeun(A.name)} 레벨 ${A.lv}부터 달 수 있어요`); return; }
+          if(has){ showPanel({ title:`${A.ico} ${A.name} 떼어 내기`, body:"떼어 내면 쓴 재료는 돌아오지 않아요.", okText:"떼어 내기", onOk: ()=>{ setHouseAdd(h, A, false); openHouseAdds(h); } }); return; }
+          if(!canPay(A.cost)){ toast(`재료가 조금 모자라요 (${costText(A.cost)})`); return; }
+          pay(A.cost); updateResBar(); craftXp(1); setHouseAdd(h, A, true);
+          if(exReady) sfx("hammer"); playerMotion("build");
+          openHouseAdds(h);
+        } }; }),
+  });
+}
+function setHouseAdd(h, A, on){
+  const e = houseExt(h); e.a = on ? (e.a | A.bit) : (e.a & ~A.bit); h.ext = e;
+  const rec = tiles[h.gy] && tiles[h.gy][h.gx];
+  if(rec && rec.decor) dressHouse(rec.decor, h);
+  save();
+  toast(on ? `${A.ico} ${A.name}${josaEulReul(A.name)} 달았어요` : `${A.ico} ${A.name}${josaEulReul(A.name)} 떼어 냈어요`);
 }
 function paintHouse(g, h){
   if(!g) return;
@@ -5702,6 +5765,7 @@ function paintHouse(g, h){
     }
     c.material = c.userData.brickWall ? extMat("w", e.w === 3 ? 3 : 2) : extMat(c.userData.extPart, e[c.userData.extPart]);
   });
+  dressHouse(g, h);
 }
 
 /* ---------------- ground tiles ---------------- */
@@ -6348,7 +6412,7 @@ function brickTrim(g){
     }
   });
 }
-function makeHouse(lvl, brick){
+function makeHouse(lvl, brick, rect){
   lvl = clamp(lvl == null ? 1 : lvl|0, 0, HOUSE_LEVELS.length - 1);
   const g = new THREE.Group();
   const add = (geo, mat, x, y, z, ry)=>{
@@ -6517,20 +6581,23 @@ function makeHouse(lvl, brick){
   g.userData.front = front;
   g.userData.half = half;
   g.userData.lvl = lvl;
-  fitHouse(g, lvl);
+  fitHouse(g, lvl, rect);
   return g;
 }
 /* A bigger house takes more ground, the way its name says: two rooms take two tiles, the ㄷ house
    three in a row, four rooms a 2×2 block, six rooms 3×2. Each model is stretched to its plot along
    its long parts (walls, roofs, rails) while doors, windows and posts keep their size and only move,
    then the whole house is drawn larger so its walls stand a little taller than the people. */
-const HOUSE_FP = [[1,1],[1,1],[2,1],[3,1],[2,2],[3,2],[3,3],[3,3]];
+// v63: every house is drawn 1.35 times larger so its door and eaves fit the people; the four-room and bigger houses take a wider plot to match
+const HOUSE_FP = [[1,1],[1,1],[2,1],[3,1],[3,2],[4,2],[4,4],[4,4]];
+var decoOffHousesDue = true;   // v63: set when a house claims ground; the deco pass moves fences off it
+const HOUSE_GROW = 1.35, HOUSE_EDGE = 0.45;   // the eaves may reach this far past the plot, never further
 const HOUSE_FIT = [
   { s:1.3, kx:1, kz:1 }, { s:1.4, kx:1, kz:1 }, { s:1.5, kx:1.35, kz:1 },
   { s:1.5, kx:2.0, kz:0.85 }, { s:1.6, kx:1.25, kz:1.25 }, { s:1.6, kx:1.7, kz:1.2 },
   { s:1.6, kx:1.75, kz:1.75 }, { s:1.6, kx:1.75, kz:1.75 },
 ];
-function fitHouse(g, lvl){
+function fitHouse(g, lvl, rect){
   const F = HOUSE_FIT[lvl] || HOUSE_FIT[1];
   const box = new THREE.Box3();
   g.children.forEach(c=>{
@@ -6545,11 +6612,18 @@ function fitHouse(g, lvl){
     if(F.kz !== 1 && sz >= 0.45){ if(along) c.scale.z *= F.kz; else c.scale.x *= F.kz; }
     c.position.x *= F.kx; c.position.z *= F.kz;
   });
-  g.scale.setScalar(F.s);
+  g.scale.setScalar(F.s * HOUSE_GROW);
   // walls and doors stand taller than the people, so nobody's head sticks up over the eaves
   g.scale.y *= lvl === 0 ? 1.25 : 1.45;
-  g.userData.front *= F.kz * F.s;
-  g.userData.half *= F.kx * F.s;
+  // v63: keep the ground plan within its plot (a little eave may hang over); a crowded old village keeps its old plot and the house fits itself to it
+  const fp = rect ? [rect.w, rect.d] : (HOUSE_FP[lvl] || [1, 1]);
+  let ax = 0.01, az = 0.01;
+  g.children.forEach(c=>{ if(!c.isMesh) return; c.updateMatrix(); c.geometry.computeBoundingBox(); box.copy(c.geometry.boundingBox).applyMatrix4(c.matrix);
+    ax = Math.max(ax, Math.abs(box.min.x), Math.abs(box.max.x)); az = Math.max(az, Math.abs(box.min.z), Math.abs(box.max.z)); });
+  const pl = Math.min(1, (fp[0] * TILE / 2 + HOUSE_EDGE) / (ax * g.scale.x), (fp[1] * TILE / 2 + HOUSE_EDGE) / (az * g.scale.z));
+  g.scale.x *= pl; g.scale.z *= pl;
+  g.userData.front *= F.kz * F.s * HOUSE_GROW * pl;
+  g.userData.half *= F.kx * F.s * HOUSE_GROW * pl;
 }
 // the plot a house stands on: { ox, oy, w, d } in tiles, top-left corner first
 function houseRect(h){ return h.fp || { ox:h.gx, oy:h.gy, w:1, d:1 }; }
@@ -6571,9 +6645,9 @@ function houseOfTile(t){
 // pick a plot for the next size: it must hold the house's own tile, stay on open land and keep clear of
 // water, caves, wells, fires and other houses. Grass is best; a bush, tree or rock in the way is cleared.
 const FP_CLEAR = { grass:1, bush:1, forest:1, rock:1 };   // a field is never built over
-function chooseFootprint(h, lvl, relaxed){ const all = footprintOptions(h, lvl, relaxed); return all.length ? all[0].fp : null; }
-function footprintOptions(h, lvl, relaxed){
-  const [w, d] = HOUSE_FP[lvl] || [1, 1];
+function chooseFootprint(h, lvl, relaxed, dims){ const all = footprintOptions(h, lvl, relaxed, dims); return all.length ? all[0].fp : null; }
+function footprintOptions(h, lvl, relaxed, dims){
+  const [w, d] = dims || HOUSE_FP[lvl] || [1, 1];
   const cur = houseRect(h);
   const list = [];
   for(let oy=h.gy-d+1; oy<=h.gy; oy++) for(let ox=h.gx-w+1; ox<=h.gx; ox++){
@@ -6584,11 +6658,11 @@ function footprintOptions(h, lvl, relaxed){
       const own = houseOfTile(t);
       if(own === h) continue;
       if(own){ ok = false; break; }
-      if(!relaxed && decoAt(x, y)){ ok = false; break; }
-      if(!FP_CLEAR[t.type]){
-        if(!relaxed || t.type === "cave" || t.type === "well" || t.type === "campfire" || t.type === "storage" || t.type === "cathouse" || t.type === "farmkit"){ ok = false; break; }
-        sc += 8;
-      } else if(t.type !== "grass") sc += 3;
+      let dk = null; try{ dk = decoAt(x, y); }catch(e){}   // the village extras may not be loaded yet
+      if(dk && (!relaxed || DECO[dk].hs || DECO[dk].prop)){ ok = false; break; }
+      if(dk) sc += 20;   // v63: a fence or garden tree in the way is moved aside, so other ground is better
+      if(!FP_CLEAR[t.type]){ ok = false; break; }
+      else if(t.type !== "grass") sc += 3;
       if(t.stumpUntil) sc += 1;
     }
     if(!ok) continue;
@@ -6614,6 +6688,7 @@ function growWord(cur, fp){
 // turn the plot's other tiles into floor under the house, and give back tiles it no longer needs
 function claimHouseTiles(h){
   let cleared = 0;
+  decoOffHousesDue = true;
   houseTilesOf(h).forEach(([x, y])=>{
     if(x === h.gx && y === h.gy) return;
     const t = tileAt(x, y);
@@ -6672,7 +6747,7 @@ function buildLeftText(h){
 function makeBuildSite(h){
   const g = new THREE.Group();
   const clockS = ()=> performance.now() / 1000;
-  const from = h.build.move ? new THREE.Group() : makeHouse(h.lvl, h.brick), target = makeHouse(h.build.to, h.brick || h.build.brick);
+  const from = h.build.move ? new THREE.Group() : makeHouse(h.lvl, h.brick, houseRect(h)), target = makeHouse(h.build.to, h.brick || h.build.brick, h.build.fp || null);
   g.add(from, target);
   if(h.build.fp){
     const nc = rectCenter(h.build.fp), oc = rectCenter(houseRect(h));
@@ -7065,7 +7140,7 @@ function createTile(gx, gy, type, variant){
     rec.hp = 2;
   } else if(type === "house"){
     const hrec = houses.find(x=> x.gx === gx && x.gy === gy);
-    const house = (hrec && hrec.build) ? makeBuildSite(hrec) : makeHouse(houseLevelAt(gx, gy), hrec && hrec.brick);
+    const house = (hrec && hrec.build) ? makeBuildSite(hrec) : makeHouse(houseLevelAt(gx, gy), hrec && hrec.brick, hrec ? houseRect(hrec) : null);
     house.position.copy(pos);
     if(hrec){
       const c = rectCenter(hrec.build && hrec.build.fp ? hrec.build.fp : houseRect(hrec));
@@ -9751,21 +9826,33 @@ if(saved){
       if(nh.build && b.move) nh.build.move = true;
       if(nh.build && b.brick) nh.build.brick = true;
       if(h0.brick) nh.brick = 1;
-      if(h0.ext && typeof h0.ext === "object") nh.ext = { w: clamp(h0.ext.w|0, 0, EXT_WALLS.length - 1), r: clamp(h0.ext.r|0, 0, EXT_ROOFS.length - 1) };
+      if(h0.ext && typeof h0.ext === "object") nh.ext = { w: clamp(h0.ext.w|0, 0, EXT_WALLS.length - 1), r: clamp(h0.ext.r|0, 0, EXT_ROOFS.length - 1), a: clamp(h0.ext.a|0, 0, 7) };
       const okRect = (r, lvl)=> r && [r.ox, r.oy, r.w, r.d].every(v=> typeof v === "number") && HOUSE_FP[lvl] && r.w === HOUSE_FP[lvl][0] && r.d === HOUSE_FP[lvl][1]
         && r.ox + shift <= nh.gx && nh.gx < r.ox + shift + r.w && r.oy + shift <= nh.gy && nh.gy < r.oy + shift + r.d && r.ox + shift >= 0 && r.oy + shift >= 0 && r.ox + shift + r.w <= GRID && r.oy + shift + r.d <= GRID;
       const sh = (r)=> ({ ox: r.ox + shift, oy: r.oy + shift, w: r.w, d: r.d });
       if(okRect(h0.fp, nh.lvl)) nh.fp = sh(h0.fp);
+      else if(h0.fp && [h0.fp.ox, h0.fp.oy, h0.fp.w, h0.fp.d].every(v=> typeof v === "number") && h0.fp.w >= 1 && h0.fp.d >= 1 && h0.fp.w <= 4 && h0.fp.d <= 4) {
+        const o = sh(h0.fp); if(o.ox <= nh.gx && nh.gx < o.ox + o.w && o.oy <= nh.gy && nh.gy < o.oy + o.d && o.ox >= 0 && o.oy >= 0 && o.ox + o.w <= GRID && o.oy + o.d <= GRID) nh.fpOld = o; }
       if(nh.build && b.fp && okRect(b.fp, nh.build.to)) nh.build.fp = sh(b.fp);
       houses.push(nh);
       createTile(h.gx, h.gy, "house");
     });
     // older saves kept every house on one tile: give the bigger ones their plot now
+    const needs = (h)=> !h.fp && (HOUSE_FP[h.lvl][0] > 1 || HOUSE_FP[h.lvl][1] > 1);
+    houses.forEach(h=>{ if(!needs(h) && !(h.build && !h.build.fp)) claimHouseTiles(h); });
     houses.forEach(h=>{
-      if(!h.fp && (HOUSE_FP[h.lvl][0] > 1 || HOUSE_FP[h.lvl][1] > 1)) h.fp = chooseFootprint(h, h.lvl, true) || undefined;
+      if(needs(h)){
+        h.fp = chooseFootprint(h, h.lvl, true) || undefined;
+        if(!h.fp && h.fpOld && rectTiles(h.fpOld).every(([x, y])=>{ const o = houseOfTile(tileAt(x, y)); return !o || o === h; })) h.fp = h.fpOld;
+        // still no room: the plot it had before v63, then smaller ones; the house fits itself to whatever it gets
+        [[3,3],[3,2],[2,2],[3,1],[2,1]].forEach(dm=>{ if(!h.fp && dm[0] <= HOUSE_FP[h.lvl][0] && dm[1] <= HOUSE_FP[h.lvl][1]) h.fp = chooseFootprint(h, h.lvl, true, dm) || undefined; });
+      }
       if(h.build && !h.build.fp) h.build.fp = chooseFootprint(h, h.build.to, true) || undefined;
+      delete h.fpOld;
+      claimHouseTiles(h);
     });
-    houses.forEach(h=>{ claimHouseTiles(h); createTile(h.gx, h.gy, "house"); });
+    houses.forEach(h=>{ delete h.fpOld; createTile(h.gx, h.gy, "house"); });
+    decoOffHousesDue = true;
     refreshWaterList();
   }
   if(Array.isArray(saved.builds)){
@@ -10018,7 +10105,7 @@ function checkLevelUp(){
   let exRew = "";
   if(exReady){
     if(gained > 6){ exRew = "🌸 난초 여러 포기"; for(let L = newLevel - gained + 1; L <= newLevel; L++) exLevelRewards(L); }
-    else for(let L = newLevel - gained + 1; L <= newLevel; L++){ const t = [exLevelRewards(L), ghUnlockText(L)].filter(Boolean).join(" · "); if(t) exRew += (exRew ? " · " : "") + t; }
+    else for(let L = newLevel - gained + 1; L <= newLevel; L++){ const t = [exLevelRewards(L), ghUnlockText(L), addUnlockText(L)].filter(Boolean).join(" · "); if(t) exRew += (exRew ? " · " : "") + t; }
     sfx("level");
   }
   showLevelUp._extra = exRew;
@@ -11491,6 +11578,7 @@ const GHOUSE = {
 function ghOpen(k){ return gmMode || level >= GHOUSE[k].lv; }
 function cropOkHere(c, f){ return !!c && (c.seasons.includes(season) || !!(f && f.gh && !c.wild)); }
 function ghRate(c, f){ return (f && f.gh && c && !c.seasons.includes(season)) ? GHOUSE[f.gh].rate : 1; }
+function addUnlockText(L){ const A = EXT_ADDS.filter(a=> a.lv === L); return A.length ? A.map(a=> `${a.ico} 집 꾸밈 '${a.name}'`).join(" · ") : ""; }
 function ghUnlockText(L){ return Object.keys(GHOUSE).filter(k=> GHOUSE[k].lv === L).map(k=> `${GHOUSE[k].ico} ${GHOUSE[k].name}를 지을 수 있어요`).join(" · "); }
 var farmSeeds = {};          // seeds in hand, by crop
 var farmCan = FARM_CAN_MAX;  // water in the watering can
@@ -12836,8 +12924,56 @@ function makeDecoMesh(kind, gx, gy){
   return g;
 }
 let decoT = 0;
+// v63: a bigger house can stand where a fence, a path or a garden tree was; each one moves to the nearest open grass and is never lost
+function moveDecoOffHouses(){
+  decoOffHousesDue = false;
+  if(!ex.deco) return 0;
+  let moved = 0;
+  houses.forEach(h=> houseTilesOf(h).forEach(([x, y])=>{
+    const a = decoIdx(x, y), k = ex.deco[a];
+    if(!k || !DECO[k] || DECO[k].hs || DECO[k].prop) return;
+    let best = null;
+    for(let r=1; r<=6 && !best; r++) for(let dy=-r; dy<=r && !best; dy++) for(let dx=-r; dx<=r; dx++){
+      if(Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+      const nx = x + dx, ny = y + dy, t = tileAt(nx, ny);
+      if(!t || t.type !== "grass" || t.fellAt || t.stumpUntil || t.rubbleUntil || ex.deco[decoIdx(nx, ny)] || (DECO[k].block && personOnTile(nx, ny))) continue;
+      best = [nx, ny]; break;
+    }
+    if(!best) return;
+    const b = decoIdx(best[0], best[1]);
+    delete ex.deco[a]; ex.deco[b] = k;
+    if(ex.ltAt && ex.ltAt[a] !== undefined){ ex.ltAt[b] = ex.ltAt[a]; delete ex.ltAt[a]; }
+    const t = tileAt(best[0], best[1]); if(t && t.decor && t.flowers){ decorGroup.remove(t.decor); t.decor = null; }
+    moved++;
+  }));
+  if(moved){ saveEx(); setTimeout(()=> toast(`🏠 집이 넓어져서 울타리·길·나무 ${moved}개를 옆 풀밭으로 옮겼어요`), 2500); }
+  return moved;
+}
+// v63: a house whose bigger plot had no room on loading (the map was still opening up) tries again a few times
+let plotTries = 4;
+function fixHousePlots(){
+  plotTries--;
+  let changed = false;
+  houses.forEach(h=>{
+    if(h.build) return;
+    const need = HOUSE_FP[h.lvl] || [1, 1], old = houseRect(h);
+    if(old.w === need[0] && old.d === need[1]) return;
+    let fp = chooseFootprint(h, h.lvl, true);
+    [[3,3],[3,2],[2,2],[3,1],[2,1]].forEach(dm=>{ if(!fp && dm[0] <= need[0] && dm[1] <= need[1] && dm[0] * dm[1] > old.w * old.d) fp = chooseFootprint(h, h.lvl, true, dm); });
+    if(!fp) return;
+    h.fp = fp;
+    const keep = {}; rectTiles(fp).forEach(([x, y])=> keep[x + "," + y] = 1);
+    claimHouseTiles(h);
+    rectTiles(old).forEach(([x, y])=>{ if(!keep[x + "," + y]){ const t = tileAt(x, y); if(t && (t.type === "house" || t.type === "housepart")) createTile(x, y, "grass"); } });
+    createTile(h.gx, h.gy, "house");
+    changed = true;
+  });
+  if(changed){ settleTerrain && settleTerrain(); save(); }
+}
 function syncDeco(force){
   if(!exReady) return;
+  if(plotTries > 0){ try{ fixHousePlots(); }catch(e){ plotTries = 0; } }
+  if(decoOffHousesDue){ try{ moveDecoOffHouses(); }catch(e){} }
   ex.deco = ex.deco && typeof ex.deco === "object" ? ex.deco : {};
   Object.keys(decoMeshes).forEach(k=>{ const i = +k; if(!decoAt(i % GRID, (i / GRID) | 0)){ decorGroup.remove(decoMeshes[k]); delete decoMeshes[k]; } });
   Object.keys(ex.deco).forEach(k=>{
@@ -13959,9 +14095,14 @@ function hsTap(rec){
 
 /* ---- v49 업데이트 소식: after a new version lands, the game shows what changed once on each device.
    Pressing 확인 keeps it from coming back for that version; the notebook can show it again. ---- */
-const GAME_VERSION = "v62";
+const GAME_VERSION = "v63";
 const NOTES_KEY = "nancho-notes-seen";
 const UPDATE_NOTES = [
+  { v:"v63", date:"12월 27일", items:[
+    "🏠 집이 1.35배 커졌어요. 문과 처마가 두 사람 키에 맞게 높아지고, 네 칸 집부터는 땅도 더 넓게 써요",
+    "🪵 집이 넓어지며 자리에 있던 울타리·길·나무는 가까운 풀밭으로 옮겨 두었어요. 밭과 연못은 건드리지 않아요",
+    "🌼 집 메뉴의 '바깥 꾸미기'에서 꽃 창틀(레벨 6), 처마 등(레벨 9), 덩굴(레벨 11)을 재료를 들여 달 수 있어요",
+  ]},
   { v:"v62", date:"12월 27일", items:[
     "🏕️ 비닐하우스와 🪟 유리 온실이 생겼어요. 🔨 짓기를 고른 채 밭을 누르면 씌워요 (레벨 7, 레벨 13부터)",
     "🍓 하우스 안에서는 겨울에도 딸기처럼 철이 아닌 작물을 기를 수 있어요. 조금 더 천천히 자라고, 비가 들지 않아 물은 직접 줘요",
@@ -15739,6 +15880,7 @@ function stepSky(dt){
   // lit windows and lanterns
   const lit = clamp(env.win * 1.1, 0, 1);
   WINDOW_MAT.color.setHex(0x55636a).lerp(_ca.setHex(0xffd08a), lit);
+  ADD_M.lampOn.color.setHex(0x8a7a5a).lerp(_ca.setHex(0xffe0a0), lit);
   HOUSE_GLOW_MAT.opacity = lit * 0.34;
   stepWindowLight(dt);
 
@@ -17880,7 +18022,7 @@ function openHouseMenu(h){
     title: `${L.ico} ${L.name}`,
     body: h.build ? "공사 중인 집은 공사가 끝난 뒤에 옮기거나 허물 수 있어요." : "집을 다른 자리로 옮기거나 허물 수 있어요. 옮겨도 방과 가구는 그대로예요.",
     choices: h.build ? [] : [
-      ...(h.lvl > 0 ? [{ label:"🎨 바깥 색 바꾸기", sub:`지금 ${EXT_WALLS[houseExt(h).w].name} 벽 · ${EXT_ROOFS[houseExt(h).r].name} 지붕 · 재료 없이 언제든 바꿀 수 있어요`, onPick: ()=> openHouseColor(h) }] : []),
+      ...(h.lvl > 0 ? [{ label:"🎨 바깥 꾸미기", sub:`지금 ${EXT_WALLS[houseExt(h).w].name} 벽 · ${EXT_ROOFS[houseExt(h).r].name} 지붕 · 꽃 창틀·처마 등·덩굴도 달 수 있어요`, onPick: ()=> openHouseColor(h) }] : []),
       ...(h.lvl > 0 && !h.brick ? [{ label:"🧱 벽돌집으로 고쳐 짓기", sub:`${costText(brickHouseCost(h))} · 가구를 ${BRICK_CAP}개 더 놓을 수 있어요`, onPick: ()=> askBrickHouse(h) }] : []),
       { label:"🏚️ 이사하기", sub:`${Object.keys(mc).length ? costText(mc) : "무료"} · 공사 약 ${Math.round(houseMoveSecs(h) / 60 * 2) / 2 || 0.5}분 · 새 자리를 골라요`, onPick: ()=>{
         if(!canPay(mc)){ toast(`재료가 모자라요 (${costText(mc)})`); return; }
@@ -17908,11 +18050,12 @@ function setHouseExt(h, part, i){
 function openHouseColor(h){
   const e = houseExt(h);
   showChoices({
-    title: "🎨 어디를 칠할까요?",
-    body: "고르면 바로 칠해지고, 언제든 다시 바꿀 수 있어요.",
+    title: "🎨 집 바깥 꾸미기",
+    body: "벽과 지붕 색은 언제든 바꿀 수 있어요. 꾸밈은 재료를 들여 달아요.",
     choices: [
       { label:"🧱 바깥벽", sub:`지금: ${EXT_WALLS[e.w].name}`, onPick: ()=> pickHouseColor(h, "w") },
       { label:"🏠 지붕", sub:`지금: ${EXT_ROOFS[e.r].name}`, onPick: ()=> pickHouseColor(h, "r") },
+      { label:"🌼 꾸밈 달기", sub: EXT_ADDS.map(A=> (e.a & A.bit ? "✓" : (addOpen(A) ? "" : "🔒")) + A.ico + A.name).join(" · "), onPick: ()=> openHouseAdds(h) },
     ],
   });
 }
@@ -20304,6 +20447,7 @@ function renderJournal(){
         if(l % 10 === 0) parts.push(milestoneText(l));
         if(CAT_AT.indexOf(l) > 0) parts.push("🐱 새 고양이 한 마리");
         if(ghUnlockText(l)) parts.push(ghUnlockText(l));
+        if(addUnlockText(l)) parts.push(addUnlockText(l));
         Object.keys(OUTFITS).forEach(id=>{ if(OUTFITS[id].lv === l && l > 1) parts.push("👕 옷장에 " + OUTFITS[id].name + " 한 벌"); });
         body.appendChild(row(level >= l ? "✅" : "🔒", `레벨 ${l}`, parts.join(" · ")));
       }); }
