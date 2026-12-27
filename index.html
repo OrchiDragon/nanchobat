@@ -617,6 +617,12 @@
   .sp-head{ font-size:13px; font-weight:800; margin:8px 0 2px; color:var(--ink); word-break:keep-all; } .recipe.special{ background:linear-gradient(90deg, #ffe9b4aa, #ffd7e0aa); border-radius:14px; border:0; padding:8px 10px; margin:5px 0; }
   .recipe .txt{ word-break:keep-all; }
   #mini{ position:fixed; inset:0; z-index:30; display:none; align-items:center; justify-content:center; background:#5b3a22; touch-action:none; } #mini canvas{ display:block; border-radius:18px; touch-action:none; }
+  #kmini{ position:fixed; inset:0; z-index:30; display:none; align-items:center; justify-content:center; background:#5b3a22; touch-action:none; } #kmini canvas{ display:block; border-radius:18px; touch-action:none; }
+  #cxmini{ position:fixed; inset:0; z-index:30; display:none; align-items:center; justify-content:center; background:#5b3a22; touch-action:none; } #cxmini canvas{ display:block; border-radius:18px; touch-action:none; }
+  #cx-x{ position:absolute; right:max(12px, env(safe-area-inset-right,0px)); top:max(12px, env(safe-area-inset-top,0px)); width:46px; height:46px; border-radius:50%; border:3px solid #5b3a22; background:#fff; color:#5b3a22; font:900 18px/1 inherit; }
+  #mnmini{ position:fixed; inset:0; z-index:30; display:none; align-items:center; justify-content:center; background:#120d0b; touch-action:none; } #mnmini canvas{ display:block; border-radius:18px; touch-action:none; }
+  #mn-x{ position:absolute; right:max(12px, env(safe-area-inset-right,0px)); top:max(12px, env(safe-area-inset-top,0px)); width:46px; height:46px; border-radius:50%; border:3px solid #5b3a22; background:#fff; color:#5b3a22; font:900 18px/1 inherit; }
+  #km-x{ position:absolute; right:max(12px, env(safe-area-inset-right,0px)); top:max(12px, env(safe-area-inset-top,0px)); width:46px; height:46px; border-radius:50%; border:3px solid #5b3a22; background:#fff; color:#5b3a22; font:900 18px/1 inherit; }
   #mini-x{ position:absolute; right:max(12px, env(safe-area-inset-right,0px)); top:max(12px, env(safe-area-inset-top,0px)); width:46px; height:46px; border-radius:50%; border:3px solid #5b3a22; background:#fff; color:#5b3a22; font:900 18px/1 inherit; }
   @media (max-aspect-ratio: 9/10){ #room{ max-height:34vh; } }
 
@@ -10105,7 +10111,7 @@ function checkLevelUp(){
   let exRew = "";
   if(exReady){
     if(gained > 6){ exRew = "🌸 난초 여러 포기"; for(let L = newLevel - gained + 1; L <= newLevel; L++) exLevelRewards(L); }
-    else for(let L = newLevel - gained + 1; L <= newLevel; L++){ const t = [exLevelRewards(L), ghUnlockText(L), addUnlockText(L)].filter(Boolean).join(" · "); if(t) exRew += (exRew ? " · " : "") + t; }
+    else for(let L = newLevel - gained + 1; L <= newLevel; L++){ const t = [exLevelRewards(L), ghUnlockText(L), addUnlockText(L), kitUnlockText(L)].filter(Boolean).join(" · "); if(t) exRew += (exRew ? " · " : "") + t; }
     sfx("level");
   }
   showLevelUp._extra = exRew;
@@ -11578,6 +11584,7 @@ const GHOUSE = {
 function ghOpen(k){ return gmMode || level >= GHOUSE[k].lv; }
 function cropOkHere(c, f){ return !!c && (c.seasons.includes(season) || !!(f && f.gh && !c.wild)); }
 function ghRate(c, f){ return (f && f.gh && c && !c.seasons.includes(season)) ? GHOUSE[f.gh].rate : 1; }
+function kitUnlockText(L){ return Object.keys(FARMKIT).filter(v=> FARMKIT[v].lv === L).map(v=> `${FARMKIT[v].ico} ${FARMKIT[v].name}${josaEulReul(FARMKIT[v].name)} 지을 수 있어요`).join(" · "); }
 function addUnlockText(L){ const A = EXT_ADDS.filter(a=> a.lv === L); return A.length ? A.map(a=> `${a.ico} 집 꾸밈 '${a.name}'`).join(" · ") : ""; }
 function ghUnlockText(L){ return Object.keys(GHOUSE).filter(k=> GHOUSE[k].lv === L).map(k=> `${GHOUSE[k].ico} ${GHOUSE[k].name}를 지을 수 있어요`).join(" · "); }
 var farmSeeds = {};          // seeds in hand, by crop
@@ -11897,7 +11904,11 @@ const FARMKIT = {
   jar:     { name:"장독대",      ico:"🏺", cost:{ stone:10, wood:2 }, max:3, sub:"옹기 세 개에 작물을 담가 실제 시간으로 익혀요" },
   kiln:    { name:"벽돌 가마",   ico:"🧱", cost:{ stone:14, wood:4 }, max:2, sub:"진흙을 세 시간 구워 벽돌을 만들어요" },
   compost: { name:"퇴비 통",     ico:"🟫", cost:{ wood:8 },           max:2, sub:"먹을거리와 잔가지를 사흘 묵혀 퇴비를 만들어요" },
+  catpark: { name:"고양이 놀이터", ico:"🐾", cost:{ wood:14, stone:6, food:4 }, max:1, lv:6, tab:"cat", sub:"캣타워와 터널이 있는 놀이터. 둘이 같이 고양이 체조를 해요" },
+  mine:    { name:"광산 입구",   ico:"⛏️", cost:{ wood:20, stone:16, iron:2 }, max:1, lv:10, life:true, sub:"언덕에 판 광산. 등불을 들고 한 층씩 내려가요. 내려간 층은 기억돼요" },
+  kitchen: { name:"부엌 오두막", ico:"🍳", cost:{ wood:16, stone:10, brick:4 }, max:1, lv:8, life:true, sub:"요리마다 다른 손맛으로 직접 끓이고, 꽂고, 썰고, 저어요" },
 };
+function kitOpen(k){ return !k.lv || gmMode || level >= k.lv; }
 const COMPOST_IN = { food:2, wood:1 }, COMPOST_HOURS = 72, COMPOST_OUT = 3;
 const ORDER_HAT_AT = 3;   // the flower straw hat comes with the third order delivered
 function basketHave(k){ return (basket[k] || 0) + (basket[k + "*"] || 0); }
@@ -11950,6 +11961,9 @@ function makeFarmKit(v){
     });
     g.userData.crocks = crocks;
   } else if(v === "kiln"){ makeKiln(g);
+  } else if(v === "kitchen"){ makeKitchenHut(g);
+  } else if(v === "catpark"){ makeCatPark(g);
+  } else if(v === "mine"){ makeMineEntrance(g);
   } else {
     const slat = (x, z, ry)=>{ for(let i=0;i<3;i++){ const s = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.09, 0.05), wood); s.position.set(x, 0.08 + i * 0.12, z); s.rotation.y = ry; s.castShadow = true; g.add(s); } };
     slat(0, -0.43, 0); slat(0, 0.43, 0); slat(-0.43, 0, Math.PI / 2); slat(0.43, 0, Math.PI / 2);
@@ -11967,8 +11981,55 @@ function refreshFarmKit(t){
   if(ud.kiln){ const on = (t.kb || []).some(b=> Date.now() < b.start + b.dur); ud.kiln.fire.visible = ud.kiln.glow.visible = on; }
   if(ud.heap){ const n = (t.cp || []).length; ud.heap.scale.y = n ? 0.55 + n * 0.25 : 0.3; }
 }
+// v64: a small kitchen hut with a stone chimney, a window box and an outdoor hearth with a cauldron
+function makeKitchenHut(g){
+  const M = (c, o)=> toonMat(Object.assign({ color:c }, o || {}));
+  const wall = M(0xf6e7c8), roof = M(0xc2573b, { map:shingleTex }), stone = M(0xb3aca0), dark = M(0x6a4428), iron = M(0x4f4a46), wood = M(0x9a6a44, { map:plankTex });
+  const box = (w, h, d, m, x, y, z)=>{ const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); o.castShadow = true; o.receiveShadow = true; g.add(o); return o; };
+  const hut = new THREE.Group(); g.add(hut);
+  const b = (w, h, d, m, x, y, z)=>{ const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); o.castShadow = true; o.receiveShadow = true; hut.add(o); return o; };
+  b(1.25, 1.05, 1.05, wall, 0, 0.52, -0.12);
+  const r = new THREE.Mesh(gableGeo(1.45, 1.35, 0.6), roof); r.position.set(0, 1.04, -0.12); r.castShadow = true; hut.add(r);
+  b(0.3, 1.9, 0.3, stone, -0.48, 0.95, -0.36);
+  b(0.34, 0.68, 0.05, dark, 0.28, 0.34, 0.41);
+  b(0.32, 0.3, 0.05, WINDOW_MAT, -0.24, 0.6, 0.41); b(0.38, 0.05, 0.1, dark, -0.24, 0.43, 0.44);
+  [-0.34, -0.24, -0.14].forEach((x, i)=>{ const f = new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 6), M(i % 2 ? 0xffe08a : 0xf3a6b6)); f.position.set(x, 0.49, 0.45); hut.add(f); });
+  // the hearth and the cauldron out front
+  box(0.5, 0.26, 0.4, stone, 0.62, 0.13, 0.62);
+  const pot = new THREE.Mesh(new THREE.SphereGeometry(0.2, 16, 10, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), iron); pot.rotation.x = Math.PI; pot.position.set(0.62, 0.45, 0.62); pot.castShadow = true; g.add(pot);
+  const lid = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.03, 18), wood); lid.position.set(0.62, 0.46, 0.62); g.add(lid);
+  for(let i=0;i<6;i++){ const l = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.36, 8), wood); l.rotation.z = Math.PI / 2; l.position.set(-0.62, 0.05 + Math.floor(i / 3) * 0.09, 0.3 + (i % 3) * 0.1); l.castShadow = true; g.add(l); }
+  g.scale.setScalar(1.05);
+}
+// v65: a soft mat with two cat towers, a tunnel and balls of yarn
+// v66: a grassy hillock with a timbered mine mouth, a short rail and a cart of ore
+function makeMineEntrance(g){
+  const M = (c, o)=> toonMat(Object.assign({ color:c }, o || {}));
+  const grass = M(0x8fae6a), beam = M(0x7a5232, { map:plankTex }), dark = M(0x1e1714), iron = M(0x4f4a46), gold = M(0xe8c96a), stone = M(0xa8a196);
+  const add = (geo, m, x, y, z)=>{ const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = true; o.receiveShadow = true; g.add(o); return o; };
+  const hill = add(new THREE.SphereGeometry(0.95, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2), grass, 0, 0, -0.35); hill.scale.set(1.0, 0.85, 0.75);
+  add(new THREE.BoxGeometry(0.62, 0.66, 0.1), dark, 0, 0.33, 0.22);
+  [-1, 1].forEach(s_=> add(new THREE.BoxGeometry(0.08, 0.76, 0.1), beam, s_ * 0.34, 0.38, 0.27)); add(new THREE.BoxGeometry(0.84, 0.09, 0.12), beam, 0, 0.78, 0.27);
+  [-0.11, 0.11].forEach(x=> add(new THREE.BoxGeometry(0.025, 0.025, 0.75), iron, x, 0.02, 0.62)); for(let i=0;i<4;i++) add(new THREE.BoxGeometry(0.34, 0.02, 0.06), beam, 0, 0.01, 0.32 + i * 0.18);
+  add(new THREE.BoxGeometry(0.34, 0.2, 0.42), iron, 0, 0.19, 0.68); [0, 1, 2, 3].forEach(i=>{ const o = add(new THREE.DodecahedronGeometry(0.06, 0), i % 2 ? stone : gold, -0.08 + (i % 2) * 0.14, 0.32, 0.58 + Math.floor(i / 2) * 0.16); });
+  const lamp = add(new THREE.CylinderGeometry(0.035, 0.035, 0.08, 8), new THREE.MeshBasicMaterial({ color:0xffd58a }), 0.34, 0.66, 0.34);
+  g.scale.setScalar(1.05);
+}
+function makeCatPark(g){
+  const M = (c, o)=> toonMat(Object.assign({ color:c }, o || {}));
+  const rope = M(0xcfb487), teal = M(0x7cc8b4), pink = M(0xf3b2cc), wood = M(0xc9955f, { map:plankTex }), cream = M(0xf6ecd8);
+  const add = (geo, m, x, y, z, rx, rz)=>{ const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); if(rx) o.rotation.x = rx; if(rz) o.rotation.z = rz; o.castShadow = true; o.receiveShadow = true; g.add(o); return o; };
+  add(new THREE.BoxGeometry(1.7, 0.06, 1.5), cream, 0, 0.03, 0);
+  [[-0.5, -0.35, 1.25], [0.15, -0.45, 0.85]].forEach(([x, z, h])=>{ add(new THREE.CylinderGeometry(0.07, 0.07, h, 10), rope, x, h / 2, z);
+    add(new THREE.CylinderGeometry(0.28, 0.28, 0.06, 16), teal, x - 0.05, 0.42, z); add(new THREE.CylinderGeometry(0.24, 0.24, 0.06, 16), pink, x + 0.06, h, z); });
+  const tun = add(new THREE.CylinderGeometry(0.2, 0.2, 0.8, 18, 1, true), M(0x9fd3bf, { side:THREE.DoubleSide }), 0.42, 0.2, 0.35, 0, Math.PI / 2);
+  add(new THREE.CylinderGeometry(0.42, 0.45, 0.08, 20), wood, -0.3, 0.07, 0.38);
+  [[0xf3a6b6, -0.4, 0.62], [0xffe08a, -0.15, 0.6], [0x8fc6ee, 0.68, -0.4]].forEach(([c, x, z])=> add(new THREE.SphereGeometry(0.06, 10, 8), M(c), x, 0.12, z));
+  g.scale.setScalar(1.05);
+}
 function buildFarmKit(rec, v){
   const k = FARMKIT[v];
+  if(!kitOpen(k)){ toast(`🔒 ${k.name}${josaEunNeun(k.name)} 레벨 ${k.lv}부터 지을 수 있어요`); return; }
   if(rec.type !== "grass"){ toast("빈 풀밭에만 지을 수 있어요"); return; }
   if(farmKits(v).length >= k.max){ toast(`${k.ico} ${k.name}은 ${k.max}개까지 지을 수 있어요`); return; }
   if(!canPay(k.cost)){ toast(`재료가 부족해요 (${costText(k.cost)} 필요)`); return; }
@@ -11981,7 +12042,7 @@ function buildFarmKit(rec, v){
   settleTerrain(); refreshFarmKit(t);
   craftXp(1);
   spawnFloatText(tileToWorld(rec.gx, rec.gy), "NEW!", "#ffe8c2");
-  toast(v === "board" ? "📋 주문 게시판을 세웠어요. 곧 손님 고양이가 주문을 붙여요" : (v === "jar" ? "🏺 장독대를 놓았어요. 바구니의 작물을 옹기에 담가 보세요" : v === "kiln" ? "🧱 가마를 쌓았어요. 물가에서 진흙을 퍼 와 구워 보세요" : "🟫 퇴비 통을 만들었어요. 먹을거리와 잔가지를 넣으면 사흘 뒤 퇴비가 돼요"));
+  toast(v === "mine" ? "⛏️ 광산 입구를 냈어요. 눌러서 등불을 들고 지하로 내려가 보세요" : v === "catpark" ? "🐾 고양이 놀이터를 지었어요. 눌러서 둘이 같이 냥냥 체조를 해 보세요" : v === "kitchen" ? "🍳 부엌 오두막을 지었어요. 눌러서 요리마다 다른 손맛으로 요리해 보세요" : v === "board" ? "📋 주문 게시판을 세웠어요. 곧 손님 고양이가 주문을 붙여요" : (v === "jar" ? "🏺 장독대를 놓았어요. 바구니의 작물을 옹기에 담가 보세요" : v === "kiln" ? "🧱 가마를 쌓았어요. 물가에서 진흙을 퍼 와 구워 보세요" : "🟫 퇴비 통을 만들었어요. 먹을거리와 잔가지를 넣으면 사흘 뒤 퇴비가 돼요"));
   updateResBar(); save();
 }
 
@@ -12096,6 +12157,35 @@ function renderFarmPanelIn(){
     if(luckLevel() > 0) body.appendChild(fpRow("✨", `아기별 ${luckLevel()}개`, luckText(), []));
     if(orders.length){ body.appendChild(fpNote("📋 게시판 주문 (게시판 앞에서 건네요)")); orders.forEach(o=> body.appendChild(fpRow("📋", `${o.from} · ${orderNeedText(o)}`, `남은 기한 ${orderLeft(o)}${orderReady(o) ? " · 다 모였어요" : ""}`, []))); }
     else if(!farmKits("board").length && farmStarted) body.appendChild(fpNote("🔨 짓기에서 📋 주문 게시판을 세우면 손님 고양이가 주문을 붙여요."));
+    return;
+  }
+  if(t.kitV === "mine"){
+    const m = mnData();
+    head.textContent = "⛏️ 광산 입구";
+    body.appendChild(fpNote(`도시락과 횃불(${costText(MN_START)})을 들고 내려가요. 사다리를 찾은 층은 기억돼서, 다음엔 그 아래부터 시작할 수 있어요. 깊을수록 좋은 광석이 나와요.`));
+    body.appendChild(fpRow("⬇️", "지하 1층부터", "처음부터 차근차근", [["내려가기", canPay(MN_START), ()=>{ closeFarmPanel(); mnOpen(1); }]]));
+    if(m.deep > 1) body.appendChild(fpRow("🪜", `지하 ${m.deep}층부터`, `가장 깊이 다녀온 층 · ${m.runs | 0}번 다녀왔어요`, [["내려가기", canPay(MN_START), ()=>{ closeFarmPanel(); mnOpen(m.deep); }]]));
+    if(m.notes.length) body.appendChild(fpRow("📜", `오래된 파수꾼의 쪽지 ${m.notes.length}/${MN_NOTES.length}`, m.notes.map(i=> MN_NOTES[i]).join(" "), []));
+    else body.appendChild(fpNote("📜 다섯 층마다 어딘가에 오래된 쪽지가 묻혀 있대요."));
+    return;
+  }
+  if(t.kitV === "catpark"){
+    head.textContent = "🐾 고양이 놀이터";
+    body.appendChild(fpNote("가까이 있는 고양이와 40초 동안 같이 체조해요. 화면 왼쪽과 오른쪽이 한 사람씩이에요. 혼자라면 양손으로 해도 돼요."));
+    const c = cxPickCat(), n = (ex.cxdays && ex.cxdays[dayKey()]) | 0;
+    body.appendChild(fpRow("🐈", c ? `${c.def.name}${josaWaGwa(c.def.name)} 체조하기` : "근처에 고양이가 없어요", c ? `친해질수록 더 따라 해요 · 오늘 ${n}번 했어요${ex.cxbest ? " · 최고 " + "★".repeat(ex.cxbest) : ""}` : "놀이터 가까이 고양이가 오면 같이 할 수 있어요",
+      [["냥냥 체조", !!c, ()=>{ closeFarmPanel(); cxOpen(); }]]));
+    return;
+  }
+  if(t.kitV === "kitchen"){
+    head.textContent = "🍳 부엌 오두막";
+    body.appendChild(fpNote("요리마다 손이 가는 단계가 달라요. 서툴러도 요리는 꼭 하나 나오고, ★★★이면 하나 더 나와요. 요리할수록 경험치가 쌓여요."));
+    const KW = { heat:"🔥불 세기", order:"🥄넣는 순서", skewer:"🍢꼬치", chop:"🔪썰기", stir:"🥄젓기", flip:"🍳뒤집기" };
+    DISHES.filter(d=> KREC[d.k] && (!d.lvl || gmMode || level >= d.lvl)).forEach(d=>{
+      const best = (ex.kbest && ex.kbest[d.k]) | 0;
+      body.appendChild(fpRow(d.ico, `${d.name}${best ? " " + "★".repeat(best) : ""}`, `${costText(d.need)} · ${KREC[d.k].map(s=> KW[s.k]).join(" → ")} · 가진 것 ${dishes[d.k] | 0}`,
+        [["요리하기", canPay(d.need) && (dishes[d.k] | 0) < 9, ()=>{ closeFarmPanel(); kmOpen(d); }]]));
+    });
     return;
   }
   if(t.kitV === "board"){
@@ -14095,9 +14185,29 @@ function hsTap(rec){
 
 /* ---- v49 업데이트 소식: after a new version lands, the game shows what changed once on each device.
    Pressing 확인 keeps it from coming back for that version; the notebook can show it again. ---- */
-const GAME_VERSION = "v63";
+const GAME_VERSION = "v67";
 const NOTES_KEY = "nancho-notes-seen";
 const UPDATE_NOTES = [
+  { v:"v67", date:"12월 27일", items:[
+    "🐾 친구가 된 고양이가 하루에 하나씩 부탁을 해요. 머리 위에 ❗가 뜬 고양이에게 다가가 보세요",
+    "📜 고양이마다 부탁이 다섯 개 이어져요. 베리 나누기, 쓰다듬기, 좋아하는 요리, 냥냥 체조, 광산 탐험까지 지은 것에 맞춰 바뀌어요",
+    "💬 부탁을 하나 들어줄 때마다 그 고양이의 이야기가 한 줄씩 열리고, 다섯 번째엔 고마움의 방울을 물어 와요. 못 들어준 부탁은 다음 날까지 기다려 줘요",
+  ]},
+  { v:"v66", date:"12월 27일", items:[
+    "⛏️ 레벨 10부터 🔨 짓기의 생활 칸에서 광산 입구를 낼 수 있어요 (철광석 2개가 들어요)",
+    "🏮 도시락과 횃불을 들고 지하로 내려가요. 등불이 닿는 만큼 바위를 파며 숨은 🪜 사다리를 찾아요",
+    "💾 사다리를 찾은 층은 기억돼요. 다음엔 가장 깊은 층부터 시작하고, 깊을수록 좋은 광석이 나와요. 다섯 층마다 오래된 쪽지도 묻혀 있대요",
+  ]},
+  { v:"v65", date:"12월 27일", items:[
+    "🐾 레벨 6부터 🔨 짓기의 고양이 칸에서 고양이 놀이터를 지을 수 있어요",
+    "🐈 놀이터에서 '냥냥 체조'를 해요. 화면 왼쪽과 오른쪽을 한 사람씩 맡아, 공이 선에 닿을 때 눌러요",
+    "🟠 주황 공은 둘이 같이 맞혀야 해요. 함께 맞히면 고양이가 폴짝, 데굴, 꾹꾹 따라 하고 더 친해져요",
+  ]},
+  { v:"v64", date:"12월 27일", items:[
+    "🍳 레벨 8부터 🔨 짓기의 생활 칸에서 부엌 오두막을 지을 수 있어요",
+    "🍲 오두막에서는 요리마다 손맛이 달라요. 불 세기를 맞춰 끓이고, 차례대로 넣고, 꼬치에 꽂고, 박자 맞춰 썰고, 고르게 젓고, 노릇할 때 뒤집어요",
+    "⭐ 서툴러도 요리는 꼭 하나 나오고, ★★★이면 하나 더 나와요. 요리할수록 경험치가 쌓여요",
+  ]},
   { v:"v63", date:"12월 27일", items:[
     "🏠 집이 1.35배 커졌어요. 문과 처마가 두 사람 키에 맞게 높아지고, 네 칸 집부터는 땅도 더 넓게 써요",
     "🪵 집이 넓어지며 자리에 있던 울타리·길·나무는 가까운 풀밭으로 옮겨 두었어요. 밭과 연못은 건드리지 않아요",
@@ -20290,6 +20400,16 @@ function renderJournal(){
     }
     body.appendChild(acts);
     if(!near) body.appendChild(txt("div", "room-note", "쓰다듬으려면 바로 옆으로 가 주세요."));
+    if(a.def.key === "cat" && p && a.befriended){
+      const q = ex.cq, mine = q && q.cat === a.def.name, stepN = p.cqStep | 0, story = CQ_STORY[p.pers] || CQ_STORY.shy;
+      section(body, `🐾 부탁 이야기 ${stepN}/5`);
+      if(mine && !q.done){
+        const give = q.k === "bring" || q.k === "dish" || q.k === "ore";
+        body.appendChild(row("❗", q.ask, cqProgText(q) + (give && !near ? " · 바로 옆에 가야 건넬 수 있어요" : ""), give ? "건네주기" : null, give ? ()=> cqGive(a) : null, give && (!near || !cqCanGive(q))));
+      } else if(stepN >= 5) body.appendChild(row("🔔", "고마움의 방울을 받았어요", "다섯 부탁을 모두 들어줬어요"));
+      else body.appendChild(row("💤", mine ? "오늘 부탁은 들어줬어요" : "오늘은 부탁이 없어요", "고양이들이 돌아가며 하루에 하나씩 부탁해요"));
+      story.slice(0, stepN).forEach((ln, i)=> body.appendChild(txt("div", "room-note", `${i + 1}. "${ln}"`)));
+    }
     if(p){
       section(body, "이름 짓기");
       const r = el("div", "jrow");
@@ -20315,6 +20435,12 @@ function renderJournal(){
       const r = row(q.done ? "✅" : def.ico, def.text(q.n), q.done ? `들어줬어요 · 보상 ${costText(def.reward)} 🌸` : `${q.have}/${q.n} · 보상 ${costText(def.reward)} 그리고 난초 한 포기`);
       body.appendChild(r);
     });
+    { const q = ex.cq, c = q && q.cat ? cqCat() : null;
+      section(body, "🐾 고양이 부탁");
+      if(c && q){ const who = cqWho(c);
+        body.appendChild(row(q.done ? "✅" : "🐱", `${who}: ${q.ask}`, q.done ? `들어줬어요 · ${who}의 이야기 ${(c.prof.cqStep | 0)}/5 · 내일 또 누군가 부탁할 거예요` : `${cqProgText(q)} · 이야기 ${(c.prof.cqStep | 0) + 1}번째 부탁 · 놓쳐도 내일까지 기다려 줘요`, "만나기", ()=> openAnimalCard(c)));
+      } else body.appendChild(row("🐱", "아직 부탁하는 고양이가 없어요", "고양이와 친구가 되면(하트 셋) 하루에 하나씩 부탁을 해요. 다섯 부탁을 들어주면 그 고양이의 이야기를 다 들을 수 있어요"));
+    }
     { const ow = owedNow(); if(Object.keys(ow).length){ section(body, "🎁 맡아 둔 것"); body.appendChild(row("🎁", costText(ow), "가방에 자리가 없어서 수첩이 맡아 둔 보상이에요. 자리가 나면 받으세요", "받기", claimOwed)); } }
     section(body, "💪 기운");
     { const w = workLoad(), tr = ex.treat || 0;
@@ -20448,6 +20574,7 @@ function renderJournal(){
         if(CAT_AT.indexOf(l) > 0) parts.push("🐱 새 고양이 한 마리");
         if(ghUnlockText(l)) parts.push(ghUnlockText(l));
         if(addUnlockText(l)) parts.push(addUnlockText(l));
+        if(kitUnlockText(l)) parts.push(kitUnlockText(l));
         Object.keys(OUTFITS).forEach(id=>{ if(OUTFITS[id].lv === l && l > 1) parts.push("👕 옷장에 " + OUTFITS[id].name + " 한 벌"); });
         body.appendChild(row(level >= l ? "✅" : "🔒", `레벨 ${l}`, parts.join(" · ")));
       }); }
@@ -20560,6 +20687,7 @@ function stepExtras(dt){
   if(exDayCheck <= 0){
     exDayCheck = 30;
     if(rollDay()) onNewDay(false);
+    try{ cqRoll(); }catch(e){}
   }
 
   // half-tame animals come and sit near you when you stand still
@@ -20638,6 +20766,7 @@ const firstDay = rollDay();
 swapStuckQuests();
 if(firstDay) seedWoods();
 onNewDay(true);
+try{ cqRoll(); }catch(e){}
 // a request the two of them finished between them while apart: hand out its reward once
 if(ex.quest && !gmMode) ex.quest.list.forEach(q=>{ if(!q.done && q.have >= q.n){ q.have = q.n - 1; questProgress(q.t, 1); } });
 refreshQuestChip();
@@ -21276,8 +21405,8 @@ function buildItems(){
   add("life", "storage", "보관함", "📦", STORAGE_COST, `가방에 다 못 든 짐을 종류마다 ${STASH_PER}개씩 맡겨요. 짓는 데 약 ${Math.round(STORAGE_SECS / 60)}분 걸려요.`, ()=> buildStorage(rec), ()=> makeStorage());
   Object.keys(FARMKIT).forEach(v=>{
     const k = FARMKIT[v], n = farmKits(v).length;
-    add(v === "kiln" ? "brick" : "farm", "kit-" + v, k.name, k.ico, k.cost, k.sub + ".", ()=> buildFarmKit(rec, v), ()=> makeFarmKit(v),
-      { n, max:k.max, locked: v !== "kiln" && !farmStarted ? "🌱 밭을 한 번 갈면 열려요" : (n >= k.max ? `${k.max}개까지 지을 수 있어요` : "") });
+    add(v === "kiln" ? "brick" : (k.tab || (k.life ? "life" : "farm")), "kit-" + v, k.name, k.ico, k.cost, k.sub + ".", ()=> buildFarmKit(rec, v), ()=> makeFarmKit(v),
+      { n, max:k.max, locked: !kitOpen(k) ? `🔒 레벨 ${k.lv}부터` : (v !== "kiln" && !k.life && !k.tab && !farmStarted ? "🌱 밭을 한 번 갈면 열려요" : (n >= k.max ? `${k.max}개까지 지을 수 있어요` : "")) });
   });
   Object.keys(GHOUSE).forEach(k=>{ const G = GHOUSE[k];
     add("farm", "gh-" + k, G.name, G.ico, G.cost, `${G.sub}. 🔨 짓기로 밭을 누르면 씌워요.`, ()=>{ closeBuildSheet(); toast(`${G.ico} ${G.name}는 밭 위에 씌워요. 🔨 짓기를 고른 채 밭을 눌러 보세요`); }, ()=> makeGhCover(+k),
@@ -22054,6 +22183,639 @@ function dressPiece(g, it){
 }
 function hangCutaway(back, right, front, left){ const v = [back, right, front, left]; roomItems.children.forEach(g=>{ if(g.userData.wallR !== undefined) g.visible = v[g.userData.wallR]; }); }
 
+/* ---- v64: 🍳 the kitchen hut and its cooking games. Each dish has its own steps and its own feel:
+   keep the water at the right heat, put things in the pot in the right order, spear the pieces in turn,
+   chop on the beat, stir at an even speed, turn it when it is golden. The materials are paid when the
+   cooking starts; even a clumsy try still makes the dish, and care makes a better one (and sometimes two). ---- */
+var kmOn = false;
+const KM_ICO = { food:"🍓", fish:"🐟", wood:"🪵", honey:"🍯" };
+function kmIco(k){ if(KM_ICO[k]) return KM_ICO[k]; if(k.indexOf("c:") === 0) return (CROP[k.slice(2)] || {}).ico || "🌱"; if(k.indexOf("g:") === 0) return (GOOD[k.slice(2)] || {}).ico || "🏺"; if(k === "n:acorn") return "🟤"; if(k.indexOf("n:") === 0) return "🌰"; return "🥄"; }
+// the steps of every dish: heat = keep the pot in the band, order = into the pot in this order, skewer = spear these in turn,
+// chop = knife on the beat, stir = circle at an even speed, flip = turn when golden
+const KREC = {
+  jam:      [{ k:"heat", lo:55, hi:72, secs:8, say:"약불로 데우기" }, { k:"order", seq:["🍓","🍓","🍓"], say:"베리 넣기" }, { k:"stir", secs:8, say:"눌어붙지 않게 젓기" }],
+  pie:      [{ k:"stir", secs:7, say:"반죽 치대기" }, { k:"order", seq:["🍓","🍓","🧈"], say:"속 채우기" }, { k:"flip", n:2, say:"장작불에 굽기" }],
+  grill:    [{ k:"skewer", seq:["🐟","🐟"], say:"생선 꽂기" }, { k:"flip", n:2, say:"앞뒤로 굽기" }],
+  stew:     [{ k:"heat", lo:84, hi:96, secs:7, say:"물 팔팔 끓이기" }, { k:"order", seq:["🐟","🧅","🍓"], say:"생선, 양파, 베리 순서로" }, { k:"heat", lo:62, hi:78, secs:8, say:"불 줄여 뭉근히 끓이기" }],
+  skewer:   [{ k:"skewer", seq:["🐟","🍓","🐟","🍓"], say:"생선과 베리를 번갈아 꽂기" }, { k:"flip", n:2, say:"노릇하게 굽기" }],
+  salad:    [{ k:"chop", n:10, say:"채소 썰기" }, { k:"order", seq:["🥬","🍓","🌸"], say:"잎, 베리, 꽃잎 올리기" }],
+  jeon:     [{ k:"chop", n:8, say:"감자 갈기" }, { k:"stir", secs:6, say:"반죽 섞기" }, { k:"flip", n:2, say:"앞뒤로 부치기" }],
+  corn:     [{ k:"skewer", seq:["🌽"], say:"옥수수 꽂기" }, { k:"flip", n:3, say:"돌려 가며 굽기" }],
+  porridge: [{ k:"chop", n:8, say:"호박 썰기" }, { k:"heat", lo:80, hi:94, secs:7, say:"푹 삶기" }, { k:"stir", secs:9, say:"곱게 으깨며 젓기" }],
+  garden:   [{ k:"chop", n:8, say:"채소 썰기" }, { k:"order", seq:["🍚","🥬","🌿","🥬"], say:"밥, 상추, 시금치, 백김치" }],
+  honeycake:[{ k:"stir", secs:6, say:"베리 으깨기" }, { k:"order", seq:["🍓","🍯","🍓"], say:"베리를 꿀에 굴리기" }],
+  canefish: [{ k:"heat", lo:78, hi:92, secs:6, say:"양념 끓이기" }, { k:"order", seq:["🐟","🎋"], say:"생선, 조청 순서로" }, { k:"heat", lo:55, hi:70, secs:9, say:"약불에 졸이기" }],
+  gunbam:   [{ k:"chop", n:10, say:"밤에 칼집 내기" }, { k:"flip", n:3, say:"굴려 가며 굽기" }],
+  mook:     [{ k:"chop", n:8, say:"도토리 갈기" }, { k:"stir", secs:12, say:"앙금 쑤기 (오래 저어요)" }, { k:"heat", lo:40, hi:58, secs:6, say:"식혀 굳히기" }],
+};
+const KM_SAY = { heat:"🔥 누르고 있으면 불이 세져요. 바늘을 초록 칸에 두세요", order:"🥄 차례대로 눌러 냄비에 넣어요", skewer:"🍢 꼬챙이 위에 올 때 눌러 꽂아요. 차례가 다른 건 보내요",
+  chop:"🔪 칼 선에 닿을 때 눌러요", stir:"🥄 손가락으로 냄비 둘레를 빙글빙글. 너무 빠르지도 느리지도 않게", flip:"🍳 노릇해지면 눌러 뒤집어요. 늦으면 타요" };
+const KM_DISTRACT = ["🥕","🍄","🧄","🌶️","🥚","🍋"];
+const KM = { d:null, st:"", t:0, si:0, scores:[], W:400, H:660, k:1, raf:0, last:0, down:false, px:0, py:0 };
+const kmEl = document.createElement("div"); kmEl.id = "kmini"; kmEl.innerHTML = '<canvas></canvas><button id="km-x" class="xbtn" aria-label="닫기">✕</button>'; document.body.appendChild(kmEl);
+const kmCv = kmEl.querySelector("canvas"), kmG = kmCv.getContext("2d");
+document.getElementById("km-x").addEventListener("click", ()=> kmClose());
+const kmPt = (e)=>{ const r = kmCv.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * KM.W, (e.clientY - r.top) / r.height * KM.H]; };
+kmCv.addEventListener("pointerdown", e=>{ e.preventDefault(); try{ kmCv.setPointerCapture(e.pointerId); }catch(_){} const [x, y] = kmPt(e); KM.down = true; KM.px = x; KM.py = y; KM.ang = null; kmTap(x, y); });
+kmCv.addEventListener("pointermove", e=>{ if(!KM.down) return; const [x, y] = kmPt(e); kmDrag(x, y); KM.px = x; KM.py = y; });
+const kmUp = ()=>{ KM.down = false; KM.ang = null; }; kmCv.addEventListener("pointerup", kmUp); kmCv.addEventListener("pointercancel", kmUp);
+kmEl.addEventListener("pointerdown", e=> e.stopPropagation());
+function kmText(s, x, y, px, fill, line, al){ const g = kmG; g.font = `900 ${px}px "Jua","Nanum Gothic","Apple SD Gothic Neo","Malgun Gothic",sans-serif`; g.textAlign = al || "center"; g.textBaseline = "middle"; g.lineJoin = "round"; if(line){ g.strokeStyle = line; g.lineWidth = Math.max(4, px * 0.26); g.strokeText(s, x, y); } g.fillStyle = fill; g.fillText(s, x, y); }
+function kmRR(x, y, w, h, r){ const g = kmG; g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
+function kmBtn(x, y, w, h, c1, c2, label, px){ const g = kmG; g.fillStyle = "#5b3a22"; kmRR(x - w / 2, y - h / 2 + 5, w, h, 18); g.fill(); const q = g.createLinearGradient(0, y - h / 2, 0, y + h / 2); q.addColorStop(0, c1); q.addColorStop(1, c2); g.fillStyle = q; kmRR(x - w / 2, y - h / 2, w, h, 18); g.fill(); g.strokeStyle = "#5b3a22"; g.lineWidth = 4; g.stroke(); if(label) kmText(label, x, y + 1, px || 22, "#5b3a22"); }
+function kmSize(){
+  const w = window.innerWidth, h = window.innerHeight; KM.land = w > h * 1.05; KM.W = KM.land ? 720 : 400; KM.H = KM.land ? 470 : 660;
+  const k = Math.min((w - 12) / KM.W, (h - 12) / KM.H, 1.5), dpr = Math.min(window.devicePixelRatio || 1, 2);
+  kmCv.style.width = KM.W * k + "px"; kmCv.style.height = KM.H * k + "px"; kmCv.width = Math.round(KM.W * k * dpr); kmCv.height = Math.round(KM.H * k * dpr); KM.k = k * dpr;
+}
+window.addEventListener("resize", ()=>{ if(kmOn) kmSize(); });
+function kmOpen(d){
+  if(!KREC[d.k]) return;
+  if(dishes[d.k] >= 9){ toast("그 요리는 더 담을 그릇이 없어요 (최대 9)"); return; }
+  if(!canPay(d.need)){ toast(`재료가 모자라요 (${costText(d.need)})`); return; }
+  KM.d = d; KM.st = "intro"; KM.t = 0; KM.si = 0; KM.scores = []; KM.res = null; KM.pop = [];
+  kmOn = true; kmEl.style.display = "flex"; kmSize(); KM.last = performance.now(); audioWake();
+  cancelAnimationFrame(KM.raf); KM.raf = requestAnimationFrame(kmLoop);
+}
+function kmClose(){
+  if(!kmOn) return;
+  if(KM.st === "play" || KM.st === "gap") kmFinish(true);   // leaving early still keeps the dish that was paid for
+  else { kmOn = false; kmEl.style.display = "none"; cancelAnimationFrame(KM.raf); if(farmPanelOpen) renderFarmPanel(); }
+}
+function kmPop(x, y, s, c){ KM.pop.push({ x, y, s, c, t:0 }); if(KM.pop.length > 6) KM.pop.shift(); }
+function kmStage(){ return KREC[KM.d.k][KM.si]; }
+function kmStart(){
+  const S = kmStage(), A = KM.A = { t:0, score:0, miss:0, done:0 };
+  if(S.k === "heat"){ A.T = 30; A.inb = 0; A.drift = 0; }
+  if(S.k === "order"){ const pool = [...new Set(S.seq)]; while(pool.length < Math.min(6, S.seq.length + 3)) { const x = pick(KM_DISTRACT); if(!pool.includes(x)) pool.push(x); } A.tray = pool.sort(()=> Math.random() - 0.5); A.inpot = []; A.limit = 6 + S.seq.length * 2.5; }
+  if(S.k === "skewer"){ A.items = []; A.spawn = 0.3; A.on = []; A.limit = 8 + S.seq.length * 4; }
+  if(S.k === "chop"){ A.beats = []; for(let i=0;i<S.n;i++) A.beats.push({ at: 1.0 + i * 0.62 + (i % 3 === 2 ? 0.2 : 0), hit:null }); A.limit = A.beats[A.beats.length - 1].at + 1.2; A.cuts = 0; }
+  if(S.k === "stir"){ A.inb = 0; A.spd = 0; A.a = 0; }
+  if(S.k === "flip"){ A.c = 0; A.side = 0; A.q = []; A.spd = 0.32 + Math.random() * 0.06; }
+}
+function kmTap(x, y){
+  const S = KM.st;
+  if(S === "intro"){ if(KM.t > 0.3){ if(!canPay(KM.d.need)){ kmClose(); return; } pay(KM.d.need); updateResBar(); save(); KM.st = "gap"; KM.t = 0; sfx("get"); } return; }
+  if(S === "gap"){ if(KM.t > 0.5){ KM.st = "play"; KM.t = 0; kmStart(); } return; }
+  if(S === "end"){ if(KM.t > 0.9) kmClose(); return; }
+  if(S !== "play") return;
+  const st = kmStage(), A = KM.A, W = KM.W, H = KM.H;
+  if(st.k === "order"){ const L = kmTray(A.tray.length); for(let i=0;i<A.tray.length;i++){ const b = L[i]; if(Math.abs(x - b.x) < b.w / 2 && Math.abs(y - b.y) < b.h / 2){ const want = st.seq[A.inpot.length];
+        if(A.tray[i] === want){ A.inpot.push({ ico:want, t:0 }); sfx("pick"); if(A.inpot.length >= st.seq.length) kmStageEnd(Math.max(0.2, 1 - A.miss * 0.25)); }
+        else { A.miss++; A.shake = 0.3; kmPop(b.x, b.y - 40, "그건 아직이에요", "#a0703a"); sfx("pop"); } return; } } return; }
+  if(st.k === "skewer"){ const tipX = W * 0.5, want = st.seq[A.on.length]; let best = null;
+    A.items.forEach(it=>{ if(!it.gone && Math.abs(it.x - tipX) < 30) best = it; });
+    if(!best){ A.miss++; kmPop(tipX, H * 0.4, "헛찔렀어요", "#a0703a"); sfx("pop"); return; }
+    if(best.ico !== want){ A.miss++; best.gone = true; kmPop(tipX, H * 0.4, "차례가 달라요", "#a0703a"); sfx("pop"); return; }
+    best.gone = true; A.on.push(want); sfx("pick"); kmPop(tipX, H * 0.4, "꽂았어요!", "#6a9a3a");
+    if(A.on.length >= st.seq.length) kmStageEnd(Math.max(0.2, 1 - A.miss * 0.15 - Math.max(0, A.t - (st.seq.length * 2.6)) * 0.03)); return; }
+  if(st.k === "chop"){ const b = A.beats.find(b=> b.hit === null && Math.abs(A.t - b.at) < 0.32);
+    if(!b){ A.miss++; kmPop(W * 0.5, H * 0.45, "조금 일러요", "#a0703a"); return; }
+    const e = Math.abs(A.t - b.at); b.hit = e < 0.1 ? 1 : (e < 0.2 ? 0.7 : 0.4); A.cuts++; sfx("pick"); kmPop(W * 0.5, H * 0.45, b.hit === 1 ? "딱!" : (b.hit > 0.5 ? "좋아요" : "삐뚤"), b.hit === 1 ? "#6a9a3a" : "#a0703a"); return; }
+  if(st.k === "flip"){ const c = A.c; if(c < 0.55){ kmPop(W * 0.5, H * 0.4, "아직 덜 익었어요", "#a0703a"); A.miss++; return; }
+    const q = c > 1 ? 0.2 : clamp(1 - Math.abs(c - 0.78) / 0.25, 0.3, 1); A.q.push(q); A.c = 0; A.side++; A.flipT = 0.35; sfx("pick");
+    kmPop(W * 0.5, H * 0.4, c > 1 ? "앗, 조금 탔어요" : (q > 0.85 ? "노릇노릇!" : "괜찮아요"), q > 0.85 ? "#6a9a3a" : "#a0703a");
+    if(A.q.length >= st.n) kmStageEnd(A.q.reduce((a, b)=> a + b, 0) / A.q.length - A.miss * 0.05); return; }
+}
+function kmDrag(x, y){
+  if(KM.st !== "play") return; const st = kmStage(); if(st.k !== "stir") return;
+  const cx = KM.W * 0.5, cy = KM.H * (KM.land ? 0.58 : 0.5), a = Math.atan2(y - cy, x - cx);
+  if(KM.ang != null){ let d = a - KM.ang; while(d > Math.PI) d -= 2 * Math.PI; while(d < -Math.PI) d += 2 * Math.PI; KM.A.a += Math.abs(d); KM.A.acc = (KM.A.acc || 0) + Math.abs(d); }
+  KM.ang = a;
+}
+function kmTray(n){ const W = KM.W, H = KM.H, cols = KM.land ? n : 3, rows = Math.ceil(n / cols), bw = KM.land ? 96 : 104, bh = 74, y0 = KM.land ? H - 62 : H - 70 - (rows - 1) * 86;
+  return Array.from({ length:n }, (_, i)=>({ x: W / 2 + ((i % cols) - (Math.min(cols, n) - 1) / 2) * (bw + 12), y: y0 + Math.floor(i / cols) * 86, w:bw, h:bh })); }
+function kmStageEnd(score){
+  const A = KM.A; KM.scores.push(clamp(score, 0.1, 1)); A.end = true; sfx(score > 0.75 ? "get" : "pick");
+  KM.si++; if(KM.si >= KREC[KM.d.k].length) kmFinish(false); else { KM.st = "gap"; KM.t = 0; }
+}
+function kmFinish(early){
+  if(KM.res) return;
+  const steps = KREC[KM.d.k].length; while(KM.scores.length < steps) KM.scores.push(early ? 0.1 : 0.3);
+  const avg = KM.scores.reduce((a, b)=> a + b, 0) / steps, stars = avg >= 0.8 ? 3 : (avg >= 0.55 ? 2 : 1), d = KM.d;
+  const n = Math.min(stars === 3 ? 2 : 1, 9 - dishes[d.k]); dishes[d.k] += n;
+  ex.kbest = ex.kbest || {}; const best = ex.kbest[d.k] | 0; if(stars > best) ex.kbest[d.k] = stars;
+  KM.res = { stars, n, avg, nu: stars > best }; KM.st = "end"; KM.t = 0;
+  gainXp(2 + stars * 2); questProgress("cook", 1); saveEx(); updateResBar(); save(); sfx("level");
+}
+function kmLoop(now){ if(!kmOn) return; KM.raf = requestAnimationFrame(kmLoop); const dt = Math.min(0.05, (now - KM.last) / 1000); KM.last = now; kmStep(dt); kmDraw(); }
+function kmStep(dt){
+  KM.t += dt; KM.pop.forEach(p=> p.t += dt); KM.pop = KM.pop.filter(p=> p.t < 1);
+  if(KM.st !== "play") return;
+  const st = kmStage(), A = KM.A; A.t += dt; if(A.shake) A.shake = Math.max(0, A.shake - dt); if(A.flipT) A.flipT = Math.max(0, A.flipT - dt);
+  if(st.k === "heat"){ A.drift += (Math.random() - 0.5) * dt * 30; A.drift = clamp(A.drift, -9, 9);
+    A.T = clamp(A.T + (KM.down ? 24 : -15) * dt + A.drift * dt, 0, 110); if(A.T >= st.lo && A.T <= st.hi) A.inb += dt;
+    if(A.t >= st.secs + 3){ kmStageEnd(clamp(A.inb / st.secs, 0, 1)); } return; }
+  if(st.k === "order"){ A.inpot.forEach(p=> p.t += dt); if(A.t > A.limit) kmStageEnd(Math.max(0.15, A.inpot.length / st.seq.length - A.miss * 0.25)); return; }
+  if(st.k === "skewer"){ A.spawn -= dt;
+    if(A.spawn <= 0){ const want = st.seq[A.on.length], pool = [...new Set(st.seq)].concat([pick(KM_DISTRACT)]); A.items.push({ ico: Math.random() < 0.5 ? want : pick(pool), x: -40, v: 120 + Math.random() * 30 + A.on.length * 6 }); A.spawn = 0.85 + Math.random() * 0.4; }
+    A.items.forEach(it=> it.x += it.v * dt); A.items = A.items.filter(it=> it.x < KM.W + 60 && !(it.gone && it.x > KM.W));
+    if(A.t > A.limit) kmStageEnd(Math.max(0.15, A.on.length / st.seq.length - A.miss * 0.15)); return; }
+  if(st.k === "chop"){ A.beats.forEach(b=>{ if(b.hit === null && A.t - b.at > 0.32){ b.hit = 0; } }); if(A.t > A.limit){ const s = A.beats.reduce((a, b)=> a + (b.hit || 0), 0) / A.beats.length; kmStageEnd(s - A.miss * 0.04); } return; }
+  if(st.k === "stir"){ const rate = (A.acc || 0) / dt; A.acc = 0; A.spd = lerp(A.spd, rate, Math.min(1, dt * 4)); const rev = A.spd / (2 * Math.PI);
+    if(rev > 0.6 && rev < 1.7) A.inb += dt; if(A.t >= st.secs + 2) kmStageEnd(clamp(A.inb / st.secs, 0, 1)); return; }
+  if(st.k === "flip"){ A.c += dt * A.spd; if(A.c > 1.25){ A.q.push(0.2); A.c = 0; A.side++; kmPop(KM.W * 0.5, KM.H * 0.4, "타 버렸어요", "#6b4a3a"); sfx("pop"); if(A.q.length >= st.n) kmStageEnd(A.q.reduce((a, b)=> a + b, 0) / A.q.length); } return; }
+}
+function kmDraw(){
+  const g = kmG, W = KM.W, H = KM.H, L = KM.land, d = KM.d; g.setTransform(KM.k, 0, 0, KM.k, 0, 0);
+  // a warm wooden kitchen wall, a window with the sky, and the counter
+  let q = g.createLinearGradient(0, 0, 0, H); q.addColorStop(0, "#f3d9b0"); q.addColorStop(1, "#e2b98a"); g.fillStyle = q; g.fillRect(0, 0, W, H);
+  g.strokeStyle = "rgba(150,100,60,.25)"; g.lineWidth = 2; for(let y=40; y<H * 0.62; y+=34){ g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); }
+  { const wx = L ? 26 : W - 84, wy = L ? 130 : 124, ww = L ? 96 : 60, wh = L ? 70 : 52;   // a little window with the sky, clear of the words
+    g.fillStyle = "#5b3a22"; kmRR(wx, wy, ww, wh, 10); g.fill(); g.fillStyle = "#bfe7f7"; kmRR(wx + 5, wy + 5, ww - 10, wh - 10, 7); g.fill(); g.fillStyle = "#5b3a22"; g.fillRect(wx + ww / 2 - 2, wy + 5, 4, wh - 10); }
+  const cy0 = H * (L ? 0.74 : 0.7); g.fillStyle = "#b9814c"; g.fillRect(0, cy0, W, H - cy0); g.fillStyle = "#d39a5e"; g.fillRect(0, cy0, W, 12); g.fillStyle = "#5b3a22"; g.fillRect(0, cy0 - 3, W, 4);
+  // the header: dish, step, stars so far
+  const steps = KREC[d.k]; kmText(`${d.ico} ${d.name}`, 16, 26, 22, "#fff", "#5b3a22", "left");
+  steps.forEach((s, i)=>{ const x = W - 22 - (steps.length - 1 - i) * 30, done = i < KM.scores.length, on = i === KM.si && KM.st !== "end"; g.fillStyle = done ? "#7fc35a" : (on ? "#ffd24a" : "#f6ead6"); g.beginPath(); g.arc(x, 26, 11, 0, 7); g.fill(); g.strokeStyle = "#5b3a22"; g.lineWidth = 3; g.stroke(); kmText(String(i + 1), x, 27, 13, "#5b3a22"); });
+  if(KM.st === "play" || KM.st === "gap"){ const s = steps[Math.min(KM.si, steps.length - 1)]; kmText(`${KM.si + 1}. ${s.say}`, W / 2, 62, 24, "#5b3a22"); const say = KM_SAY[s.k]; if(L) kmText(say, W / 2, 92, 15, "#7a5638"); else { const cut = say.indexOf(". "); if(cut > 0){ kmText(say.slice(0, cut + 1), W / 2, 90, 14, "#7a5638"); kmText(say.slice(cut + 2), W / 2, 110, 14, "#7a5638"); } else kmText(say, W / 2, 92, 14, "#7a5638"); } }
+  if(KM.st === "play") kmDrawStage(kmStage(), KM.A);
+  if(KM.st === "gap"){ const s = steps[KM.si]; g.fillStyle = "rgba(60,35,15,.35)"; g.fillRect(0, 0, W, H); kmBtn(W / 2, H / 2, 260, 86, "#fff1c8", "#ffd27a", `${KM.si + 1}단계 시작`, 26); kmText("화면을 누르면 시작해요", W / 2, H / 2 + 70, 16, "#fff", "#5b3a22"); }
+  KM.pop.forEach(p=>{ g.globalAlpha = 1 - Math.max(0, p.t - 0.6) / 0.4; kmText(p.s, clamp(p.x, 80, W - 80), p.y - p.t * 34, 22, "#fff", p.c); g.globalAlpha = 1; });
+  if(KM.st === "intro" || KM.st === "end"){
+    g.fillStyle = "rgba(60,35,15,.5)"; g.fillRect(0, 0, W, H); const cw = L ? 540 : 350, ch = L ? 320 : 430, cx = W / 2, y = H / 2 - ch / 2;
+    g.fillStyle = "#5b3a22"; kmRR(cx - cw / 2, y + 7, cw, ch, 28); g.fill(); g.fillStyle = "#fff8ea"; kmRR(cx - cw / 2, y, cw, ch, 28); g.fill(); g.strokeStyle = "#5b3a22"; g.lineWidth = 4; g.stroke();
+    if(KM.st === "intro"){ kmText(`${d.ico} ${d.name}`, cx, y + 34, 26, "#fff", "#d8534a"); steps.forEach((s, i)=> kmText(`${i + 1}. ${s.say}`, cx, y + 80 + i * 34, 19, "#5b3a22"));
+      kmText(`재료 ${costText(d.need)} · 시작할 때 들어가요`, cx, y + ch - 92, 15, "#7a5638"); kmText("서툴러도 하나는 꼭 나와요 · ★★★이면 둘", cx, y + ch - 66, 15, "#7a5638");
+      kmBtn(cx, y + ch - 30, 200, 48, "#ffe0a8", "#f7b34d", canPay(d.need) ? "요리 시작" : "재료가 모자라요", 20); }
+    else { const R = KM.res; kmText(R.stars === 3 ? "정성 가득!" : (R.stars === 2 ? "맛있게 됐어요" : "조금 서툴렀지만 완성!"), cx, y + 40, 26, "#fff", "#d8534a");
+      kmText("★".repeat(R.stars) + "☆".repeat(3 - R.stars), cx, y + 96, 46, "#ffc93a", "#5b3a22");
+      steps.forEach((s, i)=> kmText(`${s.say} · ${Math.round(KM.scores[i] * 100)}점`, cx, y + 146 + i * 28, 16, "#5b3a22"));
+      kmText(`${d.ico} ${d.name} ${R.n}개${R.nu ? " · 새 최고 기록" : ""}`, cx, y + ch - 66, 19, "#5b3a22"); kmText("눌러서 닫아요", cx, y + ch - 30, 15, "#7a5638"); }
+  }
+}
+function kmPot(cx, cy, r, fill, T){ const g = kmG;
+  g.fillStyle = "#3a3a40"; g.beginPath(); g.ellipse(cx, cy + r * 0.55, r * 1.05, r * 0.32, 0, 0, 7); g.fill();
+  g.fillStyle = "#575a63"; g.beginPath(); g.moveTo(cx - r, cy); g.lineTo(cx - r * 0.9, cy + r * 0.62); g.quadraticCurveTo(cx, cy + r * 0.85, cx + r * 0.9, cy + r * 0.62); g.lineTo(cx + r, cy); g.closePath(); g.fill(); g.strokeStyle = "#2a2a30"; g.lineWidth = 4; g.stroke();
+  g.fillStyle = fill || "#b9dff0"; g.beginPath(); g.ellipse(cx, cy, r, r * 0.3, 0, 0, 7); g.fill(); g.stroke();
+  if(T > 60){ const n = Math.round((T - 60) / 6); for(let i=0;i<n;i++){ const a = (i * 2.4 + KM.t * (1 + T / 60)) % 1; g.fillStyle = "rgba(255,255,255,.75)"; g.beginPath(); g.arc(cx - r * 0.7 + ((i * 37) % (r * 1.4)), cy - a * 4, 3 + (i % 3), 0, 7); g.fill(); } }
+  if(T > 50){ g.strokeStyle = `rgba(255,255,255,${clamp((T - 50) / 60, 0, 0.7)})`; g.lineWidth = 5; for(let i=0;i<3;i++){ const x = cx - r * 0.4 + i * r * 0.4, o = Math.sin(KM.t * 2 + i) * 8; g.beginPath(); g.moveTo(x, cy - 14); g.bezierCurveTo(x + o, cy - 40, x - o, cy - 60, x + o * 0.5, cy - 84); g.stroke(); } }
+}
+function kmFire(cx, cy, k){ const g = kmG; g.fillStyle = "#6e4b30"; for(let i=-1;i<=1;i++){ g.save(); g.translate(cx + i * 24, cy + 12); g.rotate(i * 0.5); g.fillRect(-32, -6, 64, 12); g.restore(); }
+  const h = 20 + k * 40; [["#ffb43a", 1], ["#ff7a2a", 0.7], ["#fff3a0", 0.4]].forEach(([c, s], j)=>{ g.fillStyle = c; g.beginPath(); const w = 34 * s + k * 10, hh = h * s * (1 + Math.sin(KM.t * 12 + j) * 0.08); g.moveTo(cx - w, cy); g.quadraticCurveTo(cx - w * 0.5, cy - hh * 0.6, cx, cy - hh); g.quadraticCurveTo(cx + w * 0.5, cy - hh * 0.6, cx + w, cy); g.closePath(); g.fill(); }); }
+function kmDrawStage(st, A){
+  const g = kmG, W = KM.W, H = KM.H, L = KM.land, cx = W / 2, cy = H * (L ? 0.58 : 0.5);
+  const left = Math.max(0, Math.ceil(st.k === "heat" ? st.secs + 3 - A.t : (st.k === "stir" ? st.secs + 2 - A.t : (A.limit ? A.limit - A.t : 0))));
+  if(left > 0) kmText(`⏰ ${left}`, 16, H - 20, 18, "#fff", "#5b3a22", "left");
+  if(st.k === "heat"){
+    kmFire(cx, cy + 92, KM.down ? 1 : 0.3); kmPot(cx, cy + 10, L ? 92 : 100, "#cde9f2", A.T);
+    const tx = L ? W - 90 : W - 46, ty0 = cy - 120, ty1 = cy + 90, th = ty1 - ty0, yv = (v)=> ty1 - v / 110 * th;
+    g.fillStyle = "#5b3a22"; kmRR(tx - 16, ty0 - 8, 32, th + 16, 14); g.fill(); g.fillStyle = "#fff"; kmRR(tx - 11, ty0 - 3, 22, th + 6, 10); g.fill();
+    g.fillStyle = "#9fe07a"; g.fillRect(tx - 11, yv(st.hi), 22, yv(st.lo) - yv(st.hi)); g.fillStyle = "#ef5a4a"; g.fillRect(tx - 7, yv(A.T), 14, ty1 - yv(A.T));
+    g.fillStyle = "#5b3a22"; g.beginPath(); g.moveTo(tx - 22, yv(A.T)); g.lineTo(tx - 12, yv(A.T) - 7); g.lineTo(tx - 12, yv(A.T) + 7); g.fill();
+    kmText(`${Math.round(A.T)}°`, tx, ty0 - 24, 18, "#5b3a22"); const ok = A.T >= st.lo && A.T <= st.hi; kmText(ok ? "딱 좋아요" : (A.T < st.lo ? "더 세게" : "너무 세요"), cx, cy - 120, 22, ok ? "#4a8a2a" : "#c0563a");
+    const p = clamp(A.inb / st.secs, 0, 1); g.fillStyle = "#5b3a22"; kmRR(cx - 110, H - 46, 220, 18, 9); g.fill(); g.fillStyle = "#7fc35a"; kmRR(cx - 107, H - 43, 214 * p, 12, 6); g.fill();
+    kmBtn(cx, H - (L ? 86 : 100), 230, 56, KM.down ? "#ffd27a" : "#fff1c8", "#f7b34d", KM.down ? "🔥 부채질 중" : "🔥 꾹 눌러 부채질", 19);
+  } else if(st.k === "order"){
+    kmFire(cx, cy + 64, 0.5); kmPot(cx, cy - 10, 92, "#e9c99a", 70);
+    A.inpot.forEach((p, i)=>{ const u = Math.min(1, p.t * 3); kmText(p.ico, cx - 50 + i * 26, lerp(cy - 120, cy - 12, u), 30, "#000"); });
+    kmText(st.seq.map((s, i)=> i < A.inpot.length ? "✔" : s).join("  →  "), cx, cy - 150, 24, "#5b3a22");
+    const Ly = kmTray(A.tray.length); A.tray.forEach((ico, i)=>{ const b = Ly[i], o = A.shake ? Math.sin(A.shake * 60) * 4 : 0; kmBtn(b.x + o, b.y, b.w, b.h, "#fff8ea", "#f2dcb8"); kmText(ico, b.x + o, b.y + 2, 36, "#000"); });
+  } else if(st.k === "skewer"){
+    const ly = cy - 10; g.fillStyle = "rgba(255,255,255,.4)"; kmRR(0, ly - 44, W, 88, 0); g.fill();
+    A.items.forEach(it=>{ if(it.gone) return; kmText(it.ico, it.x, ly, 46, "#000"); });
+    g.strokeStyle = "#8a5a2a"; g.lineWidth = 8; g.lineCap = "round"; g.beginPath(); g.moveTo(cx, ly + 160); g.lineTo(cx, ly + 40); g.stroke(); g.fillStyle = "#c9a06a"; g.beginPath(); g.moveTo(cx - 7, ly + 44); g.lineTo(cx, ly + 22); g.lineTo(cx + 7, ly + 44); g.fill();
+    g.strokeStyle = "rgba(91,58,34,.45)"; g.lineWidth = 3; g.setLineDash([6, 6]); g.strokeRect(cx - 30, ly - 46, 60, 92); g.setLineDash([]);
+    A.on.forEach((ico, i)=> kmText(ico, cx, ly + 140 - i * 26, 30, "#000"));
+    kmText("다음: " + (st.seq[A.on.length] || "다 꽂았어요"), cx, cy - 92, 22, "#5b3a22");
+    kmBtn(cx, H - (L ? 40 : 60), 220, 56, "#fff1c8", "#f7b34d", "🍢 꽂기", 22);
+  } else if(st.k === "chop"){
+    const by = cy + 40; g.fillStyle = "#e9c48e"; kmRR(cx - 150, by - 50, 300, 100, 18); g.fill(); g.strokeStyle = "#5b3a22"; g.lineWidth = 4; g.stroke();
+    const lineX = cx - 60; g.strokeStyle = "#5b3a22"; g.lineWidth = 3; g.setLineDash([8, 6]); g.beginPath(); g.moveTo(lineX, by - 70); g.lineTo(lineX, by + 70); g.stroke(); g.setLineDash([]);
+    A.beats.forEach(b=>{ const x = lineX + (b.at - A.t) * 180; if(x < cx - 170 || x > cx + 170) return; g.fillStyle = b.hit === null ? "#ffb04a" : (b.hit > 0.6 ? "#7fc35a" : (b.hit > 0 ? "#f2d06a" : "#b9a48a")); g.beginPath(); g.ellipse(x, by, 20, 24, 0, 0, 7); g.fill(); g.strokeStyle = "#5b3a22"; g.lineWidth = 3; g.stroke(); });
+    const up = KM.down ? 0 : 1; g.save(); g.translate(lineX, by - 76 + (1 - up) * 26); g.fillStyle = "#d9dde3"; kmRR(-6, -60, 12, 70, 4); g.fill(); g.fillStyle = "#6e4b30"; kmRR(-7, -96, 14, 38, 5); g.fill(); g.restore();
+    kmText(`${A.cuts} / ${st.n}`, cx + 110, by - 72, 22, "#5b3a22"); kmBtn(cx, H - (L ? 40 : 60), 220, 56, "#fff1c8", "#f7b34d", "🔪 썰기", 22);
+  } else if(st.k === "stir"){
+    kmFire(cx, cy + 96, 0.5); kmPot(cx, cy + 8, L ? 100 : 118, "#e2b07a", 62);
+    const ang = A.a; g.strokeStyle = "#8a5a2a"; g.lineWidth = 9; g.lineCap = "round"; const r = (L ? 60 : 72); g.beginPath(); g.moveTo(cx + Math.cos(ang) * r, cy + 8 + Math.sin(ang) * r * 0.3); g.lineTo(cx + Math.cos(ang) * r * 0.6, cy - 100); g.stroke();
+    g.strokeStyle = "rgba(91,58,34,.35)"; g.lineWidth = 3; g.setLineDash([6, 8]); g.beginPath(); g.ellipse(cx, cy + 8, r + 30, (r + 30) * 0.42, 0, 0, 7); g.stroke(); g.setLineDash([]);
+    const rev = A.spd / (2 * Math.PI), ok = rev > 0.6 && rev < 1.7; kmText(rev < 0.15 ? "빙글빙글 저어 주세요" : (ok ? "좋아요, 그 속도!" : (rev < 0.6 ? "조금 더 빨리" : "너무 빨라요, 튀어요")), cx, cy - 128, 22, ok ? "#4a8a2a" : "#c0563a");
+    const mx = cx - 100, mw = 200, f = clamp(rev / 2.2, 0, 1); g.fillStyle = "#5b3a22"; kmRR(mx, H - 76, mw, 18, 9); g.fill(); g.fillStyle = "#fff"; kmRR(mx + 3, H - 73, mw - 6, 12, 6); g.fill(); g.fillStyle = "#9fe07a"; g.fillRect(mx + 3 + (mw - 6) * 0.6 / 2.2, H - 73, (mw - 6) * 1.1 / 2.2, 12); g.fillStyle = "#5b3a22"; g.fillRect(mx + 3 + (mw - 6) * f - 2, H - 79, 4, 24);
+    const p = clamp(A.inb / st.secs, 0, 1); g.fillStyle = "#5b3a22"; kmRR(cx - 110, H - 40, 220, 16, 8); g.fill(); g.fillStyle = "#7fc35a"; kmRR(cx - 107, H - 37, 214 * p, 10, 5); g.fill();
+  } else if(st.k === "flip"){
+    kmFire(cx, cy + 84, 0.7); g.fillStyle = "#2f333a"; g.beginPath(); g.ellipse(cx, cy + 20, 110, 52, 0, 0, 7); g.fill(); g.strokeStyle = "#8a8f98"; g.lineWidth = 3; g.stroke(); g.fillStyle = "#2f333a"; g.fillRect(cx + 100, cy + 14, 90, 12);
+    const c = clamp(A.c, 0, 1.25), raw = new THREE.Color("#fff0cf"), gold = new THREE.Color("#e0a24a"), burnt = new THREE.Color("#5a3a26"), col = c < 0.8 ? raw.clone().lerp(gold, c / 0.8) : gold.clone().lerp(burnt, (c - 0.8) / 0.45);
+    const lift = A.flipT ? Math.sin(A.flipT / 0.35 * Math.PI) * 50 : 0; g.fillStyle = "#" + col.getHexString(); g.beginPath(); g.ellipse(cx, cy + 14 - lift, 70, 30 * (A.flipT ? Math.abs(Math.cos(A.flipT / 0.35 * Math.PI)) + 0.1 : 1), 0, 0, 7); g.fill(); g.strokeStyle = "#5b3a22"; g.lineWidth = 3.5; g.stroke();
+    const bx = cx - 110, bw = 220; g.fillStyle = "#5b3a22"; kmRR(bx, cy - 110, bw, 18, 9); g.fill(); const qg = g.createLinearGradient(bx, 0, bx + bw, 0); qg.addColorStop(0, "#fff0cf"); qg.addColorStop(0.44, "#f2c46a"); qg.addColorStop(0.62, "#e0a24a"); qg.addColorStop(0.8, "#8a5a2a"); qg.addColorStop(1, "#3a2a20"); g.fillStyle = qg; kmRR(bx + 3, cy - 107, bw - 6, 12, 6); g.fill();
+    g.strokeStyle = "#4a8a2a"; g.lineWidth = 3; g.strokeRect(bx + 3 + (bw - 6) * 0.53 / 1.25, cy - 109, (bw - 6) * 0.5 / 1.25, 16); g.fillStyle = "#5b3a22"; g.fillRect(bx + 3 + (bw - 6) * c / 1.25 - 2, cy - 114, 4, 26);
+    kmText(`${A.q.length} / ${st.n}번 뒤집기`, cx, cy - 136, 20, "#5b3a22"); kmBtn(cx, H - (L ? 36 : 56), 220, 56, "#fff1c8", "#f7b34d", "🍳 뒤집기", 22);
+  }
+}
+
+/* ---- v65: 🐾 the cat playground and 냥냥 체조, a cat workout for the two of you on one screen.
+   The left half is one keeper's, the right half the other's. Cues fall down both lanes; tap your half as a
+   cue reaches the line, and hold for the long stretch. When a cue is for both of you and you both hit it,
+   the cat does the move with you. One person can play with both thumbs too. ---- */
+var cxOn = false;
+const CX_SECS = 40;
+const CX_MOVES = { hop:"폴짝", stretch:"쭉 늘이기", roll:"데굴", paw:"꾹꾹" };
+const CX = { st:"", t:0, W:400, H:660, k:1, raf:0, last:0, cues:[], hold:[null, null], score:0, both:0, combo:0, pop:[], cat:null, move:null, mt:0 };
+const cxEl = document.createElement("div"); cxEl.id = "cxmini"; cxEl.innerHTML = '<canvas></canvas><button id="cx-x" class="xbtn" aria-label="닫기">✕</button>'; document.body.appendChild(cxEl);
+const cxCv = cxEl.querySelector("canvas"), cxG = cxCv.getContext("2d");
+document.getElementById("cx-x").addEventListener("click", ()=> cxClose());
+const cxPt = (e)=>{ const r = cxCv.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * CX.W, (e.clientY - r.top) / r.height * CX.H]; };
+const cxPtr = {};
+cxCv.addEventListener("pointerdown", e=>{ e.preventDefault(); try{ cxCv.setPointerCapture(e.pointerId); }catch(_){} const [x, y] = cxPt(e); const lane = x < CX.W / 2 ? 0 : 1; cxPtr[e.pointerId] = lane; cxDown(lane, x, y); });
+const cxUpE = (e)=>{ const lane = cxPtr[e.pointerId]; delete cxPtr[e.pointerId]; if(lane !== undefined) cxUp(lane); };
+cxCv.addEventListener("pointerup", cxUpE); cxCv.addEventListener("pointercancel", cxUpE);
+cxEl.addEventListener("pointerdown", e=> e.stopPropagation());
+function cxText(s, x, y, px, fill, line, al){ const g = cxG; g.font = `900 ${px}px "Jua","Nanum Gothic","Apple SD Gothic Neo","Malgun Gothic",sans-serif`; g.textAlign = al || "center"; g.textBaseline = "middle"; g.lineJoin = "round"; if(line){ g.strokeStyle = line; g.lineWidth = Math.max(4, px * 0.26); g.strokeText(s, x, y); } g.fillStyle = fill; g.fillText(s, x, y); }
+function cxRR(x, y, w, h, r){ const g = cxG; g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
+function cxSize(){
+  const w = window.innerWidth, h = window.innerHeight; CX.land = w > h * 1.05; CX.W = CX.land ? 720 : 400; CX.H = CX.land ? 470 : 660;
+  const k = Math.min((w - 12) / CX.W, (h - 12) / CX.H, 1.5), dpr = Math.min(window.devicePixelRatio || 1, 2);
+  cxCv.style.width = CX.W * k + "px"; cxCv.style.height = CX.H * k + "px"; cxCv.width = Math.round(CX.W * k * dpr); cxCv.height = Math.round(CX.H * k * dpr); CX.k = k * dpr;
+  CX.line = CX.H - (CX.land ? 70 : 110);
+}
+window.addEventListener("resize", ()=>{ if(cxOn) cxSize(); });
+// the friend cat who comes along: the nearest befriended cat, else the nearest cat at all
+function cxPickCat(){
+  const cats = animals.filter(a=> a && a.def && a.def.key === "cat" && a.pos);
+  const d = (a)=> Math.hypot(a.pos.x - playerState.pos.x, a.pos.z - playerState.pos.z);
+  const near = cats.filter(a=> d(a) < 16).sort((p, q)=> (q.befriended - p.befriended) || (d(p) - d(q)));
+  return near[0] || null;
+}
+function cxOpen(){
+  const cat = cxPickCat();
+  if(!cat){ toast("🐾 근처에 고양이가 있어야 같이 체조할 수 있어요"); return; }
+  CX.cat = cat; CX.fur = pick(typeof MINI_FUR !== "undefined" ? MINI_FUR : [["#f0a452", "#c9772c"]]);
+  CX.st = "intro"; CX.t = 0; CX.cues = []; CX.hold = [null, null]; CX.score = 0; CX.both = 0; CX.combo = 0; CX.pop = []; CX.res = null; CX.move = null; CX.hits = [0, 0]; CX.total = [0, 0];
+  cxOn = true; cxEl.style.display = "flex"; cxSize(); CX.last = performance.now(); audioWake();
+  cancelAnimationFrame(CX.raf); CX.raf = requestAnimationFrame(cxLoop);
+}
+function cxClose(){
+  if(!cxOn) return;
+  if(CX.st === "play") cxFinish();
+  else { cxOn = false; cxEl.style.display = "none"; cancelAnimationFrame(CX.raf); }
+}
+function cxPop(x, y, s, c){ CX.pop.push({ x, y, s, c, t:0 }); if(CX.pop.length > 8) CX.pop.shift(); }
+// a fixed, fair pattern: mostly cues for both, some for one side, a long stretch now and then; it speeds up a little
+function cxPlan(){
+  const out = []; let t = 2.0, i = 0;
+  while(t < CX_SECS - 2){
+    const sp = lerp(1.25, 0.8, t / CX_SECS), r = Math.random();
+    const mv = r < 0.12 ? "stretch" : pick(["hop", "hop", "paw", "roll"]);
+    const who = mv === "stretch" ? 2 : (Math.random() < 0.7 ? 2 : (i % 2));
+    const len = mv === "stretch" ? 1.4 : 0;
+    if(who === 2 || who === 0) out.push({ lane:0, at:t, len, mv, both: who === 2, hit:null, held:0 });
+    if(who === 2 || who === 1) out.push({ lane:1, at:t, len, mv, both: who === 2, hit:null, held:0 });
+    t += sp + len; i++;
+  }
+  return out;
+}
+const CX_WIN = 0.22, CX_FALL = 2.2;   // seconds of grace around the line, and how long a cue takes to fall
+function cxDown(lane){
+  if(CX.st === "intro"){ if(CX.t > 0.3){ CX.st = "play"; CX.t = 0; CX.cues = cxPlan(); sfx("get"); } return; }
+  if(CX.st === "end"){ if(CX.t > 0.9) cxClose(); return; }
+  if(CX.st !== "play") return;
+  const c = CX.cues.find(q=> q.lane === lane && q.hit === null && Math.abs(CX.t - q.at) < CX_WIN);
+  if(!c){ cxPop(lane ? CX.W * 0.75 : CX.W * 0.25, CX.line - 40, "앗, 일러요", "#a0703a"); CX.combo = 0; return; }
+  const e = Math.abs(CX.t - c.at);
+  if(c.len){ CX.hold[lane] = c; c.hit = "hold"; c.q0 = e < 0.1 ? 1 : 0.7; sfx("pick"); return; }
+  c.hit = e < 0.09 ? 1 : 0.7; cxScore(c);
+}
+function cxUp(lane){ const c = CX.hold[lane]; if(!c) return; CX.hold[lane] = null; const done = clamp((CX.t - c.at) / c.len, 0, 1); c.hit = done > 0.85 ? c.q0 : (done > 0.5 ? 0.5 : 0.2); cxScore(c); }
+function cxScore(c){
+  CX.hits[c.lane] += c.hit; CX.score += c.hit; CX.combo++;
+  const x = c.lane ? CX.W * 0.75 : CX.W * 0.25;
+  cxPop(x, CX.line - 46, c.hit >= 1 ? "딱!" : (c.hit >= 0.7 ? "좋아요" : "아깝다"), c.hit >= 0.7 ? "#6a9a3a" : "#a0703a");
+  sfx(c.hit >= 0.7 ? "pick" : "pop");
+  if(c.both){ const o = CX.cues.find(q=> q !== c && q.both && Math.abs(q.at - c.at) < 0.01 && q.lane !== c.lane);
+    if(o && typeof o.hit === "number" && o.hit >= 0.7 && c.hit >= 0.7){ CX.both++; CX.score += 0.6; CX.move = c.mv; CX.mt = 0; cxPop(CX.W / 2, CX.H * 0.42, `둘이 같이 ${CX_MOVES[c.mv]}!`, "#d8534a"); sfx("get"); } }
+  else if(c.hit >= 0.7){ CX.move = c.mv; CX.mt = 0; }
+}
+function cxFinish(){
+  if(CX.res) return;
+  const n = CX.cues.length || 1; CX.cues.forEach(c=>{ if(c.hit === null || c.hit === "hold"){ if(c.hit === "hold"){ c.hit = 0.3; } else c.hit = 0; } });
+  const ratio = clamp(CX.score / (n + CX.cues.filter(c=> c.both).length * 0.3), 0, 1), stars = ratio >= 0.75 ? 3 : (ratio >= 0.5 ? 2 : 1);
+  const a = CX.cat, before = a ? a.friendship : 0;
+  if(a){ a.friendship = clamp(a.friendship + (a.befriended ? 2 : 6) * stars, 0, 100); if(!a.befriended && a.friendship >= 100){ a.befriended = true; toast(`${a.def.emoji} ${a.def.name}${josaWaGwa(a.def.name)} 친구가 되었어요!`); } a._hop = 1; }
+  ex.cxbest = Math.max(ex.cxbest | 0, stars); ex.cxdays = ex.cxdays || {}; ex.cxdays[dayKey()] = (ex.cxdays[dayKey()] | 0) + 1;
+  CX.res = { stars, both: CX.both, up: a ? Math.round(a.friendship - before) : 0 }; CX.st = "end"; CX.t = 0;
+  gainXp(2 + stars * 2); saveEx(); save(); sfx("level");
+}
+function cxLoop(now){ if(!cxOn) return; CX.raf = requestAnimationFrame(cxLoop); const dt = Math.min(0.05, (now - CX.last) / 1000); CX.last = now; cxStep(dt); cxDraw(); }
+function cxStep(dt){
+  CX.t += dt; CX.mt += dt; CX.pop.forEach(p=> p.t += dt); CX.pop = CX.pop.filter(p=> p.t < 1);
+  if(CX.st !== "play") return;
+  CX.cues.forEach(c=>{ if(c.hit === null && CX.t - c.at > CX_WIN){ c.hit = 0; CX.combo = 0; cxPop(c.lane ? CX.W * 0.75 : CX.W * 0.25, CX.line - 46, "놓쳤어요", "#8a7a6a"); }
+    if(c.hit === "hold" && CX.t > c.at + c.len + 0.25){ CX.hold[c.lane] = null; c.hit = c.q0; cxScore(c); } });
+  if(CX.t >= CX_SECS) cxFinish();
+}
+const CX_ICO = { hop:"⬆️", stretch:"↕️", roll:"🔄", paw:"🐾" };
+function cxCat(x, y, s){
+  const g = cxG, [c1, c2] = CX.fur, mv = CX.move, u = clamp(CX.mt / 0.6, 0, 1), up = mv === "hop" ? Math.sin(u * Math.PI) * 60 : 0, sq = mv === "stretch" ? 1 + Math.sin(u * Math.PI) * 0.35 : 1, rot = mv === "roll" ? u * Math.PI * 2 : 0;
+  g.save(); g.translate(x, y - up); g.rotate(rot); g.scale(s / sq, s * sq);
+  g.fillStyle = "rgba(0,0,0,.12)"; if(!mv || u >= 1){ g.beginPath(); g.ellipse(0, 48, 52, 10, 0, 0, 7); g.fill(); }
+  g.strokeStyle = "#5b3a22"; g.lineWidth = 4;
+  g.fillStyle = c1; g.beginPath(); g.ellipse(0, 18, 44, 34, 0, 0, 7); g.fill(); g.stroke();
+  g.beginPath(); g.moveTo(40, 22); g.quadraticCurveTo(74, 10 + Math.sin(CX.t * 6) * 10, 66, -24); g.lineWidth = 11; g.strokeStyle = "#5b3a22"; g.stroke(); g.lineWidth = 6; g.strokeStyle = c1; g.stroke(); g.lineWidth = 4; g.strokeStyle = "#5b3a22";
+  g.beginPath(); g.arc(0, -26, 32, 0, 7); g.fill(); g.stroke();
+  [[-1], [1]].forEach(([s_])=>{ g.beginPath(); g.moveTo(s_ * 28, -38); g.lineTo(s_ * 22, -66); g.lineTo(s_ * 6, -50); g.closePath(); g.fill(); g.stroke(); g.fillStyle = "#f6b9c4"; g.beginPath(); g.moveTo(s_ * 22, -42); g.lineTo(s_ * 20, -58); g.lineTo(s_ * 12, -48); g.fill(); g.fillStyle = c1; });
+  g.fillStyle = c2; g.beginPath(); g.ellipse(0, 22, 22, 18, 0, 0, 7); g.fill();
+  const happy = mv && u < 1; g.fillStyle = "#3a2a20"; if(happy){ g.lineWidth = 3.5; [-12, 12].forEach(ex_=>{ g.beginPath(); g.arc(ex_, -26, 6, Math.PI * 1.1, Math.PI * 1.9); g.stroke(); }); } else { [-12, 12].forEach(ex_=>{ g.beginPath(); g.ellipse(ex_, -26, 4.5, 6, 0, 0, 7); g.fill(); }); }
+  g.fillStyle = "#f08a9a"; g.beginPath(); g.moveTo(-4, -16); g.lineTo(4, -16); g.lineTo(0, -12); g.fill();
+  g.fillStyle = "rgba(246,160,170,.55)"; [-20, 20].forEach(bx=>{ g.beginPath(); g.ellipse(bx, -14, 6, 4, 0, 0, 7); g.fill(); });
+  if(mv === "paw" && u < 1){ g.fillStyle = c1; [-1, 1].forEach(s_=>{ g.beginPath(); g.ellipse(s_ * 18, 46 - Math.abs(Math.sin(u * Math.PI * 3)) * 10, 10, 8, 0, 0, 7); g.fill(); g.stroke(); }); }
+  g.restore();
+}
+function cxDraw(){
+  const g = cxG, W = CX.W, H = CX.H, L = CX.land; g.setTransform(CX.k, 0, 0, CX.k, 0, 0);
+  let q = g.createLinearGradient(0, 0, 0, H); q.addColorStop(0, "#fde7ef"); q.addColorStop(1, "#fff6e6"); g.fillStyle = q; g.fillRect(0, 0, W, H);
+  // the two halves: each keeper's colour
+  g.fillStyle = "rgba(127,196,170,.16)"; g.fillRect(0, 0, W / 2, H); g.fillStyle = "rgba(204,184,232,.2)"; g.fillRect(W / 2, 0, W / 2, H);
+  g.strokeStyle = "rgba(91,58,34,.25)"; g.setLineDash([8, 8]); g.lineWidth = 3; g.beginPath(); g.moveTo(W / 2, 40); g.lineTo(W / 2, H); g.stroke(); g.setLineDash([]);
+  const na = (typeof PERSON_NAMES !== "undefined" && PERSON_NAMES.a) || "미르", nb = (typeof PERSON_NAMES !== "undefined" && PERSON_NAMES.b) || "난초";
+  cxText(na, W * 0.25, 26, 20, "#fff", "#4f9a84"); cxText(nb, W * 0.75, 26, 20, "#fff", "#9a7ac4");
+  // the mat and the cat in the middle
+  g.fillStyle = "#ffd3e2"; cxRR(W / 2 - 110, H * (L ? 0.4 : 0.36) + 40, 220, 30, 14); g.fill(); g.strokeStyle = "#5b3a22"; g.lineWidth = 3; g.stroke();
+  cxCat(W / 2, H * (L ? 0.4 : 0.36), L ? 0.9 : 1.0);
+  if(CX.cat) cxText(`${CX.cat.def.emoji || "🐈"} ${CX.cat.def.name}`, W / 2, H * (L ? 0.4 : 0.36) + 92, 16, "#5b3a22");
+  // lanes, the hit line and the falling cues
+  const lineY = CX.line, top = L ? 70 : 90, speed = (lineY - top) / CX_FALL;
+  [0, 1].forEach(l=>{ const x = l ? W * 0.75 : W * 0.25; g.fillStyle = "#5b3a22"; cxRR(x - 52, lineY - 6, 104, 12, 6); g.fill(); g.fillStyle = CX.hold[l] ? "#ffd24a" : "#fff"; cxRR(x - 49, lineY - 3, 98, 6, 3); g.fill(); });
+  if(CX.st === "play") CX.cues.forEach(c=>{ const x = c.lane ? W * 0.75 : W * 0.25, y = lineY - (c.at - CX.t) * speed; if(y < top - 30 || (typeof c.hit === "number" && CX.t - c.at > 0.3)) return;
+    if(c.len){ const y2 = y - c.len * speed; g.fillStyle = c.both ? "rgba(255,180,80,.5)" : "rgba(160,200,240,.5)"; cxRR(x - 16, y2, 32, y - y2, 16); g.fill(); }
+    g.fillStyle = typeof c.hit === "number" ? "#d9d0c0" : (c.both ? "#ffb04a" : "#8fc6ee"); g.beginPath(); g.arc(x, y, 26, 0, 7); g.fill(); g.strokeStyle = "#5b3a22"; g.lineWidth = 3.5; g.stroke(); cxText(CX_ICO[c.mv], x, y + 1, 24, "#000");
+    if(c.both){ g.strokeStyle = "rgba(216,83,74,.35)"; g.lineWidth = 3; g.setLineDash([4, 6]); g.beginPath(); g.moveTo(W * 0.25 + 28, y); g.lineTo(W * 0.75 - 28, y); g.stroke(); g.setLineDash([]); } });
+  const left = Math.max(0, Math.ceil(CX_SECS - (CX.st === "play" ? CX.t : 0)));
+  if(CX.st === "play"){ cxText(`⏰ ${left}`, 14, H - 20, 18, "#fff", "#5b3a22", "left"); cxText(`둘이 같이 ${CX.both}`, W - 14, H - 20, 18, "#fff", "#d8534a", "right"); cxText(L ? "내 쪽 화면을 눌러요 · 긴 건 꾹" : "내 쪽을 눌러요 · 긴 건 꾹", W / 2, H - 20, 15, "#7a5638"); }
+  CX.pop.forEach(p=>{ g.globalAlpha = 1 - Math.max(0, p.t - 0.6) / 0.4; cxText(p.s, clamp(p.x, 80, W - 80), p.y - p.t * 34, 22, "#fff", p.c); g.globalAlpha = 1; });
+  if(CX.st === "intro" || CX.st === "end"){
+    g.fillStyle = "rgba(60,35,15,.45)"; g.fillRect(0, 0, W, H); const cw = L ? 540 : 350, ch = L ? 330 : 420, cx = W / 2, y = H / 2 - ch / 2;
+    g.fillStyle = "#5b3a22"; cxRR(cx - cw / 2, y + 7, cw, ch, 28); g.fill(); g.fillStyle = "#fff8ea"; cxRR(cx - cw / 2, y, cw, ch, 28); g.fill(); g.strokeStyle = "#5b3a22"; g.lineWidth = 4; g.stroke();
+    if(CX.st === "intro"){ cxText("🐾 냥냥 체조", cx, y + 36, 28, "#fff", "#d8534a");
+      [`왼쪽은 ${na}, 오른쪽은 ${nb} 자리예요`, "공이 선에 닿을 때 내 쪽을 눌러요", "길쭉한 건 끝까지 꾹 누르고 있어요", "🟠 주황 공은 둘이 같이! 함께 맞히면", `${CX.cat ? CX.cat.def.name : "고양이"}${CX.cat ? josaIGa(CX.cat.def.name) : "가"} 같이 움직여요`, "혼자라면 양손으로 해도 돼요"].forEach((s, i)=> cxText(s, cx, y + 86 + i * 34, 17, "#5b3a22"));
+      g.fillStyle = "#5b3a22"; cxRR(cx - 100, y + ch - 56, 200, 48, 18); g.fill(); g.fillStyle = "#ffd27a"; cxRR(cx - 100, y + ch - 60, 200, 48, 18); g.fill(); g.strokeStyle = "#5b3a22"; g.stroke(); cxText("눌러서 시작", cx, y + ch - 36, 20, "#5b3a22"); }
+    else { const R = CX.res; cxText(R.stars === 3 ? "환상의 짝꿍!" : (R.stars === 2 ? "잘 맞았어요" : "같이 움직였어요"), cx, y + 42, 26, "#fff", "#d8534a");
+      cxText("★".repeat(R.stars) + "☆".repeat(3 - R.stars), cx, y + 100, 46, "#ffc93a", "#5b3a22");
+      cxText(`둘이 같이 맞힌 동작 ${R.both}번`, cx, y + 156, 19, "#5b3a22");
+      cxText(CX.cat ? `${CX.cat.def.name}${josaWaGwa(CX.cat.def.name)} 더 친해졌어요 (+${R.up})` : "", cx, y + 192, 18, "#5b3a22");
+      cxText("눌러서 닫아요", cx, y + ch - 34, 15, "#7a5638"); }
+  }
+}
+
+/* ---- v66: ⛏️ the mine entrance and the floors below. Each floor is a dark grid of rock: dig out from the
+   foot of the ladder, one tile next to what you can already see, while the lantern lasts. Somewhere is the
+   ladder down. Find it and the floor counts as yours: next time you can start from the deepest floor you
+   reached. What you dig up you keep even when the lantern runs out and you climb back up. ---- */
+var mnOn = false;
+const MN_START = { food:2, wood:1 };   // a lunch box and a torch for every trip down
+const MN_NOTES = [
+  "…밭을 지키는 일은 잠들지 않는 일이 아니라, 잠든 것들 곁에 오래 앉아 있는 일이다.",
+  "…난초는 서두르면 시든다. 그래서 파수꾼은 기다리는 법부터 배웠다.",
+  "…고양이들은 이 굴의 길을 안다. 길을 잃으면 수염이 가리키는 쪽으로.",
+  "…용은 불을 뿜지 않았다. 다만 추운 밤, 밭 위에 오래 엎드려 있었다.",
+  "…가장 깊은 곳에도 뿌리가 내려와 있다. 위에서 누군가 아직 물을 주고 있다는 뜻이다.",
+];
+const MN = { st:"", t:0, W:400, H:660, k:1, raf:0, last:0, pop:[] };
+const mnEl = document.createElement("div"); mnEl.id = "mnmini"; mnEl.innerHTML = '<canvas></canvas><button id="mn-x" class="xbtn" aria-label="닫기">✕</button>'; document.body.appendChild(mnEl);
+const mnCv = mnEl.querySelector("canvas"), mnG = mnCv.getContext("2d");
+document.getElementById("mn-x").addEventListener("click", ()=> mnClose());
+mnCv.addEventListener("pointerdown", e=>{ e.preventDefault(); const r = mnCv.getBoundingClientRect(); mnTap((e.clientX - r.left) / r.width * MN.W, (e.clientY - r.top) / r.height * MN.H); });
+mnEl.addEventListener("pointerdown", e=> e.stopPropagation());
+function mnText(s, x, y, px, fill, line, al){ const g = mnG; g.font = `900 ${px}px "Jua","Nanum Gothic","Apple SD Gothic Neo","Malgun Gothic",sans-serif`; g.textAlign = al || "center"; g.textBaseline = "middle"; g.lineJoin = "round"; if(line){ g.strokeStyle = line; g.lineWidth = Math.max(4, px * 0.26); g.strokeText(s, x, y); } g.fillStyle = fill; g.fillText(s, x, y); }
+function mnRR(x, y, w, h, r){ const g = mnG; g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
+function mnData(){ ex.mine = ex.mine && typeof ex.mine === "object" ? ex.mine : {}; const m = ex.mine; m.deep = Math.max(1, m.deep | 0); m.notes = Array.isArray(m.notes) ? m.notes : []; return m; }
+function mnSize(){
+  const w = window.innerWidth, h = window.innerHeight; MN.land = w > h * 1.05; MN.W = MN.land ? 720 : 400; MN.H = MN.land ? 470 : 660;
+  const k = Math.min((w - 12) / MN.W, (h - 12) / MN.H, 1.5), dpr = Math.min(window.devicePixelRatio || 1, 2);
+  mnCv.style.width = MN.W * k + "px"; mnCv.style.height = MN.H * k + "px"; mnCv.width = Math.round(MN.W * k * dpr); mnCv.height = Math.round(MN.H * k * dpr); MN.k = k * dpr;
+}
+window.addEventListener("resize", ()=>{ if(mnOn){ mnSize(); } });
+function mnOpen(floor){
+  if(!canPay(MN_START)){ toast(`도시락과 횃불이 있어야 내려가요 (${costText(MN_START)})`); return; }
+  MN.st = "intro"; MN.t = 0; MN.floor = floor; MN.startFloor = floor; MN.loot = {}; MN.cleared = 0; MN.pop = []; MN.res = null; MN.noteNew = null;
+  mnOn = true; mnEl.style.display = "flex"; mnSize(); MN.last = performance.now(); audioWake();
+  cancelAnimationFrame(MN.raf); MN.raf = requestAnimationFrame(mnLoop);
+}
+// a new floor: the grid stays the same size on any screen (so a floor reads the same), the ladder is far from the start
+function mnGen(){
+  const F = MN.floor, cols = 6, rows = 7, r = mulberry32((Date.now() & 0xffffff) ^ (F * 2654435761));
+  const cells = []; for(let y=0;y<rows;y++) for(let x=0;x<cols;x++) cells.push({ x, y, open:false, hard: r() < Math.min(0.45, 0.12 + F * 0.03) ? 2 : 1, hit:0, it:null });
+  const at = (x, y)=> cells[y * cols + x];
+  const sx = 2 + (r() < 0.5 ? 1 : 0), sy = rows - 1; at(sx, sy).open = true; at(sx, sy).hard = 0; at(sx, sy).it = "up";
+  let lad; do { lad = at((r() * cols) | 0, (r() * 3) | 0); } while(Math.abs(lad.x - sx) + Math.abs(lad.y - sy) < 5);
+  lad.it = "down";
+  const deep = F >= 6, ores = F < 3 ? ["stone", "stone", "coal"] : (F < 6 ? ["stone", "coal", "iron", "copper"] : ["coal", "iron", "copper", "copper", "crystal"]);
+  cells.forEach(c=>{ if(c.it) return; const q = r();
+    if(q < 0.3) c.it = pick(ores); else if(q < 0.38) c.it = "mush"; else if(q < 0.38 + Math.max(0.05, 0.12 - F * 0.008)) c.it = "oil"; else if(q < 0.5 + Math.min(0.08, F * 0.01)) c.it = "drip"; });
+  if(F % 5 === 0){ const free = cells.filter(c=> !c.it && !c.open); if(free.length) pick(free).it = "note"; }
+  MN.cols = cols; MN.rows = rows; MN.cells = cells; MN.light = Math.max(14, 20 - Math.floor(F / 2)); MN.lightMax = MN.light; MN.found = false;
+}
+function mnGrid(){ const L = MN.land, cs = L ? 54 : 58, gw = MN.cols * cs, gh = MN.rows * cs, x0 = L ? 40 : (MN.W - gw) / 2, y0 = L ? 64 : 120; return { cs, x0, y0, gw, gh }; }
+function mnCanDig(c){ if(c.open) return false; return [[1,0],[-1,0],[0,1],[0,-1]].some(([dx, dy])=>{ const n = MN.cells.find(q=> q.x === c.x + dx && q.y === c.y + dy); return n && n.open; }); }
+const MN_ITEM = { stone:["🪨", "돌"], coal:["⚫", "석탄"], iron:["🟤", "철광석"], copper:["🟠", "구리 광석"], crystal:["💎", "수정"], mush:["🍄", "버섯"], oil:["🫙", "등불 기름"], drip:["💧", "물방울"], down:["🪜", "사다리"], up:["⬆️", "올라가는 길"], note:["📜", "오래된 쪽지"] };
+function mnTap(x, y){
+  const st = MN.st;
+  if(st === "intro"){ if(MN.t > 0.3){ if(!canPay(MN_START)){ mnClose(); return; } pay(MN_START); updateResBar(); save(); mnGen(); MN.st = "play"; MN.t = 0; sfx("get"); } return; }
+  if(st === "end"){ if(MN.t > 0.8) mnClose(); return; }
+  if(st === "found"){ // the ladder: go down one more floor, or climb back up with what you have
+    const L = MN.land, bx = L ? MN.W - 150 : MN.W / 2, by1 = L ? 260 : MN.H - 120, by2 = L ? 340 : MN.H - 52;
+    if(Math.abs(y - by1) < 32 && Math.abs(x - bx) < 120){ MN.floor++; mnGen(); MN.st = "play"; MN.t = 0; sfx("get"); return; }
+    if(Math.abs(y - by2) < 32 && Math.abs(x - bx) < 120){ mnEnd(true); return; }
+    return; }
+  if(st !== "play") return;
+  const G = mnGrid(), cx = Math.floor((x - G.x0) / G.cs), cy = Math.floor((y - G.y0) / G.cs);
+  if(cx < 0 || cy < 0 || cx >= MN.cols || cy >= MN.rows) { // the climb-up button
+    const L = MN.land, bx = L ? MN.W - 150 : MN.W / 2, by = L ? 380 : MN.H - 40; if(Math.abs(x - bx) < 110 && Math.abs(y - by) < 26) mnEnd(false); return; }
+  const c = MN.cells[cy * MN.cols + cx];
+  if(c.open){ if(c.it === "down"){ MN.st = "found"; MN.t = 0; } return; }
+  if(!mnCanDig(c)){ mnPop(x, y, "보이는 곳 옆부터 파요", "#a0703a"); return; }
+  if(MN.light <= 0) return;
+  c.hit++; sfx("stone"); buzz(12); MN.shake = { c, t:0.25 };
+  if(c.hit < c.hard){ mnPop(x, y, "단단해요, 한 번 더", "#a0703a"); return; }
+  c.open = true; MN.light--;
+  const it = c.it, px = G.x0 + (c.x + 0.5) * G.cs, py = G.y0 + (c.y + 0.5) * G.cs;
+  if(it && ORES[it] || it === "stone"){ MN.loot[it] = (MN.loot[it] | 0) + (it === "stone" ? 2 : 1); mnPop(px, py, `${MN_ITEM[it][0]} +${it === "stone" ? 2 : 1}`, "#6a9a3a"); }
+  else if(it === "mush"){ MN.loot.food = (MN.loot.food | 0) + 1; mnPop(px, py, "🍄 +1", "#6a9a3a"); }
+  else if(it === "oil"){ MN.light += 4; mnPop(px, py, "🫙 등불 +4", "#d89a2a"); }
+  else if(it === "drip"){ MN.light = Math.max(0, MN.light - 2); mnPop(px, py, "💧 등불이 흔들려요 -2", "#5a7aa0"); }
+  else if(it === "note"){ const m = mnData(), id = Math.floor(MN.floor / 5) - 1; if(id >= 0 && id < MN_NOTES.length && !m.notes.includes(id)){ m.notes.push(id); MN.noteNew = id; } mnPop(px, py, "📜 쪽지를 주웠어요", "#8a5a2a"); }
+  else if(it === "down"){ MN.found = true; mnPop(px, py, "🪜 사다리다!", "#d8534a"); sfx("level"); setTimeout(()=>{ if(MN.st === "play"){ MN.st = "found"; MN.t = 0; } }, 500); }
+  if(MN.light <= 0 && !MN.found && MN.st === "play") setTimeout(()=>{ if(MN.st === "play") mnEnd(false); }, 700);
+}
+function mnPop(x, y, s, c){ MN.pop.push({ x, y, s, c, t:0 }); if(MN.pop.length > 6) MN.pop.shift(); }
+// back up the ladder: keep the haul; a floor whose ladder you found counts as reached
+function mnEnd(foundOne){
+  if(MN.res) return;
+  const m = mnData(); const reached = MN.st === "found" || foundOne ? MN.floor + 1 : MN.floor;
+  const before = m.deep; m.deep = Math.max(m.deep, reached); m.runs = (m.runs | 0) + 1;
+  const got = {}, ob = oreBag();
+  let left = 0;
+  Object.keys(MN.loot).forEach(k=>{ const n = MN.loot[k]; if(k === "stone" || k === "food"){ const g = Math.max(0, gainRes(k, n) | 0); if(g > 0) got[k] = g; left += n - g; } else { ob[k] = (ob[k] | 0) + n; got[k] = n; } });
+  if(left > 0) setTimeout(()=> toast(`🎒 가방이 가득 차서 돌·버섯 ${left}개는 굴에 두고 왔어요`), 400);
+  const floors = Math.max(0, reached - MN.startFloor);
+  MN.res = { got, deep: m.deep, nu: m.deep > before, floors }; MN.st = "end"; MN.t = 0;
+  gainXp(1 + floors * 3 + Math.floor(MN.floor / 2)); addWork && addWork(1); saveEx(); save(); updateResBar(); sfx(floors ? "level" : "get");
+}
+function mnClose(){
+  if(!mnOn) return;
+  if(MN.st === "play" || MN.st === "found") mnEnd(false);
+  else { mnOn = false; mnEl.style.display = "none"; cancelAnimationFrame(MN.raf); if(farmPanelOpen) renderFarmPanel(); }
+}
+function mnLoop(now){ if(!mnOn) return; MN.raf = requestAnimationFrame(mnLoop); const dt = Math.min(0.05, (now - MN.last) / 1000); MN.last = now; MN.t += dt; MN.pop.forEach(p=> p.t += dt); MN.pop = MN.pop.filter(p=> p.t < 1.1); if(MN.shake){ MN.shake.t -= dt; if(MN.shake.t <= 0) MN.shake = null; } mnDraw(); }
+function mnDraw(){
+  const g = mnG, W = MN.W, H = MN.H, L = MN.land; g.setTransform(MN.k, 0, 0, MN.k, 0, 0);
+  let q = g.createLinearGradient(0, 0, 0, H); q.addColorStop(0, "#3a2c26"); q.addColorStop(1, "#1f1714"); g.fillStyle = q; g.fillRect(0, 0, W, H);
+  mnText(`⛏️ 지하 ${MN.floor}층`, 16, 28, 24, "#ffe6b0", "#1f1714", "left");
+  if(MN.st === "play" || MN.st === "found"){
+    const G = mnGrid(), lr = MN.light / MN.lightMax;
+    // the lantern meter
+    const mx = L ? W - 270 : 186, my = L ? 20 : 20; mnText("🏮", mx - 18, my + 8, 20, "#fff"); g.fillStyle = "#120d0b"; mnRR(mx, my, L ? 220 : 150, 16, 8); g.fill(); g.fillStyle = lr > 0.35 ? "#ffc04a" : "#ff7a4a"; mnRR(mx + 2, my + 2, Math.max(0, (L ? 216 : 146) * Math.min(1, lr)), 12, 6); g.fill(); mnText(`${MN.light}`, mx + (L ? 232 : 158), my + 8, 16, "#ffe6b0", null, "left");
+    if(!L) mnText("보이는 곳 옆 바위를 눌러 파요 · 단단한 건 두 번", W / 2, 72, 14, "#d9c4a8"); else mnText("보이는 곳 옆 바위를 눌러 파요 · 단단한 건 두 번", 40 + G.gw / 2, 50, 14, "#d9c4a8");
+    MN.cells.forEach(c=>{ const x = G.x0 + c.x * G.cs, y = G.y0 + c.y * G.cs, s = G.cs - 4, o = MN.shake && MN.shake.c === c ? Math.sin(MN.shake.t * 80) * 3 : 0;
+      if(c.open){ g.fillStyle = "#5a463c"; mnRR(x + 2, y + 2, s, s, 8); g.fill(); if(c.it){ const [ico] = MN_ITEM[c.it]; g.globalAlpha = (c.it === "down" || c.it === "up" || c.it === "note") ? 1 : 0.45; mnText(ico, x + G.cs / 2, y + G.cs / 2 + 1, G.cs * 0.5, "#fff"); g.globalAlpha = 1; } }
+      else { const dig = mnCanDig(c); g.fillStyle = dig ? (c.hard > 1 ? "#7a6a60" : "#8e7c6e") : "#2a201c"; mnRR(x + 2 + o, y + 2, s, s, 8); g.fill();
+        if(dig){ g.strokeStyle = "#c9a77a"; g.lineWidth = 2; g.stroke(); if(c.hard > 1){ g.strokeStyle = "#4a3a32"; g.lineWidth = 2.5; g.beginPath(); g.moveTo(x + 14 + o, y + 18); g.lineTo(x + s / 2 + o, y + s / 2); g.lineTo(x + s - 10 + o, y + 22); g.stroke(); if(c.hit) { g.beginPath(); g.moveTo(x + s / 2 + o, y + s / 2); g.lineTo(x + s / 2 - 6 + o, y + s - 8); g.stroke(); } } } } });
+    // the lantern's glow around what you can see
+    const lb = L ? W - 150 : W / 2, ly = L ? 380 : H - 40;
+    g.fillStyle = "#5b3a22"; mnRR(lb - 110, ly - 22 + 4, 220, 44, 18); g.fill(); g.fillStyle = "#e9d6b4"; mnRR(lb - 110, ly - 22, 220, 44, 18); g.fill(); mnText("⬆️ 그만 올라가기", lb, ly, 18, "#5b3a22");
+    const lootTxt = Object.keys(MN.loot).map(k=> (MN_ITEM[k] ? MN_ITEM[k][0] : (k === "food" ? "🍄" : "")) + MN.loot[k]).join(" ");
+    mnText(lootTxt ? "가방: " + lootTxt : "가방: 아직 비어 있어요", L ? W - 150 : W / 2, L ? 150 : H - 84, 15, "#ffe6b0");
+    if(L){ mnText(`깊이 기록 ${mnData().deep}층`, W - 150, 110, 15, "#d9c4a8"); }
+  }
+  if(MN.st === "found"){
+    g.fillStyle = "rgba(10,6,4,.55)"; g.fillRect(0, 0, W, H); const L2 = MN.land, bx = L2 ? W - 150 : W / 2;
+    mnText("🪜 사다리를 찾았어요!", L2 ? W / 2 : W / 2, L2 ? 120 : H / 2 - 60, 26, "#fff", "#d8534a");
+    mnText(`지하 ${MN.floor}층은 이제 다녀온 층이에요`, L2 ? W / 2 : W / 2, L2 ? 160 : H / 2 - 20, 16, "#ffe6b0");
+    const b1 = L2 ? 260 : H - 120, b2 = L2 ? 340 : H - 52;
+    g.fillStyle = "#5b3a22"; mnRR(bx - 120, b1 - 26 + 4, 240, 52, 18); g.fill(); g.fillStyle = "#ffd27a"; mnRR(bx - 120, b1 - 26, 240, 52, 18); g.fill(); mnText(`⬇️ ${MN.floor + 1}층으로 내려가기`, bx, b1, 19, "#5b3a22");
+    g.fillStyle = "#5b3a22"; mnRR(bx - 120, b2 - 26 + 4, 240, 52, 18); g.fill(); g.fillStyle = "#e9d6b4"; mnRR(bx - 120, b2 - 26, 240, 52, 18); g.fill(); mnText("⬆️ 가진 것 들고 올라가기", bx, b2, 18, "#5b3a22");
+  }
+  MN.pop.forEach(p=>{ g.globalAlpha = 1 - Math.max(0, p.t - 0.7) / 0.4; mnText(p.s, clamp(p.x, 90, W - 90), p.y - p.t * 30, 18, "#fff", p.c); g.globalAlpha = 1; });
+  if(MN.st === "intro" || MN.st === "end"){
+    g.fillStyle = "rgba(10,6,4,.5)"; g.fillRect(0, 0, W, H); const cw = L ? 540 : 350, ch = L ? 340 : 440, cx = W / 2, y = H / 2 - ch / 2;
+    g.fillStyle = "#120d0b"; mnRR(cx - cw / 2, y + 7, cw, ch, 28); g.fill(); g.fillStyle = "#fff4e0"; mnRR(cx - cw / 2, y, cw, ch, 28); g.fill(); g.strokeStyle = "#5b3a22"; g.lineWidth = 4; g.stroke();
+    if(MN.st === "intro"){ mnText(`⛏️ 지하 ${MN.floor}층으로`, cx, y + 36, 26, "#fff", "#8a5a2a");
+      ["보이는 곳 바로 옆 바위만 팔 수 있어요", "한 칸 팔 때마다 🏮 등불이 줄어요", "🫙 기름은 등불을 채워 주고, 💧 물방울은 흔들어요", "어딘가 숨은 🪜 사다리를 찾으면 그 층은 내 층이 돼요", "등불이 다 되면 캔 것을 들고 올라와요"].forEach((s, i)=> mnText(s, cx, y + 84 + i * 32, L ? 16 : 13.5, "#5b3a22"));
+      mnText(`들고 가는 것 ${costText(MN_START)} (도시락과 횃불)`, cx, y + ch - 96, 15, "#7a5638");
+      g.fillStyle = "#5b3a22"; mnRR(cx - 100, y + ch - 64 + 4, 200, 48, 18); g.fill(); g.fillStyle = "#ffd27a"; mnRR(cx - 100, y + ch - 64, 200, 48, 18); g.fill(); mnText(canPay(MN_START) ? "내려가기" : "준비물이 모자라요", cx, y + ch - 40, 20, "#5b3a22"); }
+    else { const R = MN.res; mnText(R.floors ? `${R.floors}층 더 내려갔어요!` : "무사히 올라왔어요", cx, y + 40, 26, "#fff", "#8a5a2a");
+      mnText(`깊이 기록: 지하 ${R.deep}층까지${R.nu ? " · 새 기록" : ""}`, cx, y + 92, 18, "#5b3a22");
+      const t = Object.keys(R.got).map(k=> (k === "food" ? "🍄" : (MN_ITEM[k] ? MN_ITEM[k][0] : "")) + R.got[k]).join("  "); mnText(t || "캔 것은 없어요", cx, y + 138, 22, "#5b3a22");
+      if(MN.noteNew !== null && MN.noteNew !== undefined){ const s = MN_NOTES[MN.noteNew]; mnText("📜 오래된 파수꾼의 쪽지", cx, y + 188, 17, "#8a5a2a"); const half = Math.ceil(s.length / 2), sp = s.lastIndexOf(" ", half); mnText(s.slice(0, sp), cx, y + 220, 14, "#5b3a22"); mnText(s.slice(sp + 1), cx, y + 244, 14, "#5b3a22"); }
+      mnText("다음엔 다녀온 가장 깊은 층부터 내려갈 수 있어요", cx, y + ch - 66, 14, "#7a5638"); mnText("눌러서 닫아요", cx, y + ch - 36, 15, "#7a5638"); }
+  }
+}
+
+/* ---- 🐾 v67 cat requests: once a cat is a friend, it asks the two of them for small things, one a day.
+   Each cat has five requests in a row. Every one they finish opens one line of that cat's own story,
+   and after the fifth the cat brings them a little bell. Nothing runs out: an unfinished request simply
+   waits for the next day. Tables use var so the load-time call from onNewDay never hits a dead zone. ---- */
+var CQ_STORY = {
+  shy:    ["처음 본 날, 사실 덤불 뒤에서 한참 너희를 봤어.", "발소리가 무섭지 않은 사람은 너희가 처음이야.", "비 오는 밤엔 처마 밑이 제일 따뜻하다는 걸 알게 됐어.", "난초밭에 달이 뜨면, 나도 같이 지키고 있어.", "이젠 숨지 않아도 돼. 여기가 내 집이니까."],
+  foodie: ["배고픈 고양이는 마을을 고르지 않아. 근데 난 여길 골랐어.", "너희가 굽는 냄새는 저 언덕 너머까지 나.", "제일 맛있는 건, 같이 먹는 거라는 걸 배웠어.", "밤에 난초밭을 도는 건 쥐를 쫓으려는 거야. 반쯤은.", "오늘은 내가 너희한테 뭘 줄 차례야."],
+  playful:["나뭇잎이 떨어지면 일단 잡고 봐. 그게 내 일이야.", "너희가 넘어질 때 웃은 거, 미안. 근데 재밌었어.", "같이 뛰면 언덕이 반으로 짧아져.", "반딧불이는 못 잡았지만, 난초밭까지 길을 알려 줬어.", "내일도 놀아 줄 거지? 약속한 거야."],
+  sleepy: ["햇볕이 제일 오래 머무는 자리를 알아. 알려 줄까?", "너희가 일하는 소리를 들으면 잠이 잘 와.", "꿈에서 큰 용이 난초밭 위를 날아갔어.", "자는 척하면서 밤새 밭을 지켜본 날도 있어.", "깨어 있을 땐 너희 곁에 있을게."],
+};
+var CQ_REWARD = [{ fish:2 }, { wood:4 }, { stone:4 }, { food:4, fish:1 }, { wood:4, stone:4 }];
+function cqPlan(a, step){
+  const kitHas = (v)=> { try{ return farmKits(v).length > 0; }catch(e){ return false; } };
+  const fav = DISHES.find(d=> d.k === (a.prof && a.prof.fav)) || DISHES.find(d=> !d.special && !d.people);
+  if(step === 0) return { k:"bring", item:"food", n:4, ask:"배가 출출해요. 베리 4개만 나눠 줄래요?" };
+  if(step === 1) return { k:"pet", n:3, ask:"오늘은 쓰다듬어 줬으면 좋겠어요. 세 번이요." };
+  if(step === 2) return { k:"dish", item:fav.k, n:1, ask:`${fav.ico} ${fav.name}이 먹고 싶어요. 하나만 만들어 줄래요?` };
+  if(step === 3){
+    if(kitHas("catpark")) return { k:"cx", n:2, ask:"놀이터에서 둘이 같이 냥냥 체조를 해 줘요. 별 두 개 이상이요." };
+    const ob = oreBag(); if(Object.keys(ob).some(k=> (ob[k] | 0) > 0 && k !== "brick") || kitHas("mine")) return { k:"ore", item:"coal", n:1, ask:"까맣고 반들반들한 석탄 하나가 궁금해요. 동굴에서 찾아 줄래요?" };
+    return { k:"bring", item:"fish", n:2, ask:"물고기 두 마리면 오늘 밤은 든든할 거예요." };
+  }
+  if(kitHas("mine")) return { k:"mine", n:3, ask:"광산 아래에서 뭔가 소리가 나요. 지하 3층까지 내려가 봐 줄래요?" };
+  if(kitHas("kitchen")) return { k:"cook", n:2, ask:"부엌 오두막에서 정성껏 요리해 줘요. 별 두 개 이상이요." };
+  return { k:"bring", item:"wood", n:8, ask:"숨숨집을 짓고 싶어요. 통나무 8개를 모아 줄래요?" };
+}
+function cqCat(){ const q = ex.cq; if(!q || !q.cat) return null; return animals.find(a=> a.def.key === "cat" && a.def.name === q.cat) || null; }
+function cqWho(a){ return a ? petName(a) : ((ex.cq && ex.cq.cat) || "고양이"); }
+function cqRoll(){
+  if(!exReady || !ex) return;
+  const day = dayKey(), q = ex.cq;
+  if(q && !q.done){ const a = cqCat(); if(a && a.befriended) return; }
+  if(q && q.day === day) return;
+  const r = seeded("cq:" + day + ":" + ex.seed);
+  const pool = animals.filter(a=> a.def.key === "cat" && a.befriended && a.prof && (a.prof.cqStep | 0) < 5);
+  if(!pool.length){ if(q && q.done) ex.cq = { day, cat:"", done:true, none:true }; return; }
+  const low = Math.min(...pool.map(a=> a.prof.cqStep | 0));
+  const pick = pool.filter(a=> (a.prof.cqStep | 0) <= low + 1);
+  const a = pick[Math.floor(r() * pick.length)];
+  const step = a.prof.cqStep | 0, pl = cqPlan(a, step);
+  ex.cq = Object.assign({ day, cat:a.def.name, step, have:0, done:false }, pl);
+  saveEx();
+  setTimeout(()=> toast(`🐾 ${cqWho(a)}${josaIGa(cqWho(a))} 부탁할 게 있대요. 머리 위 ❗를 찾아 다가가 보세요`), 2600);
+}
+function cqItemText(q){
+  if(q.k === "bring") return costText({ [q.item]: q.n });
+  if(q.k === "dish"){ const d = DISHES.find(x=> x.k === q.item); return d ? `${d.ico}${d.name} 1` : "요리 1"; }
+  if(q.k === "ore") return `${ORES[q.item].ico}${ORES[q.item].name} ${q.n}`;
+  return "";
+}
+function cqProgText(q){
+  if(q.done) return "들어줬어요";
+  if(q.k === "pet") return `${q.have}/${q.n}번 쓰다듬었어요`;
+  if(q.k === "cx" || q.k === "cook") return "아직이에요";
+  if(q.k === "mine") return "아직 못 내려갔어요";
+  return `건넬 것: ${cqItemText(q)}`;
+}
+function cqCanGive(q){
+  if(!q || q.done) return false;
+  if(q.k === "bring") return (res[q.item] | 0) >= q.n;
+  if(q.k === "dish") return (dishes[q.item] | 0) >= 1;
+  if(q.k === "ore") return (oreBag()[q.item] | 0) >= q.n;
+  return false;
+}
+function cqGive(a){
+  const q = ex.cq; if(!q || q.done || !a || a.def.name !== q.cat) return;
+  if(!cqCanGive(q)){ toast(`아직 ${cqItemText(q)}${josaIGa(cqItemText(q))} 모자라요`); return; }
+  if(q.k === "bring") res[q.item] -= q.n;
+  if(q.k === "dish") dishes[q.item] -= 1;
+  if(q.k === "ore"){ const ob = oreBag(); ob[q.item] -= q.n; }
+  cqDone(a);
+}
+function cqHit(kind, a, val){
+  const q = ex && ex.cq; if(!q || q.done || q.k !== kind) return;
+  const c = cqCat(); if(!c) return;
+  if(kind === "pet"){ if(a !== c) return; q.have = Math.min(q.n, (q.have | 0) + 1); saveEx(); if(q.have >= q.n) cqDone(c); else if(journalOpen) renderJournal(); return; }
+  if((val | 0) >= q.n) setTimeout(()=> cqDone(c), 900);
+}
+function cqDone(a){
+  const q = ex.cq; if(!q || q.done) return;
+  q.done = true;
+  const p = a.prof, step = q.step | 0, story = CQ_STORY[(p && p.pers) || "shy"] || CQ_STORY.shy;
+  if(p){ p.cqStep = Math.max(p.cqStep | 0, step + 1); p.bond = clamp((p.bond | 0) + 8, 0, 100); }
+  const rw = CQ_REWARD[Math.min(step, 4)];
+  exCounting = false; Object.keys(rw).forEach(k=> giveReward(k, rw[k])); exCounting = true;
+  reviveOrchid(step >= 4 ? 2 : 1);
+  gainXp(6 + step * 2);
+  a.happyT = 2.4; a._hop = 1;
+  try{ spawnFloatText(a.pos, "💗", "#ffb3c7"); }catch(e){}
+  sfx("level"); saveEx(); save(); updateResBar(); checkLevelUp();
+  const who = cqWho(a);
+  setTimeout(()=> toast(`🐾 ${who}의 부탁을 들어줬어요 · ${costText(rw)} · "${story[Math.min(step, 4)]}"`), 300);
+  if(step >= 4) setTimeout(()=> toast(`🔔 ${who}${josaIGa(who)} 고마움의 방울을 물어 왔어요. 다섯 부탁 이야기를 다 들었어요`), 3200);
+  if(journalOpen) renderJournal();
+}
+// a small ❕ over the cat with a request
+var cqMark = null;
+function cqMarkStep(){
+  const a = ex && ex.cq && !ex.cq.done ? cqCat() : null;
+  if(!a || !a.mesh || roomOpen){ if(cqMark) cqMark.visible = false; return; }
+  if(!cqMark){
+    const cv = document.createElement("canvas"); cv.width = cv.height = 128; const c = cv.getContext("2d");
+    c.fillStyle = "#fffaf0"; c.strokeStyle = "#5b3a22"; c.lineWidth = 8; c.beginPath(); c.arc(64, 58, 44, 0, Math.PI * 2); c.fill(); c.stroke();
+    c.beginPath(); c.moveTo(52, 98); c.lineTo(64, 122); c.lineTo(76, 98); c.fill();
+    c.fillStyle = "#e0803a"; c.font = "900 66px sans-serif"; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText("!", 64, 62);
+    cqMark = new THREE.Sprite(new THREE.SpriteMaterial({ map:new THREE.CanvasTexture(cv), transparent:true, depthWrite:false, depthTest:false }));
+    cqMark.scale.set(0.56, 0.56, 1); cqMark.renderOrder = 6; scene.add(cqMark);
+  }
+  const t = performance.now() / 1000;
+  cqMark.visible = true; cqMark.position.set(a.mesh.position.x, a.mesh.position.y + 1.05 + Math.sin(t * 3) * 0.06, a.mesh.position.z);
+}
+// hooks into what already happens
+{ const o = petAnimal; petAnimal = function(a){ const before = a && a.prof ? a.prof.petAt : 0; o(a); if(a && a.prof && a.prof.petAt !== before) cqHit("pet", a); }; }
+{ const o = kmFinish; kmFinish = function(early){ const had = !!KM.res; o(early); if(!had && KM.res) cqHit("cook", null, KM.res.stars); }; }
+{ const o = cxFinish; cxFinish = function(){ const had = !!CX.res; o(); if(!had && CX.res) cqHit("cx", null, CX.res.stars); }; }
+{ const o = mnEnd; mnEnd = function(foundOne){ const had = !!MN.res, reached = (MN.st === "found" || foundOne) ? MN.floor + 1 : MN.floor; o(foundOne); if(!had && MN.res) cqHit("mine", null, reached); }; }
+{ const o = stepAnimals; stepAnimals = function(dt){ o(dt); try{ cqMarkStep(); }catch(e){} }; }
+
 /* ---- 🍳 special dishes: a one-minute stall game in the spirit of old web cooking games (all drawn here) ----
    The materials are paid when it starts. Pour, flip when it turns golden, then finish it with what the cat asked for.
    Even a slow round makes one dish, so nothing that was paid is ever lost. */
@@ -22259,7 +23021,7 @@ function __nlSoft(L, M){
       if(!lateRestored || !lf || !mf || typeof lf !== "object" || typeof mf !== "object") return false;
       for(const k of keysOf(lf, mf)) if(!tgEq(lf[k], mf[k]) && !ADD_F[k] && !SET_F[k]) return false;
     }
-    const SET_E = { spring:1, hsw:1, nuts:1, nutDay:1, owed:1, deco:1, ltAt:1, cones:1, ores:1, cavesIn:1, made:1, quest:1, pets:1, fishDex:1, story:1, letters:1, toolLevel:1, orchids:1, lastDay:1, treat:1, riverDex:1, babyStars:1, dex:1, dexDone:1, todayFish:1 }, OWN_E = { sound:1, introDone:1, snowD:1 };   // snowD: 기기마다 쌓인 눈 (20초마다 저장)
+    const SET_E = { spring:1, hsw:1, nuts:1, nutDay:1, owed:1, deco:1, ltAt:1, cones:1, ores:1, cavesIn:1, made:1, quest:1, pets:1, fishDex:1, story:1, letters:1, toolLevel:1, orchids:1, lastDay:1, treat:1, riverDex:1, babyStars:1, dex:1, dexDone:1, todayFish:1, kbest:1, cxbest:1, cxdays:1, mine:1, cq:1 }, OWN_E = { sound:1, introDone:1, snowD:1 };   // snowD: 기기마다 쌓인 눈 (20초마다 저장)
     const exKeys = keysOf(le, me).filter(k=> !tgEq(le[k], me[k]) && !OWN_E[k]);
     for(const k of exKeys) if(!SET_E[k] || !tgEq(ex[k], le[k])) return false;   // 그 사이 이 기기에서도 바뀌었으면 새로 고침으로
     const farmNow = { seeds:farmSeeds, orders, next:orderNext, can:farmCan, started:farmStarted };
