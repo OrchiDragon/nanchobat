@@ -6732,6 +6732,7 @@ function footprintOptions(h, lvl, relaxed, dims){
       if(own){ ok = false; break; }
       let dk = null; try{ dk = decoAt(x, y); }catch(e){}   // the village extras may not be loaded yet
       if(dk && (!relaxed || DECO[dk].hs || DECO[dk].prop)){ ok = false; break; }
+      if(FP_RESERVED && FP_RESERVED.has(x + "," + y)){ ok = false; break; }
       if(dk) sc += 20;   // v63: a fence or garden tree in the way is moved aside, so other ground is better
       if(!FP_CLEAR[t.type]){ ok = false; break; }
       else if(t.type !== "grass") sc += 3;
@@ -9839,6 +9840,21 @@ try{
 }catch(e){ devDevice = gmMode; }
 
 var pendingLate = null, pendingFarm = null, lateRestored = false;
+// v76: the tiles the save's built things stand on, kept while the village loads, so a house growing into its
+// bigger plot never takes a well or a field whose tile is not drawn yet (v74 lost wells this way)
+var FP_RESERVED = null;
+// v76: a thing whose tile a house now covers moves to the nearest open grass instead of being dropped
+function freeSpotNear(gx, gy){
+  for(let r = 1; r <= 5; r++){ let best = null, bd = 1e9;
+    for(let y = gy - r; y <= gy + r; y++) for(let x = gx - r; x <= gx + r; x++){ if(Math.max(Math.abs(x - gx), Math.abs(y - gy)) !== r) continue;
+      const t = tileAt(x, y); if(!t || t.type !== "grass" || t.fellAt || t.stumpUntil || t.rubbleUntil) continue;
+      let dk = null; try{ dk = decoAt(x, y); }catch(e){} if(dk) continue;
+      if(FP_RESERVED && FP_RESERVED.has(x + "," + y)) continue;
+      const d = Math.hypot(x - gx, y - gy); if(d < bd){ bd = d; best = { gx:x, gy:y }; } }
+    if(best) return best; }
+  return null;
+}
+var movedBuilds = [];
 const LAND_CH = { grass:"g", forest:"f", bush:"b", rock:"r", water:"w", locked:"l" };
 const LAND_TYPE = { g:"grass", f:"forest", b:"bush", r:"rock", w:"water", l:"locked" };
 const saved = loadSave();
@@ -9889,6 +9905,7 @@ if(saved){
     boxesReady = true;
   }
   if(saved.dishes) Object.keys(dishes).forEach(k=>{ if(typeof saved.dishes[k] === "number") dishes[k] = clamp(saved.dishes[k], 0, 9); });
+  FP_RESERVED = new Set((Array.isArray(saved.builds) ? saved.builds : []).filter(b=> b && typeof b.gx === "number" && typeof b.gy === "number").map(b=> b.gx + "," + b.gy));
   if(Array.isArray(saved.houses)){
     // saves from the 16×16 map keep their houses: shift them so they sit around the same centre
     const shift = (typeof saved.gridSize === "number") ? Math.round((GRID - saved.gridSize)/2) : Math.round((GRID - 16)/2);
@@ -9940,8 +9957,9 @@ if(saved){
     saved.builds.forEach(b=>{
       if(!b || (b.type !== "well" && b.type !== "campfire")) return;
       if(typeof b.gx !== "number" || typeof b.gy !== "number" || b.gx < 0 || b.gy < 0 || b.gx >= GRID || b.gy >= GRID) return;
-      const t = tiles[b.gy][b.gx];
-      if(t.type === "house" || t.type === "housepart" || t.type === "cave" || t.type === "water") return;
+      let t = tiles[b.gy][b.gx];
+      if(t.type === "house" || t.type === "housepart"){ const sp = freeSpotNear(b.gx, b.gy); if(!sp) return; movedBuilds.push(b.type); b.gx = sp.gx; b.gy = sp.gy; t = tiles[b.gy][b.gx]; }
+      if(t.type === "cave" || t.type === "water") return;
       createTile(b.gx, b.gy, b.type);
       tiles[b.gy][b.gx].built = true;
       if(b.type === "campfire" && b.lit === false) setCampfireLit(tiles[b.gy][b.gx].decor, false);
@@ -12499,15 +12517,16 @@ function restoreLateBuilds(){
     if(typeof sf.done === "number") ordersDone = Math.max(0, sf.done | 0);
   }
   try{ updateResBar(); }catch(e){}
-  if(!pendingLate || !pendingLate.length) return;
+  if(!pendingLate || !pendingLate.length){ FP_RESERVED = null; noteMovedBuilds(); return; }
   const saved = { builds: pendingLate };
   if(Array.isArray(saved.builds)){
     saved.builds.forEach(b=>{
       if(!b || (b.type !== "well" && b.type !== "campfire" && b.type !== "storage" && b.type !== "cathouse" && b.type !== "farm" && b.type !== "farmkit")) return;
       if(b.type === "farmkit" && !FARMKIT[b.v]) return;
       if(typeof b.gx !== "number" || typeof b.gy !== "number" || b.gx < 0 || b.gy < 0 || b.gx >= GRID || b.gy >= GRID) return;
-      const t = tiles[b.gy][b.gx];
-      if(t.type === "house" || t.type === "housepart" || t.type === "cave" || t.type === "water") return;
+      let t = tiles[b.gy][b.gx];
+      if(t.type === "house" || t.type === "housepart"){ const sp = freeSpotNear(b.gx, b.gy); if(!sp) return; movedBuilds.push(b.type); b.gx = sp.gx; b.gy = sp.gy; t = tiles[b.gy][b.gx]; }
+      if(t.type === "cave" || t.type === "water") return;
       createTile(b.gx, b.gy, b.type, (b.type === "cathouse" || b.type === "farmkit") ? b.v : undefined);
       if(b.type === "farmkit"){
         const kt = tiles[b.gy][b.gx]; kt.kitV = b.v;
@@ -12534,6 +12553,13 @@ function restoreLateBuilds(){
   }
   settleTerrain();
   updateResBar();
+  FP_RESERVED = null; noteMovedBuilds();
+}
+function noteMovedBuilds(){
+  if(!movedBuilds.length) return;
+  const nm = { well:"우물", campfire:"캠프파이어", storage:"보관함", cathouse:"고양이 집", farm:"밭", farmkit:"시설" }, list = [...new Set(movedBuilds.map(k=> nm[k] || k))].join(", ");
+  movedBuilds = []; try{ save(); }catch(e){}
+  setTimeout(()=>{ try{ toast(`🏡 집이 넓어진 자리에 있던 ${list}을 바로 옆 빈 땅으로 옮겨 두었어요`); }catch(e){} }, 2500);
 }
 
 /* ---------------- the storage shed ----------------
@@ -14319,9 +14345,16 @@ function hsTap(rec){
 
 /* ---- v49 업데이트 소식: after a new version lands, the game shows what changed once on each device.
    Pressing 확인 keeps it from coming back for that version; the notebook can show it again. ---- */
-const GAME_VERSION = "v75";
+const GAME_VERSION = "v76";
 const NOTES_KEY = "nancho-notes-seen";
 const UPDATE_NOTES = [
+  { v:"v76", date:"12월 27일", items:[
+    "🎠 고양이 놀이동산이 열렸어요. 고양이 놀이터를 지은 뒤 🔨 짓기의 고양이 칸에서 놀이기구를 하나씩 놓아요",
+    "🌲 숲속 놀이터(레벨 6): 나무줄기 캣타워, 통나무 터널, 그루터기 징검다리, 바위 언덕, 덩굴 그네",
+    "🗼 탑 마을(레벨 9): 높은 캣타워, 사냥 놀이 탑, 흔들다리, 스크래처 기둥, 바구니 그네",
+    "🐈 고양이들이 스스로 찾아와 층층이 뛰어오르고, 꼭대기에서 쉬고, 깃털을 치고, 다리를 건너고, 그네를 타고, 발톱을 갈아요",
+    "🪣 집이 넓어질 때 옆의 우물·모닥불·밭이 사라지던 문제를 고쳤어요. 겹치면 바로 옆 빈 땅으로 옮겨 둬요",
+  ]},
   { v:"v75", date:"12월 27일", items:[
     "🏖️ 들판이 모래밭으로 부드럽게 이어지고, 바닷가 물결선이 굽이치며 거품이 밀려왔다 빠져요",
     "🌊 바다가 천천히 출렁이고, 가까운 물은 옥빛, 먼 물은 짙은 파랑이에요",
@@ -23202,7 +23235,7 @@ function flowerKinds(){ return CROPS.filter(c=> c.flower && (basket[c.k] || 0) >
 /* ---- 🐾 v74 cats keep a little room between them: when two stand closer than their bodies allow, both step
    gently apart (never into water or a wall), so a crowd at the door reads as a row of cats, not one blob. ---- */
 function catSpread(dt){
-  const cs = animals.filter(a=> a.def.key === "cat" && a.mesh && a.mesh.visible !== false && !(a.perchY > 0.05) && !(a.onsenJob && a.onsenJob.soak && a.onsenJob.arrived) && !(danceOn && a.danceSpot));
+  const cs = animals.filter(a=> a.def.key === "cat" && !a.parkJob && a.mesh && a.mesh.visible !== false && !(a.perchY > 0.05) && !(a.onsenJob && a.onsenJob.soak && a.onsenJob.arrived) && !(danceOn && a.danceSpot));
   const k = Math.min(1, dt * 5);
   for(let i = 0; i < cs.length; i++) for(let j = i + 1; j < cs.length; j++){
     const a = cs[i], b = cs[j]; let dx = b.pos.x - a.pos.x, dz = b.pos.z - a.pos.z; const d = Math.hypot(dx, dz);
@@ -23360,6 +23393,191 @@ function stepMapEdges(dt){
   EDGE.mist.forEach(m=>{ m.userData.p = (m.userData.p + dt * 0.08) % 1; m.material.opacity = 0.42 * Math.sin(m.userData.p * Math.PI); m.position.y = GROUND_Y + 0.4 + m.userData.p * 1.8; });
 }
 { const o = stepAnimals; stepAnimals = function(dt){ o(dt); try{ stepMapEdges(dt); }catch(e){} }; }
+
+/* ---- 🎠 v76 고양이 놀이동산: two sets of play pieces for the cats, set out one by one on open grass near the
+   고양이 놀이터. 🌲 숲속 놀이터 (a tree-trunk tower, a log tunnel, stump stepping stones, a boulder hill, a vine
+   swing) and 🗼 탑 마을 (a tall cat tower with a hammock, a hunting tower with feathers, a rope bridge, a sisal
+   scratching post, a basket swing). Cats really use them: they walk over, jump up level by level, nap at the top,
+   bat at the feathers, cross the bridge, ride the swing, hide in the log and rear up to scratch the post. ---- */
+const PKM = (()=>{ const M = (c, o)=> toonMat(Object.assign({ color:c }, o || {}));
+  return { wood:M(0xc99a64, { map:plankTex }), woodDk:M(0x8a5d3b, { map:plankTex }), sisal:M(0xd8c08a), rope:M(0xcfb487), cloth:M(0xe9dcbc), pink:M(0xf2a6c0), teal:M(0x7cc6b6),
+    yel:M(0xf4d06a), red:M(0xd9604a), stone:M(0xb3aca0), stoneDk:M(0x8d877c), leaf:M(0x6fae5c), leafDk:M(0x4f8a44), bark:M(0x8a6440, { map:barkTex }), feather:M(0xf4f0ea), hole:M(0x3a2a20), moss:M(0x7da35a) }; })();
+const PARK_SET = { forest:{ name:"🌲 숲속 놀이터", lv:6 }, tower:{ name:"🗼 탑 마을", lv:9 } };
+const PARK_KINDS = {
+  pk_trunk: { set:"forest", name:"나무줄기 캣타워", ico:"🌳", cost:{ wood:10, stone:2 }, sub:"통나무 기둥에 둥근 발판 세 개. 고양이가 한 칸씩 뛰어올라 꼭대기에서 쉬어요" },
+  pk_log:   { set:"forest", name:"통나무 터널", ico:"🪵", cost:{ wood:8 }, sub:"속이 빈 통나무. 고양이가 기어들어가 숨었다가 반대쪽으로 나와요" },
+  pk_stumps:{ set:"forest", name:"그루터기 징검다리", ico:"🪵", cost:{ wood:6 }, sub:"높이가 다른 그루터기 넷. 고양이가 통통 건너뛰어요" },
+  pk_rock:  { set:"forest", name:"바위 언덕", ico:"🪨", cost:{ stone:10 }, sub:"이끼 낀 바위 무더기. 고양이가 꼭대기에 올라가 햇볕을 쬐어요" },
+  pk_vine:  { set:"forest", name:"덩굴 그네", ico:"🌿", cost:{ wood:6, food:2 }, sub:"나뭇가지 틀에 덩굴로 맨 그네. 고양이가 올라타면 흔들흔들해요" },
+  pk_tower: { set:"tower", name:"높은 캣타워", ico:"🗼", cost:{ wood:14, stone:4, food:2 }, sub:"네 층 캣타워와 해먹, 숨숨집. 층층이 뛰어올라 해먹에서 낮잠 자요" },
+  pk_hunt:  { set:"tower", name:"사냥 놀이 탑", ico:"🪶", cost:{ wood:12, stone:2, food:3 }, sub:"용수철 깃털 장난감이 달린 탑. 꼭대기에 올라 깃털을 톡톡 쳐요" },
+  pk_bridge:{ set:"tower", name:"흔들다리", ico:"🌉", cost:{ wood:10 }, sub:"두 기둥 사이 출렁다리. 고양이가 올라가 살금살금 건너요" },
+  pk_scratch:{ set:"tower", name:"스크래처 기둥", ico:"🧶", cost:{ wood:4, food:2 }, sub:"삼끈을 감은 기둥. 고양이가 일어서서 박박 발톱을 갈아요" },
+  pk_swing: { set:"tower", name:"바구니 그네", ico:"🧺", cost:{ wood:8, food:2 }, sub:"푹신한 바구니 그네. 고양이가 올라타면 살랑살랑 흔들려요" },
+};
+Object.keys(PARK_KINDS).forEach(k=>{ const P = PARK_KINDS[k]; DECO[k] = { name:P.name, ico:P.ico, cost:P.cost, block:true, prop:true, park:P.set }; });
+function parkOpen(k){ const P = PARK_KINDS[k], S = PARK_SET[P.set]; if(gmMode) return ""; if(!farmKits("catpark").length) return "🐾 고양이 놀이터를 먼저 지으면 열려요"; if((level | 0) < S.lv) return `🔒 레벨 ${S.lv}부터`; return ""; }
+// the stations a cat moves through on each piece, in the piece's own coordinates: [x, y, z, what it does there, seconds]
+const PARK_PATHS = {
+  pk_trunk:  [[-0.18, 0.48, -0.14], [0.22, 0.93, 0.12], [-0.18, 1.38, -0.14, "sit", 7]],
+  pk_tower:  [[-0.18, 0.48, -0.14], [0.22, 0.93, 0.12], [-0.18, 1.38, -0.14], [0.22, 1.83, 0.12, "look", 3], [0.3, 0.84, -0.2, "sit", 8]],
+  pk_hunt:   [[0.5, 0.53, 0.0], [-0.5, 1.03, 0.0], [0.0, 1.58, 0.0, "bat", 6]],
+  pk_stumps: [[-0.48, 0.19, -0.12], [-0.13, 0.31, 0.06], [0.17, 0.43, -0.07, "look", 2.5], [0.47, 0.25, 0.13]],
+  pk_rock:   [[0.45, 0.31, 0.25], [0.0, 0.47, 0.0, "sit", 7]],
+  pk_log:    [[-0.85, 0.02, 0, "walk"], [-0.05, 0.02, 0, "hide", 3], [0.85, 0.02, 0, "walk"]],
+  pk_vine:   [[0, 0.52, 0, "swing", 7]],
+  pk_swing:  [[0, 0.52, 0, "swing", 7]],
+  pk_bridge: [[-0.78, 0.75, 0], [-0.4, 0.69, 0, "walk"], [0, 0.65, 0, "walk"], [0.4, 0.69, 0, "walk"], [0.78, 0.75, 0, "look", 2.5]],
+  pk_scratch:[[0.3, 0.02, 0, "scratch", 3.5], [0, 0.91, 0, "sit", 4]],
+};
+function makeParkPiece(kind){
+  const W = PKM, g = new THREE.Group();
+  const box = (w, h, d, m, x, y, z, ry, par)=>{ const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); if(ry) o.rotation.y = ry; o.castShadow = true; o.receiveShadow = true; (par || g).add(o); return o; };
+  const cyl = (r0, r1, h, m, x, y, z, rx, rz, seg, par)=>{ const o = new THREE.Mesh(new THREE.CylinderGeometry(r0, r1, h, seg || 12), m); o.position.set(x, y, z); if(rx) o.rotation.x = rx; if(rz) o.rotation.z = rz; o.castShadow = true; o.receiveShadow = true; (par || g).add(o); return o; };
+  const sph = (r, m, x, y, z, sx, sy, sz, par)=>{ const o = new THREE.Mesh(new THREE.SphereGeometry(r, 14, 10), m); o.position.set(x, y, z); o.scale.set(sx || 1, sy || 1, sz || 1); o.castShadow = true; (par || g).add(o); return o; };
+  const tower = (levels, trunk)=>{ const H = [0.45, 0.9, 1.35, 1.8].slice(0, levels), post = trunk ? W.bark : W.sisal;
+    box(0.9, 0.08, 0.9, trunk ? W.moss : W.cloth, 0, 0.04, 0);
+    if(trunk){ cyl(0.13, 0.17, H[H.length - 1] + 0.05, W.bark, 0.02, (H[H.length - 1] + 0.05) / 2, -0.01, 0, 0, 10); for(let i = 0; i < 3; i++){ const b = cyl(0.03, 0.05, 0.4, W.bark, 0.1, 0.3 + i * 0.4, 0, 0, 0.9 - i * 0.6); b.position.x += 0.15 * (i % 2 ? -1 : 1); } }
+    else [[-0.28, -0.25], [0.28, 0.2], [0, -0.05]].forEach(([dx, dz], i)=>{ const hh = H[H.length - 1 - (i === 2 ? 1 : 0)]; cyl(0.06, 0.06, hh, post, dx, hh / 2, dz); });
+    H.forEach((h, i)=> cyl(0.32, 0.32, 0.06, trunk ? (i % 2 ? W.woodDk : W.wood) : (i % 2 ? W.pink : W.cloth), i % 2 ? 0.22 : -0.18, h, i % 2 ? 0.12 : -0.14));
+    if(trunk) H.forEach((h, i)=> sph(0.1, W.leaf, (i % 2 ? 0.22 : -0.18) + 0.2, h + 0.06, (i % 2 ? 0.12 : -0.14) - 0.15, 1.4, 0.5, 1));
+    else { box(0.42, 0.34, 0.42, W.woodDk, -0.12, H[0] + 0.2, 0.1); sph(0.1, W.hole, -0.12, H[0] + 0.2, 0.32, 1, 1, 0.2);
+      const hm = new THREE.Mesh(new THREE.SphereGeometry(0.26, 14, 8, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), W.pink); hm.position.set(0.3, H[1] - 0.02, -0.2); hm.scale.y = 0.5; g.add(hm); } };
+  const swing = (vine)=>{ const fr = vine ? W.bark : W.woodDk;
+    [-0.55, 0.55].forEach(dx=> [-0.25, 0.25].forEach(dz=>{ const l = cyl(0.04, 0.05, 1.15, fr, dx, 0.55, dz); l.rotation.x = dz > 0 ? -0.22 : 0.22; }));
+    cyl(0.045, 0.045, 1.2, fr, 0, 1.08, 0, 0, Math.PI / 2);
+    const pv = new THREE.Group(); pv.position.set(0, 1.08, 0); g.add(pv); g.userData.pivot = pv;
+    [-0.2, 0.2].forEach(dx=> cyl(0.012, 0.012, 0.6, vine ? W.leafDk : W.rope, dx, -0.31, 0, 0, 0, 6, pv));
+    if(vine){ for(let i = 0; i < 6; i++) sph(0.05, W.leaf, (i % 2 ? 0.2 : -0.2), -0.1 - i * 0.08, 0.02, 1, 0.6, 0.6, pv); box(0.5, 0.05, 0.3, W.woodDk, 0, -0.6, 0, 0, pv); }
+    else { cyl(0.26, 0.2, 0.12, W.cloth, 0, -0.63, 0, 0, 0, 14, pv); cyl(0.22, 0.22, 0.04, W.pink, 0, -0.56, 0, 0, 0, 14, pv); }
+    const mark = new THREE.Object3D(); mark.position.set(0, -0.56, 0); pv.add(mark); g.userData.seat = mark;
+    if(vine) [[-0.62, 1.15], [0.62, 1.12]].forEach(([x, y])=> sph(0.16, W.leaf, x, y, 0, 1.2, 0.8, 1)); };
+  if(kind === "pk_trunk") tower(3, true);
+  else if(kind === "pk_tower") tower(4, false);
+  else if(kind === "pk_hunt"){ cyl(0.38, 0.44, 1.5, W.wood, 0, 0.75, 0, 0, 0, 12);
+    for(let i = 0; i < 4; i++){ const a = i * Math.PI / 2 + 0.4; sph(0.09, W.hole, Math.cos(a) * 0.41, 0.35 + i * 0.3, Math.sin(a) * 0.41, 1, 1, 0.3); }
+    cyl(0.48, 0.48, 0.06, W.teal, 0, 1.52, 0); cyl(0.2, 0.2, 0.05, W.teal, 0.52, 0.5, 0); cyl(0.2, 0.2, 0.05, W.yel, -0.52, 1.0, 0);
+    g.userData.feathers = [];
+    [[0.3, 0.2], [-0.25, 0.3], [0.05, -0.35]].forEach(([dx, dz], i)=>{ const sp = new THREE.Group(); sp.position.set(dx, 1.55, dz); g.add(sp); cyl(0.008, 0.008, 0.55, W.stoneDk, 0, 0.27, 0, 0, 0, 6, sp); const f = sph(0.06, W.feather, 0.04, 0.55, 0, 0.6, 1.4, 0.6, sp); f.rotation.z = 0.4; sph(0.03, W.red, 0, 0.5, 0, 1, 1, 1, sp); sp.userData.ph = i * 2.1; g.userData.feathers.push(sp); });
+    const tr = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.06, 8, 28), W.yel); tr.rotation.x = Math.PI / 2; tr.position.set(0, 0.07, 0); g.add(tr);
+    [0, 2.1, 4.2].forEach((a, i)=> sph(0.045, [W.red, W.teal, W.pink][i], Math.cos(a) * 0.62, 0.11, Math.sin(a) * 0.62)); }
+  else if(kind === "pk_log"){ const t = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.26, 1.3, 14, 1, true), W.bark); t.material = t.material.clone(); t.material.side = THREE.DoubleSide; t.rotation.z = Math.PI / 2; t.position.y = 0.24; t.castShadow = true; g.add(t);
+    [-0.65, 0.65].forEach(x=>{ const rg = new THREE.Mesh(new THREE.TorusGeometry(0.245, 0.03, 6, 18), W.woodDk); rg.rotation.y = Math.PI / 2; rg.position.set(x, 0.24, 0); g.add(rg); });
+    sph(0.14, W.leaf, 0.2, 0.48, 0.05, 1.6, 0.5, 1); sph(0.1, W.moss, -0.3, 0.47, -0.05, 1.4, 0.4, 1); }
+  else if(kind === "pk_stumps"){ [[-0.48, -0.12, 0.16], [-0.13, 0.06, 0.28], [0.17, -0.07, 0.4], [0.47, 0.13, 0.22]].forEach(([dx, dz, h])=>{ cyl(0.14, 0.16, h, W.bark, dx, h / 2, dz); cyl(0.13, 0.13, 0.012, W.wood, dx, h + 0.006, dz); }); }
+  else if(kind === "pk_rock"){ sph(0.42, W.stone, 0, 0.2, 0, 1.2, 0.6, 1); sph(0.28, W.stoneDk, 0.45, 0.14, 0.25, 1, 0.6, 1); sph(0.2, W.stone, -0.35, 0.1, 0.3, 1, 0.6, 1); sph(0.3, W.moss, -0.08, 0.36, -0.06, 1.1, 0.25, 0.9); }
+  else if(kind === "pk_vine") swing(true);
+  else if(kind === "pk_swing") swing(false);
+  else if(kind === "pk_bridge"){ [-0.78, 0.78].forEach(x=>{ [-0.12, 0.12].forEach(dz=> cyl(0.035, 0.04, 0.72, W.woodDk, x, 0.36, dz)); cyl(0.2, 0.2, 0.05, W.teal, x, 0.72, 0); });
+    const n = 8, L = 1.3; for(let i = 0; i < n; i++){ const t = (i + 0.5) / n, sag = Math.sin(t * Math.PI) * 0.09; box(L / n * 0.85, 0.035, 0.26, W.wood, -L / 2 + L * t, 0.7 - sag, 0); }
+    [-0.13, 0.13].forEach(o=> cyl(0.008, 0.008, 1.56, W.rope, 0, 0.88, o, 0, Math.PI / 2, 6)); }
+  else if(kind === "pk_scratch"){ box(0.5, 0.06, 0.5, W.cloth, 0, 0.03, 0); cyl(0.09, 0.09, 0.82, W.sisal, 0, 0.47, 0, 0, 0, 12);
+    for(let i = 0; i < 7; i++){ const r = new THREE.Mesh(new THREE.TorusGeometry(0.092, 0.006, 4, 16), W.rope); r.rotation.x = Math.PI / 2; r.position.y = 0.14 + i * 0.11; g.add(r); }
+    cyl(0.24, 0.24, 0.05, W.pink, 0, 0.88, 0); const toy = sph(0.05, W.red, 0.2, 0.62, 0); g.userData.toy = toy; cyl(0.004, 0.004, 0.24, W.rope, 0.2, 0.76, 0, 0, 0, 4); }
+  g.scale.setScalar(1.15);
+  return g;
+}
+{ const o = makePropMesh; makePropMesh = function(kind, gx, gy){ return PARK_KINDS[kind] ? makeParkPiece(kind) : o(kind, gx, gy); }; }
+{ const o = buildItems; buildItems = function(){ const out = o(), rec = buildRec;
+  Object.keys(PARK_KINDS).forEach(k=>{ const P = PARK_KINDS[k];
+    out.push({ cat:"cat", key:"deco-" + k, name:P.name, ico:P.ico, cost:P.cost, desc:`${PARK_SET[P.set].name} · ${P.sub}. 사람은 못 지나가요.`, go:()=> placeDeco(rec, k), thumb:()=> makePropMesh(k, 0, 0), locked: parkOpen(k) }); });
+  return out; }; }
+// ---- the cats at play ----
+const PARK = { busy:{} };
+function parkPieces(){ const out = []; if(!ex || !ex.deco) return out; Object.keys(ex.deco).forEach(i=>{ const k = ex.deco[i]; if(!PARK_KINDS[k]) return; const gx = i % GRID, gy = (i / GRID) | 0; if(decoAt(gx, gy) === k) out.push({ k, gx, gy, i:+i }); }); return out; }
+function parkFree(a){ return a.def.key === "cat" && a.mesh && a.mesh.visible !== false && !hwGuest(a) && !a.onsenJob && !(danceOn && a.danceSpot) && !rainOn && !a.farmJob && !a.warmPath
+  && !(a.befriended && catFollows(a)) && !(exReady && a.prof && a.prof.bond >= 70 && exIsNight()); }
+function parkStart(a){
+  { const st = worldToTile(a.pos.x, a.pos.z); a.gx = clamp(st.gx, 0, GRID - 1); a.gy = clamp(st.gy, 0, GRID - 1); }
+  const list = parkPieces().filter(p=> !PARK.busy[p.i] && Math.max(Math.abs(p.gx - a.gx), Math.abs(p.gy - a.gy)) <= 9);
+  if(!list.length) return false;
+  list.sort((p, q)=> (Math.hypot(p.gx - a.gx, p.gy - a.gy) + Math.random() * 3) - (Math.hypot(q.gx - a.gx, q.gy - a.gy) + Math.random() * 3));
+  for(const p of list.slice(0, 3)){
+    let best = null;
+    [[1,0],[-1,0],[0,1],[0,-1]].forEach(([dx, dy])=>{ const t = tileAt(p.gx + dx, p.gy + dy); if(!t || !isWalkable(t) || fenceAt(p.gx + dx, p.gy + dy)) return;
+      const path = (a.gx === p.gx + dx && a.gy === p.gy + dy) ? [{ gx:a.gx, gy:a.gy }] : findPath(a.gx, a.gy, p.gx + dx, p.gy + dy, false);
+      if(path && path.length <= 18 && (!best || path.length < best.path.length)) best = { path, dx, dy }; });
+    if(!best) continue;
+    PARK.busy[p.i] = a.id;
+    a.parkJob = { p, side:[best.dx, best.dy], path:best.path.slice(1), phase:"walk", t:0, timeout:30 };
+    a.warmPath = null; a.nextMove = 99;
+    return true;
+  }
+  return false;
+}
+function parkEnd(a, abort){
+  const j = a.parkJob; if(!j) return;
+  delete PARK.busy[j.p.i];
+  a.mesh.rotation.z = 0; a.perchGoal = 0;
+  if(j.phase === "play"){ const w = tileToWorld(j.p.gx + j.side[0], j.p.gy + j.side[1]); if(abort){ a.pos.x = w.x; a.pos.z = w.z; } a.gx = j.p.gx + j.side[0]; a.gy = j.p.gy + j.side[1]; a.perchY = abort ? 0 : a.perchY; }
+  a.target = a.pos.clone(); a.nextMove = rand(4, 9); a.parkJob = null; a.pkCool = rand(14, 30);
+}
+function parkPlan(j){
+  // from the ground at the edge it came in by, up through the stations, then back down to the same edge
+  const S = 1.15, sx = j.side[0], sz = j.side[1], edge = [sx * 0.88, 0, sz * 0.88], st = PARK_PATHS[j.p.k] || [];
+  const pts = st.map(s=> ({ x:s[0] * S, y:s[1] * S, z:s[2] * S, act:s[3] || "", dur:s[4] || 0.25 }));
+  if(j.p.k === "pk_log"){ // a tunnel is gone through end to end, from the side the cat came in
+    const flip = (sx || sz) && (sx > 0 || (sx === 0 && Math.random() < 0.5)); if(flip) pts.reverse(); }
+  const seq = [], from = { x:edge[0], y:0, z:edge[2] };
+  let cur = from;
+  pts.forEach(q=>{ const walk = q.act === "walk" || (Math.abs(q.y - cur.y) < 0.08 && q.y < 0.1); seq.push({ a:cur, b:q, kind: walk ? "walk" : "hop", dur: walk ? Math.max(0.4, Math.hypot(q.x - cur.x, q.z - cur.z) / 0.5) : 0.5 });
+    if(q.act && q.act !== "walk") seq.push({ a:q, b:q, kind:"hold", act:q.act, dur:q.dur * (0.8 + Math.random() * 0.5) }); cur = q; });
+  seq.push({ a:cur, b:from, kind: cur.y < 0.1 ? "walk" : "hop", dur: cur.y < 0.1 ? 0.8 : 0.55 });
+  j.seq = seq; j.si = 0; j.st = 0;
+}
+function parkTick(dt){
+  if(!exReady) return;
+  const T = performance.now() / 1000;
+  // feathers on the hunting tower bob, a swing sways gently
+  parkPieces().forEach(p=>{ const m = decoMeshes[p.i]; if(!m) return; const pc = m.children[0]; if(!pc) return;
+    if(pc.userData.feathers) pc.userData.feathers.forEach(f=>{ const busy = PARK.busy[p.i]; f.rotation.z = (busy ? 0.35 : 0.12) * Math.sin(T * (busy ? 6 : 2) + f.userData.ph); f.rotation.x = 0.08 * Math.cos(T * 1.7 + f.userData.ph); });
+    if(pc.userData.pivot){ const on = !!PARK.busy[p.i] && pc.userData.riding; pc.userData.swingA = lerp(pc.userData.swingA || 0, on ? 0.38 : 0.05, 1 - Math.exp(-dt * 1.5)); pc.userData.pivot.rotation.x = pc.userData.swingA * Math.sin(T * 2.3 + p.i); }
+    if(pc.userData.toy){ pc.userData.toy.position.x = 0.2 + 0.03 * Math.sin(T * 3 + p.i); } });
+  animals.forEach(a=>{
+    if(a.def.key !== "cat") return;
+    if(!a.parkJob){ a.pkCool = (a.pkCool === undefined ? rand(6, 20) : a.pkCool) - dt;
+      if(a.pkCool <= 0){ a.pkCool = rand(8, 16); if(parkFree(a) && Math.random() < (a.befriended ? 0.5 : 0.3)) parkStart(a); }
+      return; }
+    const j = a.parkJob;
+    if(!parkFree(a) || decoAt(j.p.gx, j.p.gy) !== j.p.k){ parkEnd(a, true); return; }
+    a.nextMove = 99;
+    if(j.phase === "walk"){
+      j.timeout -= dt; if(j.timeout <= 0){ parkEnd(a, true); return; }
+      // no headway for a second and a half (a stone or a piece in the way): skip that step, or give up the trip
+      const goal = j.path.length ? tileToWorld(j.path[0].gx, j.path[0].gy) : null;
+      const dNow = goal ? Math.hypot(goal.x - a.pos.x, goal.z - a.pos.z) : Math.hypot(a.target.x - a.pos.x, a.target.z - a.pos.z);
+      if(j.bestD === undefined || dNow < j.bestD - 0.05){ j.bestD = dNow; j.stall = 0; } else j.stall = (j.stall || 0) + dt;
+      if(j.stall > 1.5){ j.stall = 0; j.bestD = undefined; if(j.path.length) j.path.shift(); else if(dNow > 0.9){ parkEnd(a, false); return; } }
+      if(j.path.length){ const n = j.path[0], w = tileToWorld(n.gx, n.gy); a.target = new THREE.Vector3(w.x, 0, w.z); if(Math.hypot(w.x - a.pos.x, w.z - a.pos.z) < 0.4){ a.gx = n.gx; a.gy = n.gy; j.path.shift(); j.bestD = undefined; } return; }
+      const c = tileToWorld(j.p.gx, j.p.gy), ex0 = c.x + j.side[0] * TILE * 0.5, ez0 = c.z + j.side[1] * TILE * 0.5;
+      a.target = new THREE.Vector3(ex0, 0, ez0);
+      j.near = (j.near || 0) + (Math.hypot(ex0 - a.pos.x, ez0 - a.pos.z) < 0.6 ? dt : 0);
+      if(Math.hypot(ex0 - a.pos.x, ez0 - a.pos.z) < 0.3 || j.near > 0.5){ j.phase = "play"; parkPlan(j); j.base = c; j.baseY = groundH(c.x, c.z) - 0.03; j.from0 = { x:a.pos.x - c.x, y:0, z:a.pos.z - c.z }; j.seq[0].a = j.from0; j.seq[j.seq.length - 1].b = j.from0; }
+      return;
+    }
+    // play: this code moves the cat itself, along hops and short walks between the stations
+    const s = j.seq[j.si]; if(!s){ parkEnd(a, false); return; }
+    j.st += dt; const u = clamp(j.st / s.dur, 0, 1), e = s.kind === "hop" ? u : u * u * (3 - 2 * u);
+    const pc = decoMeshes[j.p.i] && decoMeshes[j.p.i].children[0];
+    let lx = lerp(s.a.x, s.b.x, e), ly = lerp(s.a.y, s.b.y, e), lz = lerp(s.a.z, s.b.z, e);
+    if(s.kind === "hop") ly += (0.16 + 0.12 * Math.abs(s.b.y - s.a.y)) * Math.sin(Math.PI * u);
+    if(pc) pc.userData.riding = s.kind === "hold" && s.act === "swing";
+    let wx = j.base.x + lx, wy = j.baseY + ly, wz = j.base.z + lz;
+    if(s.kind === "hold" && s.act === "swing" && pc && pc.userData.seat){ const v = new THREE.Vector3(); pc.userData.seat.getWorldPosition(v); wx = v.x; wy = v.y + 0.02; wz = v.z; }
+    a.pos.x = wx; a.pos.z = wz; a.target.copy(a.pos);
+    a.perchY = wy - groundH(wx, wz); a.perchGoal = a.perchY;
+    a.mesh.position.set(wx, wy, wz);
+    if(s.kind !== "hold"){ const dx = s.b.x - s.a.x, dz = s.b.z - s.a.z; if(Math.hypot(dx, dz) > 0.02) a.mesh.rotation.y = headingFor(dx, dz); a.idle = 0;
+      if(s.kind === "walk") a.vel = 0.5; else { a.vel = 0; a._hop = Math.max(a._hop || 0, 0.4); } a.mesh.rotation.z = 0; }
+    else if(s.act === "scratch"){ a.mesh.rotation.y = headingFor(-s.a.x, -s.a.z); a.mesh.rotation.z = 0.55 + 0.07 * Math.sin(j.st * 16); a.happyT = 0.3; a.idle = 0; a.vel = 0; }
+    else if(s.act === "bat"){ a.happyT = 0.4; a.idle = 0; a.vel = 0; a.mesh.rotation.y += Math.sin(j.st * 5) * 0.02; }
+    else if(s.act === "look"){ a.idle = 1; a.vel = 0; a.mesh.rotation.y += dt * 0.6 * Math.sin(j.st * 1.3); }
+    else { a.vel = 0; if(a.idle < 3) a.idle = 3; }   // sit, hide, swing: settled down
+    if(u >= 1){ if(s.act === "scratch") a.mesh.rotation.z = 0; j.si++; j.st = 0;
+      if(s.kind === "hop" && exReady && Math.random() < 0.5) try{ sfx("pick"); }catch(e){} }
+  });
+}
+{ const o = stepAnimals; stepAnimals = function(dt){ o(dt); try{ parkTick(dt); }catch(e){} }; }
 
 /* ---- 🍳 special dishes: a one-minute stall game in the spirit of old web cooking games (all drawn here) ----
    The materials are paid when it starts. Pour, flip when it turns golden, then finish it with what the cat asked for.
