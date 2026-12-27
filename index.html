@@ -6649,7 +6649,9 @@ function makeHouse(lvl, brick, rect){
    its long parts (walls, roofs, rails) while doors, windows and posts keep their size and only move,
    then the whole house is drawn larger so its walls stand a little taller than the people. */
 // v63: every house is drawn 1.35 times larger so its door and eaves fit the people; the four-room and bigger houses take a wider plot to match
-const HOUSE_FP = [[1,1],[1,1],[2,1],[3,1],[3,2],[4,2],[4,4],[4,4]];
+// v74: the plot now matches the room inside (the room is drawn with people at 0.8, so a 4.2 m room reads as about
+// 4.5 m outdoors): one room 2×2 tiles, two rooms 3×2, three in a row 4×2, four 4×3, six 4×4, nine around a court 5×5
+const HOUSE_FP = [[1,1],[2,2],[3,2],[4,2],[4,3],[4,4],[5,5],[5,5]];
 var decoOffHousesDue = true;   // v63: set when a house claims ground; the deco pass moves fences off it
 const HOUSE_GROW = 1.35, HOUSE_EDGE = 0.45;   // the eaves may reach this far past the plot, never further
 const HOUSE_FIT = [
@@ -6658,8 +6660,18 @@ const HOUSE_FIT = [
   { s:1.6, kx:1.75, kz:1.75 }, { s:1.6, kx:1.75, kz:1.75 },
 ];
 function fitHouse(g, lvl, rect){
-  const F = HOUSE_FIT[lvl] || HOUSE_FIT[1];
+  const F0 = HOUSE_FIT[lvl] || HOUSE_FIT[1];
   const box = new THREE.Box3();
+  // v74: stretch the walls and roof (not the doors and windows) until the house fills its plot, less a little path
+  let F = F0;
+  if(lvl > 0){
+    const fp0 = rect ? [rect.w, rect.d] : (HOUSE_FP[lvl] || [1, 1]), U = F0.s * HOUSE_GROW;
+    let mx = 0.01, mz = 0.01;
+    g.children.forEach(c=>{ if(!c.isMesh) return; c.updateMatrix(); c.geometry.computeBoundingBox(); box.copy(c.geometry.boundingBox).applyMatrix4(c.matrix);
+      mx = Math.max(mx, Math.abs(box.min.x), Math.abs(box.max.x)); mz = Math.max(mz, Math.abs(box.min.z), Math.abs(box.max.z)); });
+    const tx = (fp0[0] * TILE - 0.3) / 2, tz = (fp0[1] * TILE - 0.3) / 2;
+    F = { s:F0.s, kx: Math.max(0.6, tx / (mx * U)), kz: Math.max(0.6, tz / (mz * U)) };
+  }
   g.children.forEach(c=>{
     if(c.isSprite){ c.position.x *= F.kx; c.position.z *= F.kz; c.scale.x *= Math.max(F.kx, F.kz); return; }
     if(!c.isMesh) return;
@@ -6674,7 +6686,7 @@ function fitHouse(g, lvl, rect){
   });
   g.scale.setScalar(F.s * HOUSE_GROW);
   // walls and doors stand taller than the people, so nobody's head sticks up over the eaves
-  g.scale.y *= lvl === 0 ? 1.25 : 1.45;
+  g.scale.y *= lvl === 0 ? 1.25 : 1.45 * (lvl > 0 ? Math.min(1.35, Math.pow(Math.max(1, F.kx * F.kz), 0.18)) : 1);
   // v63: keep the ground plan within its plot (a little eave may hang over); a crowded old village keeps its old plot and the house fits itself to it
   const fp = rect ? [rect.w, rect.d] : (HOUSE_FP[lvl] || [1, 1]);
   let ax = 0.01, az = 0.01;
@@ -7241,7 +7253,7 @@ function createTile(gx, gy, type, variant){
     rec.decor = d;
     rec.useAt = 0;
   } else if(type === "locked" && thick){
-    const g = makeThicket(thick, pos);
+    const g = withTileRng(gx, gy, 3, ()=> makeThicket(thick, pos));   // 웹판: 같은 칸은 같은 덤불숲
     g.position.copy(pos);
     g.userData.gx = gx; g.userData.gy = gy;
     decorGroup.add(g);
@@ -7588,7 +7600,10 @@ const sceneryGroup = new THREE.Group();
 scene.add(sceneryGroup);
 
 const GROUND_Y = -1.45;   // the open field lies well below the village plateau
-const meadow = new THREE.Mesh(new THREE.PlaneGeometry(260, 260), toonMat({ color:0xffffff, map:meadowTex }));
+// v75: the meadow is a finer sheet, so it can dip south of the village into the seabed under the beach and the sea
+const meadow = new THREE.Mesh((()=>{ const g = new THREE.PlaneGeometry(260, 260, 104, 104), p = g.attributes.position, H0 = GRID * TILE / 2;
+  for(let i = 0; i < p.count; i++){ const z = -p.getY(i), t = clamp((z - H0 - 1.5) / 5, 0, 1); p.setZ(i, -0.8 * t * t * (3 - 2 * t)); }
+  g.computeVertexNormals(); return g; })(), toonMat({ color:0xffffff, map:meadowTex }));
 meadow.rotation.x = -Math.PI/2;
 meadow.position.y = GROUND_Y;
 meadow.receiveShadow = true;
@@ -9781,9 +9796,13 @@ function xpNeed(L){ return Math.round(25 + 15 * Math.pow(Math.max(0, L - 1), 1.3
 function xpAtLevel(L){ let t = 0; for(let i=1;i<L && i<2000;i++) t += xpNeed(i); return t; }
 function levelFromXp(x){ let L = 1, t = 0; while(L < 2000){ const n = xpNeed(L); if(t + n > x) break; t += n; L++; } return L; }
 const XP_LAND = 5, XP_ACT = { fish:2, feed:2, pet:1, cook:3, drift:4 }, XP_QUEST = 6, XP_ALLQ = 10;
+// v74: 미르 asked for faster levels, so every kind of work now counts 1.5 times (land 5 → 8, a fish 2 → 3, a dish 3 → 5,
+// a cat's favour 6 → 9). The steps between levels are unchanged, so nobody's level jumps on loading.
+const XP_TEMPO = 1.5;
 function gainXp(n, where){
   if(__nlRemote) return;   // 웹판: 상대 행동을 보여 줄 때 경험치가 두 번 쌓이지 않게
   if(gmMode || !(n > 0)) return;
+  n = Math.max(1, Math.round(n * XP_TEMPO));
   villageXp += n;
   if(n >= 5 && where && typeof spawnFloatText === "function") try{ spawnFloatText(where, "✨+" + n, "#fff2c2"); }catch(e){}
   checkLevelUp();
@@ -9891,7 +9910,7 @@ if(saved){
         && r.ox + shift <= nh.gx && nh.gx < r.ox + shift + r.w && r.oy + shift <= nh.gy && nh.gy < r.oy + shift + r.d && r.ox + shift >= 0 && r.oy + shift >= 0 && r.ox + shift + r.w <= GRID && r.oy + shift + r.d <= GRID;
       const sh = (r)=> ({ ox: r.ox + shift, oy: r.oy + shift, w: r.w, d: r.d });
       if(okRect(h0.fp, nh.lvl)) nh.fp = sh(h0.fp);
-      else if(h0.fp && [h0.fp.ox, h0.fp.oy, h0.fp.w, h0.fp.d].every(v=> typeof v === "number") && h0.fp.w >= 1 && h0.fp.d >= 1 && h0.fp.w <= 4 && h0.fp.d <= 4) {
+      else if(h0.fp && [h0.fp.ox, h0.fp.oy, h0.fp.w, h0.fp.d].every(v=> typeof v === "number") && h0.fp.w >= 1 && h0.fp.d >= 1 && h0.fp.w <= 5 && h0.fp.d <= 5) {
         const o = sh(h0.fp); if(o.ox <= nh.gx && nh.gx < o.ox + o.w && o.oy <= nh.gy && nh.gy < o.oy + o.d && o.ox >= 0 && o.oy >= 0 && o.ox + o.w <= GRID && o.oy + o.d <= GRID) nh.fpOld = o; }
       if(nh.build && b.fp && okRect(b.fp, nh.build.to)) nh.build.fp = sh(b.fp);
       houses.push(nh);
@@ -9905,7 +9924,7 @@ if(saved){
         h.fp = chooseFootprint(h, h.lvl, true) || undefined;
         if(!h.fp && h.fpOld && rectTiles(h.fpOld).every(([x, y])=>{ const o = houseOfTile(tileAt(x, y)); return !o || o === h; })) h.fp = h.fpOld;
         // still no room: the plot it had before v63, then smaller ones; the house fits itself to whatever it gets
-        [[3,3],[3,2],[2,2],[3,1],[2,1]].forEach(dm=>{ if(!h.fp && dm[0] <= HOUSE_FP[h.lvl][0] && dm[1] <= HOUSE_FP[h.lvl][1]) h.fp = chooseFootprint(h, h.lvl, true, dm) || undefined; });
+        [[5,4],[4,4],[4,3],[3,3],[4,2],[3,2],[2,2],[3,1],[2,1]].forEach(dm=>{ if(!h.fp && dm[0] <= HOUSE_FP[h.lvl][0] && dm[1] <= HOUSE_FP[h.lvl][1]) h.fp = chooseFootprint(h, h.lvl, true, dm) || undefined; });
       }
       if(h.build && !h.build.fp) h.build.fp = chooseFootprint(h, h.build.to, true) || undefined;
       delete h.fpOld;
@@ -10815,7 +10834,7 @@ function unlockTile(rec){
   toast(type === "cave" ? "🗺️ 언덕 옆에서 동굴을 찾았어요!" : (type === "well" ? "🗺️ 오래된 우물을 찾았어요!" : "🗺️ 영역이 넓어졌어요!"));
   spawnFloatText(tileToWorld(rec.gx,rec.gy), "NEW!", "#fff2c2");
   landUnlockCount += 1;
-  villageXp += gmMode ? 0 : XP_LAND;   // balance patch v39: one tile of land 9 → 5
+  villageXp += gmMode ? 0 : Math.round(XP_LAND * XP_TEMPO);   // balance patch v39: one tile of land 9 → 5
   updateResBar(); save();
   checkLevelUp();
   // new cats come only with a new level, one at a time
@@ -13160,7 +13179,7 @@ function fixHousePlots(){
     const need = HOUSE_FP[h.lvl] || [1, 1], old = houseRect(h);
     if(old.w === need[0] && old.d === need[1]) return;
     let fp = chooseFootprint(h, h.lvl, true);
-    [[3,3],[3,2],[2,2],[3,1],[2,1]].forEach(dm=>{ if(!fp && dm[0] <= need[0] && dm[1] <= need[1] && dm[0] * dm[1] > old.w * old.d) fp = chooseFootprint(h, h.lvl, true, dm); });
+    [[5,4],[4,4],[4,3],[3,3],[4,2],[3,2],[2,2],[3,1],[2,1]].forEach(dm=>{ if(!fp && dm[0] <= need[0] && dm[1] <= need[1] && dm[0] * dm[1] > old.w * old.d) fp = chooseFootprint(h, h.lvl, true, dm); });
     if(!fp) return;
     h.fp = fp;
     const keep = {}; rectTiles(fp).forEach(([x, y])=> keep[x + "," + y] = 1);
@@ -14300,9 +14319,19 @@ function hsTap(rec){
 
 /* ---- v49 업데이트 소식: after a new version lands, the game shows what changed once on each device.
    Pressing 확인 keeps it from coming back for that version; the notebook can show it again. ---- */
-const GAME_VERSION = "v73";
+const GAME_VERSION = "v75";
 const NOTES_KEY = "nancho-notes-seen";
 const UPDATE_NOTES = [
+  { v:"v75", date:"12월 27일", items:[
+    "🏖️ 들판이 모래밭으로 부드럽게 이어지고, 바닷가 물결선이 굽이치며 거품이 밀려왔다 빠져요",
+    "🌊 바다가 천천히 출렁이고, 가까운 물은 옥빛, 먼 물은 짙은 파랑이에요",
+    "🏔️ 산이 둥근 어깨와 들쭉날쭉한 눈 경계를 갖게 됐고, 폭포는 휘어져 떨어져 돌로 둘러싼 못에 닿아요",
+  ]},
+  { v:"v74", date:"12월 27일", items:[
+    "🏡 집 겉모습이 집 안 크기에 맞게 커졌어요. 한 칸 집은 2×2칸, 여섯 칸 집은 4×4칸 땅을 써요",
+    "✨ 모든 일에서 얻는 마을 경험치가 1.5배가 됐어요",
+    "🐾 집 앞에 모인 고양이들이 서로 겹치지 않고 나란히 앉아요",
+  ]},
   { v:"v73", date:"12월 27일", items:[
     "🌳 같은 자리의 나무 종류와 바위 모양이 두 사람 화면에서 똑같이 보여요",
   ]},
@@ -15809,7 +15838,7 @@ function shelterSpotFor(a){
     const slot = Math.floor(idx / Math.min(sorted.length, 2));
     const rec = tiles[h.gy][h.gx];
     const fr = (rec.decor && rec.decor.userData.front) || 0.5, hw = (rec.decor && rec.decor.userData.half) || 0.58;
-    const SLOTS = [[-0.3,fr+0.14],[0.3,fr+0.14],[0,fr+0.2],[-(hw+0.12),0.3],[hw+0.12,0.3],[-(hw+0.12),-0.2],[hw+0.12,-0.2]];
+    const SLOTS = [[-0.55,fr+0.2],[0.55,fr+0.2],[0,fr+0.55],[-1.1,fr+0.5],[1.1,fr+0.5],[-(hw+0.25),0.3],[hw+0.25,0.3],[-(hw+0.25),-0.6],[hw+0.25,-0.6],[-0.55,fr+0.95],[0.55,fr+0.95],[0,fr+1.25]];
     const s = SLOTS[slot % SLOTS.length];
     return { x:w.x + s[0], z:w.z + s[1] };
   }
@@ -19876,7 +19905,7 @@ function questProgress(type, n){
       exCounting = true;
       reviveOrchid(1);
       sfx("level");
-      villageXp += gmMode ? 0 : XP_QUEST;
+      villageXp += gmMode ? 0 : Math.round(XP_QUEST * XP_TEMPO);
       setTimeout(()=> toast(`📜 부탁을 들어줬어요: ${def.text(q.n)} · 보상 ${costText(def.reward)} · 난초 한 포기가 다시 피었어요 🌸`), 300);
     }
   });
@@ -19884,7 +19913,7 @@ function questProgress(type, n){
     if(!ex.quest.allDone && ex.quest.list.every(q=> q.done)){
       ex.quest.allDone = true;
       reviveOrchid(2);
-      villageXp += gmMode ? 0 : XP_ALLQ;
+      villageXp += gmMode ? 0 : Math.round(XP_ALLQ * XP_TEMPO);
       setTimeout(()=> toast("🌸 오늘의 부탁을 모두 들어줬어요. 난초밭이 한층 환해졌어요"), 1600);
       unlockStory(2);
     }
@@ -23170,6 +23199,27 @@ function makeSprinkler(g){
 // 💐 a bouquet in a letter: three flowers of one kind from the basket
 function flowerKinds(){ return CROPS.filter(c=> c.flower && (basket[c.k] || 0) >= 3); }
 
+/* ---- 🐾 v74 cats keep a little room between them: when two stand closer than their bodies allow, both step
+   gently apart (never into water or a wall), so a crowd at the door reads as a row of cats, not one blob. ---- */
+function catSpread(dt){
+  const cs = animals.filter(a=> a.def.key === "cat" && a.mesh && a.mesh.visible !== false && !(a.perchY > 0.05) && !(a.onsenJob && a.onsenJob.soak && a.onsenJob.arrived) && !(danceOn && a.danceSpot));
+  const k = Math.min(1, dt * 5);
+  for(let i = 0; i < cs.length; i++) for(let j = i + 1; j < cs.length; j++){
+    const a = cs[i], b = cs[j]; let dx = b.pos.x - a.pos.x, dz = b.pos.z - a.pos.z; const d = Math.hypot(dx, dz);
+    const minD = 0.42 * ((a.def.size || 1) + (b.def.size || 1));
+    if(d >= minD) continue;
+    if(d < 1e-3){ const ang = (i * 2.4 + j) % 6.28; dx = Math.cos(ang); dz = Math.sin(ang); } else { dx /= d; dz /= d; }
+    const push = (minD - Math.max(d, 0)) * 0.5 * k;
+    [[a, -1], [b, 1]].forEach(([c, sg])=>{
+      const nx = c.pos.x + dx * push * sg, nz = c.pos.z + dz * push * sg, t = worldToTile(nx, nz), tt = tileAt(t.gx, t.gy);
+      if(!tt || !isWalkable(tt)) return;
+      c.pos.x = nx; c.pos.z = nz;
+      if(c.target && Math.hypot(c.target.x - c.pos.x, c.target.z - c.pos.z) < minD){ c.target.x += dx * push * sg; c.target.z += dz * push * sg; }
+    });
+  }
+}
+{ const o = stepAnimals; stepAnimals = function(dt){ o(dt); try{ catSpread(dt); }catch(e){} }; }
+
 /* ---- 🗺️ v72 the land around the village: the sea and a beach to the south (the river's little waterfall runs
    down across the sand into it), a range of mountains with a tall waterfall to the north, and to the west a
    bamboo grove with a hidden orchid valley in it. All of it is scenery beyond the plateau's cliffs. ---- */
@@ -23189,37 +23239,90 @@ var EDGE = { waves:[], mist:[], fallTex:null, t:0 };
     for(let i = 0; i < wildBand.count; i++){ wildBand.getMatrixAt(i, m); m.decompose(pp, q, sc); if(pp.z > H + 0.6 || (pp.x < -H - 0.6 && Math.abs(pp.z) < H + 2)){ sc.set(0, 0, 0); m.compose(pp, q, sc); wildBand.setMatrixAt(i, m); } }
     wildBand.instanceMatrix.needsUpdate = true; }
   const add = (o)=>{ o.receiveShadow = true; sceneryGroup.add(o); return o; };
-  // ---- south: a beach of pale sand sloping into a calm sea ----
-  const beach = add(new THREE.Mesh(new THREE.PlaneGeometry(WORLD + 60, 9), sand)); beach.rotation.x = -Math.PI / 2; beach.position.set(4, Y + 0.05, H + 4.5);
-  const wet = add(new THREE.Mesh(new THREE.PlaneGeometry(WORLD + 60, 1.6), sandWet)); wet.rotation.x = -Math.PI / 2; wet.position.set(4, Y + 0.055, H + 8.4);
-  const sea = add(new THREE.Mesh(new THREE.PlaneGeometry(WORLD + 140, 120), seaM)); sea.rotation.x = -Math.PI / 2; sea.position.set(4, Y + 0.045, H + 9 + 60);
-  for(let i = 0; i < 7; i++){ const w = new THREE.Mesh(new THREE.PlaneGeometry(WORLD + 50, 0.18), foamM.clone()); w.rotation.x = -Math.PI / 2; w.position.set(4, Y + 0.07, H + 9.1 + i * 0.9); w.userData.p = i / 7; sceneryGroup.add(w); EDGE.waves.push(w); }
+  // ---- south (v75): the meadow runs on into a beach that slopes gently down into the sea. The sand is one
+  // curved sheet whose top edge fades into the grass, the water line wanders with the sand's own height,
+  // the sea rises and falls in slow swells, and a lace of foam follows the wet edge in and out. ----
+  const SEA_Y = Y - 0.12, shoreN = (x)=> 0.09 * Math.sin(x * 0.21) + 0.05 * Math.sin(x * 0.57 + 1.3) + 0.03 * Math.sin(x * 1.31 + 0.4);
+  const sandH = (x, z)=>{ const t = clamp((z - H - 0.6) / 9.5, 0, 1); return Y + 0.07 - 0.52 * Math.pow(t, 1.3) + shoreN(x) * Math.min(1, t * 2.5) + 0.025 * Math.sin(x * 2.3 + z * 1.7) * t; };
+  EDGE.sandH = sandH; EDGE.seaY = SEA_Y;
+  const sandTex = paintTexture("#e8d4a0", ["#f0dfb0", "#dcc590", "#f4e6c0", "#d8bf88"], 160, 2, 6); sandTex.repeat.set(30, 3);
+  { const W = WORLD + 90, D = 13, nx = 150, nz = 30, geo = new THREE.PlaneGeometry(W, D, nx, nz); geo.rotateX(-Math.PI / 2);
+    const p = geo.attributes.position, col = new Float32Array(p.count * 4), dry = new THREE.Color(0xffffff), wetC = new THREE.Color(0xc8ad78);
+    for(let i = 0; i < p.count; i++){ const x = p.getX(i) + 4, z = p.getZ(i) + H + D / 2 - 0.4, y = sandH(x, z); p.setXYZ(i, x - 4, y, z - (H + D / 2 - 0.4));
+      const edge = 0.6 + 0.5 * Math.sin(x * 0.37) + 0.3 * Math.sin(x * 1.1 + 2);   // the grass gives way to sand along a ragged line
+      const a = clamp((z - H - edge) / 1.6, 0, 1), wetK = clamp(1 - Math.abs(y - SEA_Y - 0.06) / 0.09, 0, 1);
+      const c = dry.clone().lerp(wetC, wetK * 0.8); col.set([c.r, c.g, c.b, a * a * (3 - 2 * a)], i * 4); }
+    geo.setAttribute("color", new THREE.BufferAttribute(col, 4)); geo.computeVertexNormals();
+    const m = toonMat({ color:0xffffff, map:sandTex, vertexColors:true, transparent:true }); m.depthWrite = true;
+    const beach = new THREE.Mesh(geo, m); beach.position.set(4, 0, H + D / 2 - 0.4); beach.receiveShadow = true; beach.renderOrder = 1; sceneryGroup.add(beach); }
+  { const W = WORLD + 170, D = 120, nx = 110, nz = 46, geo = new THREE.PlaneGeometry(W, D, nx, nz); geo.rotateX(-Math.PI / 2);
+    const p = geo.attributes.position, col = new Float32Array(p.count * 4), shallow = new THREE.Color(0x8fdcd2), mid = new THREE.Color(0x3f9fc2), deep = new THREE.Color(0x245f92);
+    for(let i = 0; i < p.count; i++){ const z = p.getZ(i) + D / 2, k = clamp((z - 4) / 16, 0, 1), c = k < 0.3 ? shallow.clone().lerp(mid, k / 0.3) : mid.clone().lerp(deep, (k - 0.3) / 0.7); col.set([c.r, c.g, c.b, 0.72 + 0.24 * k], i * 4); }
+    geo.setAttribute("color", new THREE.BufferAttribute(col, 4));
+    EDGE.seaBase = Float32Array.from(p.array);
+    const m = new THREE.MeshLambertMaterial({ vertexColors:true, transparent:true, emissive:0x123e52, emissiveIntensity:0.12 });
+    const sea = new THREE.Mesh(geo, m); sea.position.set(4, SEA_Y, H + 2.5 + D / 2); sea.renderOrder = 2; sceneryGroup.add(sea); EDGE.sea = sea; }
+  { // foam: two soft ribbons along the water's edge, found by walking down the sand to the sea line
+    const fTex = (()=>{ const c = document.createElement("canvas"); c.width = 64; c.height = 16; const g = c.getContext("2d"); const gr = g.createLinearGradient(0, 0, 0, 16); gr.addColorStop(0, "rgba(255,255,255,0)"); gr.addColorStop(0.45, "rgba(255,255,255,0.95)"); gr.addColorStop(1, "rgba(255,255,255,0)"); g.fillStyle = gr; g.fillRect(0, 0, 64, 16); for(let i = 0; i < 18; i++){ g.clearRect((i * 13) % 64, 6 + (i % 3), 3, 3); } const t = new THREE.CanvasTexture(c); t.wrapS = THREE.RepeatWrapping; t.repeat.set(40, 1); return t; })();
+    const xs = []; for(let x = -H - 40; x <= H + 48; x += 0.8) xs.push(x);
+    EDGE.shoreZ = xs.map(x=>{ let z = H + 1; while(z < H + 13 && sandH(x, z) > SEA_Y) z += 0.05; return z; });
+    for(let f = 0; f < 2; f++){
+      const pos = new Float32Array(xs.length * 2 * 3), uv = new Float32Array(xs.length * 2 * 2), idx = [];
+      xs.forEach((x, i)=>{ uv.set([i / (xs.length - 1), 0, i / (xs.length - 1), 1], i * 4); if(i){ const a = (i - 1) * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } });
+      const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.BufferAttribute(pos, 3)); geo.setAttribute("uv", new THREE.BufferAttribute(uv, 2)); geo.setIndex(idx);
+      const m = new THREE.MeshBasicMaterial({ map:fTex, transparent:true, opacity:0.8, depthWrite:false, side:THREE.DoubleSide });
+      const foam = new THREE.Mesh(geo, m); foam.renderOrder = 3; foam.frustumCulled = false; foam.userData = { xs, ph:f * Math.PI }; sceneryGroup.add(foam); EDGE.waves.push(foam); }
+  }
   // driftwood, shells and a few dark rocks along the tide line; a little wooden jetty
   const r = mulberry32(TERRAIN_SEED ^ 0x5ea);
-  for(let i = 0; i < 9; i++){ const k = new THREE.Mesh(pick(BLOB_GEOS), MAT.rockDark); const s = 0.3 + r() * 0.7; k.scale.set(s * 1.3, s * 0.6, s); k.position.set(-H - 6 + r() * (WORLD + 20), Y + 0.1, H + 6 + r() * 4); add(k); }
-  for(let i = 0; i < 5; i++){ const d = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 1.4, 6), MAT.trunk); d.rotation.set(Math.PI / 2, 0, r() * 3); d.position.set(-H + r() * WORLD, Y + 0.06, H + 2 + r() * 4); add(d); }
-  for(let i = 0; i < 14; i++){ const sh = new THREE.Mesh(new THREE.SphereGeometry(0.06, 6, 4), M(i % 2 ? 0xf6e8e0 : 0xf2c8b8)); sh.scale.y = 0.4; sh.position.set(-H + r() * WORLD, Y + 0.04, H + 1.5 + r() * 6); add(sh); }
+  for(let i = 0; i < 9; i++){ const k = new THREE.Mesh(pick(BLOB_GEOS), MAT.rockDark); const s = 0.3 + r() * 0.7; k.scale.set(s * 1.3, s * 0.6, s); k.position.set(-H - 6 + r() * (WORLD + 20), 0, H + 4 + r() * 4); k.position.y = sandH(k.position.x, k.position.z) + s * 0.15; add(k); }
+  for(let i = 0; i < 5; i++){ const d = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 1.4, 6), MAT.trunk); d.rotation.set(Math.PI / 2, 0, r() * 3); d.position.set(-H + r() * WORLD, 0, H + 2 + r() * 2.5); d.position.y = sandH(d.position.x, d.position.z) + 0.05; add(d); }
+  for(let i = 0; i < 14; i++){ const sh = new THREE.Mesh(new THREE.SphereGeometry(0.06, 6, 4), M(i % 2 ? 0xf6e8e0 : 0xf2c8b8)); sh.scale.y = 0.4; sh.position.set(-H + r() * WORLD, 0, H + 1.8 + r() * 3.2); sh.position.y = sandH(sh.position.x, sh.position.z) + 0.02; add(sh); }
   { const jx = -H * 0.35, plankM = M(0xb98a58, { map:plankTex });
     for(let i = 0; i < 9; i++){ const p = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.06, 0.32), plankM); p.position.set(jx, Y + 0.5, H + 5 + i * 0.4); p.castShadow = true; add(p); }
-    [[-0.6, 0], [0.6, 0], [-0.6, 1.6], [0.6, 1.6], [-0.6, 3.2], [0.6, 3.2]].forEach(([dx, dz])=>{ const p = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 1.0, 6), MAT.trunk); p.position.set(jx + dx, Y + 0.05, H + 5 + dz); add(p); }); }
+    [[-0.6, 0], [0.6, 0], [-0.6, 1.6], [0.6, 1.6], [-0.6, 3.2], [0.6, 3.2]].forEach(([dx, dz])=>{ const p = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 1.0, 6), MAT.trunk); p.position.set(jx + dx, Y - 0.2, H + 5 + dz); p.scale.y = 1.3; add(p); }); }
   // the river's waterfall lands on the sand and runs down to the sea as a shallow stream
-  { const rx = H + 0.72 + TILE * 1.3, st = add(new THREE.Mesh(new THREE.PlaneGeometry(TILE * 1.6, 8.6), MAT.water)); st.rotation.x = -Math.PI / 2; st.position.set(rx, Y + 0.065, H + 4.4); }
-  // ---- north: blue mountains with snow on the tops, and a tall waterfall coming down the nearest face into a pool ----
-  const mt = M(0x6f9a7e), mtFar = M(0x8fb0a8), snow = M(0xf6f8fa);
-  [[-30, -H - 34, 22, 16], [-8, -H - 30, 18, 20], [14, -H - 36, 24, 18], [34, -H - 30, 16, 13], [-48, -H - 26, 14, 11], [52, -H - 24, 14, 10]].forEach(([x, z, rad, h], i)=>{
-    const c = new THREE.Mesh(new THREE.ConeGeometry(rad, h, 9, 1), i % 2 ? mtFar : mt); c.position.set(x, Y + h / 2 - 1.2, z); c.rotation.y = i; sceneryGroup.add(c);
-    const cap = new THREE.Mesh(new THREE.ConeGeometry(rad * 0.28, h * 0.28, 9, 1), snow); cap.position.set(x, Y + h - 1.2 - h * 0.14, z); cap.rotation.y = i; sceneryGroup.add(cap); });
+  { const rx = H + 0.72 + TILE * 1.3, geo = new THREE.PlaneGeometry(TILE * 2.2, 8.0, 10, 40); geo.rotateX(-Math.PI / 2);
+    const p = geo.attributes.position, col = new Float32Array(p.count * 4), wc = new THREE.Color(0x8fd6e0);
+    for(let i = 0; i < p.count; i++){ const lx = p.getX(i), z = p.getZ(i) + H + 4, bend = 0.5 * Math.sin((z - H) * 0.5), x = rx + lx * (1 + (z - H) * 0.06) + bend; p.setXYZ(i, x - rx, sandH(x, z) + 0.02 - rx * 0, z - (H + 4)); const a = clamp(1 - Math.abs(lx) / (TILE * 1.1), 0, 1); col.set([wc.r, wc.g, wc.b, Math.min(0.85, a * 1.6)], i * 4); }
+    geo.setAttribute("color", new THREE.BufferAttribute(col, 4)); geo.computeVertexNormals();
+    const st = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors:true, transparent:true, emissive:0x2a7080, emissiveIntensity:0.2, depthWrite:false })); st.position.set(rx, 0, H + 4); st.renderOrder = 2; sceneryGroup.add(st); }
+  // ---- north (v75): rounded mountains with a green foot that matches the meadow, grey stone higher up and
+  // snow on the tops with a ragged edge, all in one smooth mesh each; the far ones fade toward the sky ----
+  const mkMountain = (x, z, rad, h, i)=>{
+    const geo = new THREE.ConeGeometry(rad, h, 44, 14, true); const p = geo.attributes.position, v = new THREE.Vector3(), col = new Float32Array(p.count * 3);
+    const base = new THREE.Color(0x6d9a5a), rockC = new THREE.Color(0x8c9790), snowC = new THREE.Color(0xf6f8fa), haze = new THREE.Color(0xb9d0d6), far = i % 2 ? 0.35 : 0.12;
+    for(let k = 0; k < p.count; k++){ v.fromBufferAttribute(p, k); const yy = (v.y + h / 2) / h, ang = Math.atan2(v.z, v.x);
+      const n = 0.12 * Math.sin(ang * 3 + i) + 0.07 * Math.sin(ang * 7 + i * 2.1 + yy * 4) + 0.04 * Math.sin(ang * 13 - yy * 9);
+      const rr = Math.hypot(v.x, v.z), sc = rr > 1e-4 ? (1 + n * (1 - yy * 0.4)) : 1; v.x *= sc; v.z *= sc;
+      v.y += h * 0.04 * Math.sin(ang * 5 + i) * yy * (1 - yy);
+      const top = yy * yy * (3 - 2 * yy); v.x *= 1 - 0.18 * top; v.z *= 1 - 0.18 * top;   // shoulders, not a sharp cone
+      p.setXYZ(k, v.x, v.y, v.z);
+      const snowLine = 0.7 + 0.06 * Math.sin(ang * 6 + i * 3), c = yy < 0.32 ? base.clone().lerp(rockC, clamp((yy - 0.18) / 0.14, 0, 1)) : yy < snowLine ? rockC.clone() : snowC.clone();
+      if(yy >= snowLine - 0.03 && yy < snowLine) c.lerp(snowC, (yy - snowLine + 0.03) / 0.03);
+      c.lerp(haze, far); col.set([c.r, c.g, c.b], k * 3); }
+    geo.setAttribute("color", new THREE.BufferAttribute(col, 3)); geo.computeVertexNormals();
+    const m = new THREE.Mesh(geo, toonMat({ color:0xffffff, vertexColors:true })); m.position.set(x, Y + h / 2 - 0.6, z); m.rotation.y = i; sceneryGroup.add(m);
+  };
+  [[-30, -H - 36, 22, 16], [-6, -H - 40, 18, 22], [16, -H - 38, 24, 18], [34, -H - 32, 16, 13], [-48, -H - 28, 14, 11], [52, -H - 26, 14, 10]].forEach(([x, z, rad, h], i)=> mkMountain(x, z, rad, h, i));
   { const fx = -2, fz = -H - 14.5, top = Y + 9.5;
     const rockM = M(0x8d877c), rockL = M(0xa39d90);
     [[-5.6, -1.2, 4.2, 10, 3], [5.8, -1.4, 4.6, 9.5, 3], [0, -4.6, 6.5, 12, 3.4]].forEach(([dx, dz, w, hh, dd], i)=>{ const b = new THREE.Mesh(pick(BLOB_GEOS), i === 2 ? rockM : rockL); b.scale.set(w, hh, dd); b.position.set(fx + dx, Y + hh * 0.45, fz + dz); sceneryGroup.add(b); });
     const wallM = new THREE.Mesh(new THREE.PlaneGeometry(4.4, top - Y + 0.6), rockM); wallM.position.set(fx, (top + Y) / 2, fz + 0.3); sceneryGroup.add(wallM);
-    const ledge = new THREE.Mesh(pick(BLOB_GEOS), M(0x6f9a7e)); ledge.scale.set(7, 1.6, 4); ledge.position.set(fx, top + 0.3, fz - 2.4); sceneryGroup.add(ledge);
+    const ledge = new THREE.Mesh(pick(BLOB_GEOS), M(0x6f9a7e)); ledge.scale.set(8.5, 1.4, 5); ledge.position.set(fx, top - 0.55, fz - 3.6); sceneryGroup.add(ledge);
     const fc = document.createElement("canvas"); fc.width = 32; fc.height = 128; const g = fc.getContext("2d"); g.fillStyle = "#cfeef5"; g.fillRect(0, 0, 32, 128);
     for(let i = 0; i < 14; i++){ g.fillStyle = "rgba(255,255,255,0.85)"; g.fillRect((i * 7) % 30, (i * 23) % 128, 2, 18); }
     EDGE.fallTex = new THREE.CanvasTexture(fc); EDGE.fallTex.wrapS = EDGE.fallTex.wrapT = THREE.RepeatWrapping; EDGE.fallTex.repeat.set(2, 3);
-    const fall = new THREE.Mesh(new THREE.PlaneGeometry(2.6, top - Y), new THREE.MeshLambertMaterial({ map:EDGE.fallTex, emissive:0x6fb8c8, emissiveIntensity:0.3, transparent:true, opacity:0.9 }));
-    fall.position.set(fx, (top + Y) / 2, fz + 0.45); sceneryGroup.add(fall);
-    const pool = new THREE.Mesh(new THREE.CircleGeometry(3.2, 24), MAT.water); pool.rotation.x = -Math.PI / 2; pool.position.set(fx, Y + 0.05, fz + 2.2); sceneryGroup.add(pool);
+    { const fh = top - Y, geo = new THREE.PlaneGeometry(3.0, fh, 8, 24), p = geo.attributes.position;
+      for(let i = 0; i < p.count; i++){ const yy = (p.getY(i) + fh / 2) / fh, xx = p.getX(i); p.setXYZ(i, xx * (0.85 + 0.3 * (1 - yy)), p.getY(i), 0.9 * Math.pow(yy, 3) - 0.25 * Math.cos(xx * 1.2)); }
+      geo.computeVertexNormals();
+      const fall = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ map:EDGE.fallTex, emissive:0x6fb8c8, emissiveIntensity:0.32, transparent:true, opacity:0.92, side:THREE.DoubleSide, depthWrite:false }));
+      fall.position.set(fx, (top + Y) / 2, fz + 0.55); sceneryGroup.add(fall); }
+    { const geo = new THREE.CircleGeometry(3.6, 48, 0, Math.PI * 2), p = geo.attributes.position, col = new Float32Array(p.count * 4), c1 = new THREE.Color(0x5fb4cc), c2 = new THREE.Color(0x9fdcd8);
+      for(let i = 0; i < p.count; i++){ const rr = Math.hypot(p.getX(i), p.getY(i)) / 3.6, ang = Math.atan2(p.getY(i), p.getX(i)), w = 1 + 0.12 * Math.sin(ang * 5) + 0.06 * Math.sin(ang * 11); p.setXY(i, p.getX(i) * w, p.getY(i) * w); const c = c1.clone().lerp(c2, rr); col.set([c.r, c.g, c.b, clamp((1 - rr) * 4, 0, 0.9)], i * 4); }
+      geo.setAttribute("color", new THREE.BufferAttribute(col, 4));
+      const pool = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors:true, transparent:true, emissive:0x2a6a80, emissiveIntensity:0.2, depthWrite:false })); pool.rotation.x = -Math.PI / 2; pool.position.set(fx, Y + 0.05, fz + 2.6); sceneryGroup.add(pool);
+      for(let i = 0; i < 13; i++){ const a = i / 13 * Math.PI * 2 + 0.3 * Math.sin(i * 7), st = new THREE.Mesh(pick(PEBBLE_GEOS), i % 3 ? MAT.rock : MAT.rockDark), sz = 0.3 + 0.25 * Math.abs(Math.sin(i * 3.7)); st.scale.set(sz * 1.3, sz * 0.7, sz); st.position.set(fx + Math.cos(a) * 3.7, Y + sz * 0.2, fz + 2.6 + Math.sin(a) * 3.2); if(Math.sin(a) < -0.5) continue; sceneryGroup.add(st); } }
     for(let i = 0; i < 6; i++){ const m = new THREE.Sprite(new THREE.SpriteMaterial({ map:GLOW_TEX, color:0xffffff, transparent:true, opacity:0.4, depthWrite:false })); m.scale.set(2.2, 1.4, 1); m.position.set(fx - 1.2 + i * 0.5, Y + 0.6, fz + 1.4); m.userData.p = i / 6; sceneryGroup.add(m); EDGE.mist.push(m); }
     // the trees of the north woods thin out between the village and the mountains, so the waterfall shows
   }
@@ -23246,7 +23349,13 @@ var EDGE = { waves:[], mist:[], fallTex:null, t:0 };
 })();
 function stepMapEdges(dt){
   EDGE.t += dt;
-  EDGE.waves.forEach(w=>{ w.userData.p = (w.userData.p + dt * 0.05) % 1; const p = w.userData.p; w.position.z = WORLD / 2 + 8.4 + p * 6.5; w.material.opacity = 0.65 * Math.sin(p * Math.PI); });
+  const T = EDGE.t;
+  if(EDGE.sea && EDGE.seaBase){ const p = EDGE.sea.geometry.attributes.position, b = EDGE.seaBase;
+    for(let i = 0; i < p.count; i++){ const x = b[i * 3], z = b[i * 3 + 2]; p.array[i * 3 + 1] = 0.05 * Math.sin(x * 0.28 + T * 0.9) + 0.04 * Math.sin(z * 0.45 - T * 1.3) + 0.02 * Math.sin((x + z) * 0.9 + T * 2); }
+    p.needsUpdate = true; }
+  EDGE.waves.forEach(w=>{ if(!w.userData.xs) return; const { xs, ph } = w.userData, p = w.geometry.attributes.position, k = 0.5 + 0.5 * Math.sin(T * 0.55 + ph);
+    xs.forEach((x, i)=>{ const z0 = EDGE.shoreZ[i] - 0.25 + k * 0.9 + (ph ? 0.5 : 0), z1 = z0 + 0.5 + 0.25 * Math.sin(x * 0.7 + T); const y = (EDGE.seaY || 0) + 0.06; p.setXYZ(i * 2, x, y, z0); p.setXYZ(i * 2 + 1, x, y, z1); });
+    p.needsUpdate = true; w.material.opacity = 0.35 + 0.5 * (1 - k); });
   if(EDGE.fallTex) EDGE.fallTex.offset.y += dt * 1.4;
   EDGE.mist.forEach(m=>{ m.userData.p = (m.userData.p + dt * 0.08) % 1; m.material.opacity = 0.42 * Math.sin(m.userData.p * Math.PI); m.position.y = GROUND_Y + 0.4 + m.userData.p * 1.8; });
 }

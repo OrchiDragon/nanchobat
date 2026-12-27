@@ -253,6 +253,17 @@ elif inner.count(TK_AT) == 1 and "__nlTk" not in inner:
 elif "function pickTreeKind(" in inner:
     print("주의: 나무 종류 고르는 자리를 찾지 못했어요")
 
+# 3-7) 아직 안 연 땅 가장자리의 숲과 바위 더미(덤불숲)를 칸마다 같게: 원본은 그릴 때마다 나무 수·모양을
+#      아무렇게나 골라서, 마을 둘레가 미르 화면과 난초 화면에서 다르게 보였어요(12월 27일 미르: 둘이 다르게 보여).
+TH_AT = "const g = makeThicket(thick, pos);"
+if "withTileRng(" in inner and inner.count(TH_AT) == 1:
+    inner = inner.replace(TH_AT, "const g = withTileRng(gx, gy, 3, ()=> makeThicket(thick, pos));   // 웹판: 같은 칸은 같은 덤불숲", 1)
+    print("덤불숲 모양: 칸마다 같게 고정했어요")
+elif "withTileRng(" in inner and "withTileRng(gx, gy, 3" in inner:
+    print("덤불숲 모양: 원본에 이미 들어 있어요")
+else:
+    print("주의: 덤불숲 그리는 자리를 찾지 못했어요")
+
 # 4) 홈 화면 앱 태그와 웹 연결 스크립트 넣기
 HEAD = """<!-- 웹판 전용 (tools/build.py가 넣음) -->
 <link rel="manifest" href="manifest.webmanifest">
