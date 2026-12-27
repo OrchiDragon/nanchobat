@@ -10018,7 +10018,7 @@ function checkLevelUp(){
   let exRew = "";
   if(exReady){
     if(gained > 6){ exRew = "🌸 난초 여러 포기"; for(let L = newLevel - gained + 1; L <= newLevel; L++) exLevelRewards(L); }
-    else for(let L = newLevel - gained + 1; L <= newLevel; L++){ const t = exLevelRewards(L); if(t) exRew += (exRew ? " · " : "") + t; }
+    else for(let L = newLevel - gained + 1; L <= newLevel; L++){ const t = [exLevelRewards(L), ghUnlockText(L)].filter(Boolean).join(" · "); if(t) exRew += (exRew ? " · " : "") + t; }
     sfx("level");
   }
   showLevelUp._extra = exRew;
@@ -11127,6 +11127,10 @@ function handleTap(e){
       const d = playerDistTo(gx,gy);
       if(d > INTERACT_DIST){ walkTo(findApproachTile(gx,gy), "build", {gx,gy}); return; }
       openBuildMenu(rec);
+    } else if(rec.type === "farm" && rec.farm){
+      const d = playerDistTo(gx,gy);
+      if(d > INTERACT_DIST){ walkTo(findApproachTile(gx,gy), "ghouse", {gx,gy}); return; }
+      openGreenhouseMenu(rec);
     } else {
       toast("빈 풀밭을 누르면 지을 수 있고, 지은 것을 누르면 옮기거나 허물 수 있어요");
     }
@@ -11477,6 +11481,17 @@ const CROPS = [
   { k:"cane",     name:"사탕수수", ico:"🎋", seasons:[], wild:true, hours:30, yield:2, form:"corn", col:0x9fbf5a },
 ];
 const CROP = {}; CROPS.forEach(c=> CROP[c.k] = c);
+/* v62: 🏕️ a vinyl house or 🪟 a glass greenhouse over one plot. Inside, a crop grows out of its season
+   (Korean strawberries are mostly grown this way, picked from winter into spring), but more slowly,
+   and the rain no longer reaches it, so the watering stays yours. The glass keeps the soil damp twice as long. */
+const GHOUSE = {
+  1: { name:"비닐하우스", ico:"🏕️", lv:7,  cost:{ wood:12, stone:4 },           rate:0.6,  wet:1, sub:"철이 아닌 작물도 자라요. 대신 조금 천천히 자라고 비가 들지 않아요" },
+  2: { name:"유리 온실",  ico:"🪟", lv:13, cost:{ wood:10, stone:16, brick:6 }, rate:0.85, wet:2, sub:"철이 아닌 작물이 하우스보다 빨리 자라고, 물을 주면 12시간 촉촉해요" },
+};
+function ghOpen(k){ return gmMode || level >= GHOUSE[k].lv; }
+function cropOkHere(c, f){ return !!c && (c.seasons.includes(season) || !!(f && f.gh && !c.wild)); }
+function ghRate(c, f){ return (f && f.gh && c && !c.seasons.includes(season)) ? GHOUSE[f.gh].rate : 1; }
+function ghUnlockText(L){ return Object.keys(GHOUSE).filter(k=> GHOUSE[k].lv === L).map(k=> `${GHOUSE[k].ico} ${GHOUSE[k].name}를 지을 수 있어요`).join(" · "); }
 var farmSeeds = {};          // seeds in hand, by crop
 var farmCan = FARM_CAN_MAX;  // water in the watering can
 var farmStarted = false;     // the first tilling turns up an old pouch of seeds
@@ -11532,7 +11547,7 @@ function makeCropPlant(c, st, dead){
 }
 const SEED_BOLT_MS = 24 * 3600 * 1000;
 function cropStage(f){ const c = CROP[f.c]; if(!c) return 0; const p = f.g / (c.hours * HOUR); return p >= 1 ? 3 : (p >= 0.6 ? 2 : (p >= 0.25 ? 1 : 0)); }
-function isWet(f){ return Date.now() < f.w || (rainOn && !roomOpen) || rainOn; }
+function isWet(f){ if(f && f.gh) return Date.now() < f.w; return Date.now() < f.w || rainOn; }
 function farmAction(t){
   const f = t.farm;
   if(!f) return null;
@@ -11545,7 +11560,7 @@ function farmAction(t){
   return { k:"look", label:"🌿 살펴보기" };
 }
 function farmLeft(f){
-  const c = CROP[f.c]; const ms = Math.max(0, c.hours * HOUR - f.g);
+  const c = CROP[f.c]; const ms = Math.max(0, c.hours * HOUR - f.g) / ghRate(c, f);
   const h = Math.floor(ms / HOUR), m = Math.ceil((ms % HOUR) / 60000);
   return h ? `${h}시간 ${m}분` : `${m}분`;
 }
@@ -11555,6 +11570,11 @@ function redrawFarm(t){
   const st = f.c ? cropStage(f) : -1;
   const key = (f.c || "") + st + (f.dead ? "d" : "") + (f.bolt ? "s" : "");
   t.mesh.material = isWet(f) ? MAT.soilWet : MAT.soilDry;
+  { const D = t.decor, gk = f.gh | 0;
+    if((D.userData.ghK | 0) !== gk){
+      if(D.userData.gh){ D.remove(D.userData.gh); D.userData.gh.traverse(o=>{ if(o.geometry) o.geometry.dispose(); }); }
+      D.userData.gh = gk ? makeGhCover(gk) : null; if(D.userData.gh) D.add(D.userData.gh); D.userData.ghK = gk;
+    } }
   if(P.userData.key === key) return;
   P.userData.key = key;
   while(P.children.length) P.remove(P.children[0]);
@@ -11567,6 +11587,58 @@ function redrawFarm(t){
       const head = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), SEED_HEAD_MAT); head.position.set(x + 0.05, 0.7, z); head.scale.set(1, 0.8, 1); P.add(head);
     }
   });
+}
+const GH_FRAME = toonMat({ color:0xf1efe6 }), GH_WOOD = toonMat({ color:0x9a7048 });
+const GH_FILM = new THREE.MeshLambertMaterial({ color:0xf2f7f0, transparent:true, opacity:0.42, side:THREE.DoubleSide, depthWrite:false });
+const GH_GLASS = new THREE.MeshLambertMaterial({ color:0xdff1f0, transparent:true, opacity:0.2, side:THREE.DoubleSide, depthWrite:false });
+function makeGhCover(k){
+  const g = new THREE.Group(), add = (geo, m, x, y, z, rx, ry, rz)=>{ const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.set(rx || 0, ry || 0, rz || 0); g.add(o); return o; };
+  const L = 1.92, R = 0.95, H = 1.55;
+  if(k === 1){   // vinyl house: hoops along x, a milky film over them, wooden base boards, a door at one end
+    for(let i=0;i<5;i++){ const h = add(new THREE.TorusGeometry(R, 0.022, 6, 22, Math.PI), GH_FRAME, -L / 2 + i * L / 4, 0.05, 0, 0, Math.PI / 2, 0); h.scale.set(1, H / R, 1); h.castShadow = true; }
+    const film = add(new THREE.CylinderGeometry(R + 0.01, R + 0.01, L, 26, 1, true, 0, Math.PI), GH_FILM, 0, 0.05, 0, 0, 0, Math.PI / 2); film.scale.set(H / R, 1, 1); film.renderOrder = 2;
+    [-1, 1].forEach(s=> add(new THREE.BoxGeometry(L + 0.06, 0.09, 0.06), GH_WOOD, 0, 0.05, s * (R - 0.02)));
+    const end = add(new THREE.CircleGeometry(R, 22, 0, Math.PI), GH_FILM, L / 2, 0.05, 0, 0, Math.PI / 2, 0); end.scale.set(1, H / R, 1);
+    [-0.22, 0.22].forEach(z=> add(new THREE.BoxGeometry(0.05, 1.05, 0.05), GH_WOOD, L / 2 + 0.01, 0.57, z));
+    add(new THREE.BoxGeometry(0.05, 0.05, 0.5), GH_WOOD, L / 2 + 0.01, 1.1, 0);
+    // tied-up roll of film along the ridge, the way a vinyl house airs out
+    const roll = add(new THREE.CylinderGeometry(0.035, 0.035, L, 8), GH_FRAME, 0, 0.05 + H, 0, 0, 0, Math.PI / 2);
+  } else {       // glass greenhouse: white frame, glass walls, a gabled glass roof and a ridge vent
+    const W = 0.95, Hw = 1.1, Hr = 1.75;
+    [[-1,-1],[1,-1],[1,1],[-1,1],[0,-1],[0,1]].forEach(([sx, sz])=>{ const p = add(new THREE.BoxGeometry(0.06, Hw, 0.06), GH_FRAME, sx * L / 2, Hw / 2, sz * W); p.castShadow = true; });
+    [-1, 1].forEach(sz=>{ add(new THREE.PlaneGeometry(L, Hw), GH_GLASS, 0, Hw / 2, sz * W); add(new THREE.BoxGeometry(L, 0.05, 0.05), GH_FRAME, 0, Hw, sz * W); add(new THREE.BoxGeometry(L, 0.12, 0.07), GH_WOOD, 0, 0.06, sz * W); });
+    [-1, 1].forEach(sx=>{ add(new THREE.PlaneGeometry(W * 2, Hw), GH_GLASS, sx * L / 2, Hw / 2, 0, 0, Math.PI / 2, 0); add(new THREE.BoxGeometry(0.07, 0.12, W * 2), GH_WOOD, sx * L / 2, 0.06, 0);
+      const gab = new THREE.Shape(); gab.moveTo(-W, 0); gab.lineTo(W, 0); gab.lineTo(0, Hr - Hw); gab.closePath();
+      add(new THREE.ShapeGeometry(gab), GH_GLASS, sx * L / 2, Hw, 0, 0, Math.PI / 2, 0); });
+    const slope = Math.atan2(Hr - Hw, W), len = Math.hypot(Hr - Hw, W);
+    [-1, 1].forEach(sz=>{ add(new THREE.PlaneGeometry(L, len), GH_GLASS, 0, (Hw + Hr) / 2, sz * W / 2, -sz * (Math.PI / 2 - slope), 0, 0);
+      for(let i=0;i<=4;i++) add(new THREE.BoxGeometry(0.04, 0.04, len), GH_FRAME, -L / 2 + i * L / 4, (Hw + Hr) / 2, sz * W / 2, sz * slope, 0, 0); });
+    add(new THREE.BoxGeometry(L + 0.06, 0.07, 0.08), GH_FRAME, 0, Hr, 0);
+    add(new THREE.BoxGeometry(L * 0.5, 0.03, 0.22), GH_GLASS, -0.3, Hr + 0.05, 0.08, 0.35, 0, 0);
+    [-0.2, 0.2].forEach(z=> add(new THREE.BoxGeometry(0.05, 1.0, 0.05), GH_FRAME, L / 2 + 0.01, 0.5, z));
+  }
+  return g;
+}
+// 🔨 with the build tool on a plot: cover it, swap the vinyl for glass, or take the cover off
+function openGreenhouseMenu(t){
+  const f = t.farm; if(!f) return;
+  const gk = f.gh | 0, ch = [];
+  const offer = (k)=>{ const G = GHOUSE[k], open = ghOpen(k);
+    ch.push({ label:`${G.ico} ${G.name}${gk ? "로 바꾸기" : " 씌우기"}`, sub: open ? `${costText(G.cost)} · ${G.sub}` : `🔒 레벨 ${G.lv}부터 지을 수 있어요`,
+      onPick: ()=>{ if(!open){ toast(`${G.ico} ${G.name}는 레벨 ${G.lv}부터 지을 수 있어요`); return; }
+        if(!canPay(G.cost)){ toast(`재료가 부족해요 (${costText(G.cost)} 필요)`); return; }
+        pay(G.cost); f.gh = +k; craftXp(1);
+        const pw = tileToWorld(t.gx, t.gy); playerMotion("build", { x:pw.x, z:pw.z });
+        if(exReady) sfx("chop");
+        spawnFloatText(pw, "NEW!", "#ffe8c2");
+        toast(`${G.ico} ${G.name}를 지었어요. ${k == 1 ? "이제 철이 아닌 씨앗도 심을 수 있어요. 비가 들지 않으니 💧 물은 직접 줘요" : "물을 주면 12시간 촉촉하고, 철이 아닌 작물도 더 잘 자라요"}`);
+        redrawFarm(t); updateResBar(); save(); } }); };
+  if(gk < 1) offer(1);
+  if(gk < 2) offer(2);
+  if(gk){ const dies = f.c && !f.dead && !(CROP[f.c] && CROP[f.c].seasons.includes(season));
+    ch.push({ label:`🧺 ${GHOUSE[gk].name} 걷어내기`, sub: dies ? "⚠️ 안에 있는 철이 아닌 작물이 시들어요" : "덮개만 걷어요. 밭과 작물은 그대로예요",
+      onPick: ()=>{ f.gh = 0; if(dies) f.dead = true; redrawFarm(t); save(); toast(`🧺 ${GHOUSE[gk].name}를 걷어냈어요`); } }); }
+  showChoices({ title: gk ? `${GHOUSE[gk].ico} ${GHOUSE[gk].name}` : "🌱 이 밭에 무엇을 씌울까요?", body: "하우스 안에서는 철이 아닌 작물도 자라요. 딸기는 원래 하우스에서 겨울부터 봄까지 많이 길러요.", choices: ch });
 }
 function tillSoil(rec){
   if(decoBlocked(rec.gx, rec.gy)) return;
@@ -11594,10 +11666,10 @@ function plantSeed(t){
   if(!have.length){ toast("씨앗이 없어요. 덤불에서 열매를 따거나 밭을 갈다 보면 가끔 나오고, 거두면 씨앗이 돌아와요"); return; }
   showChoices({
     title: "🌱 무엇을 심을까요?",
-    body: `지금은 ${SEASONS[season].name}이에요. 제철이 아닌 씨앗은 심으면 시들어요.`,
+    body: t.farm.gh ? `${GHOUSE[t.farm.gh].ico} ${GHOUSE[t.farm.gh].name} 안이에요. 철이 아닌 씨앗도 심을 수 있어요. 대신 조금 더 천천히 자라고, 비가 들지 않아서 물은 직접 줘야 해요.` : `지금은 ${SEASONS[season].name}이에요. 제철이 아닌 씨앗은 심으면 시들어요.`,
     choices: have.map(c=>{
-      const ok = c.seasons.includes(season);
-      return { label:`${c.ico} ${c.name} 씨앗 ×${farmSeeds[c.k]}`, sub: ok ? `물을 주면 약 ${c.hours}시간에 다 자라요${c.regrow ? ` · 거둔 뒤 ${c.regrow}시간마다 또 열려요` : ""}` : `제철: ${c.seasons.map(x=> SEASONS[x].name).join("·")} · 지금 심으면 시들어요`,
+      const ok = cropOkHere(c, t.farm), slow = ok && !c.seasons.includes(season), hrs = Math.round(c.hours / ghRate(c, t.farm) * 10) / 10;
+      return { label:`${c.ico} ${c.name} 씨앗 ×${farmSeeds[c.k]}`, sub: ok ? `${slow ? "🏕️ 철은 아니지만 " : ""}물을 주면 약 ${hrs}시간에 다 자라요${c.regrow ? ` · 거둔 뒤 ${Math.round(c.regrow / ghRate(c, t.farm) * 10) / 10}시간마다 또 열려요` : ""}` : `제철: ${c.seasons.map(x=> SEASONS[x].name).join("·")} · 지금 심으면 시들어요`,
         onPick: ()=>{
           if(!ok){ toast(`${c.name}은 지금 철이 아니라 심지 않았어요`); return; }
           farmSeeds[c.k] -= 1;
@@ -11613,10 +11685,11 @@ function plantSeed(t){
 function waterPlot(t){
   if(farmCan <= 0){ toast("💧 물뿌리개가 비었어요. 🌱 밭 도구로 물가나 우물을 탭해서 채워요"); return; }
   farmCan -= 1;
-  t.farm.w = Date.now() + FARM_WET_MS; t.farm.last = Math.max(t.farm.last, Date.now() - 1);
+  const wetX = t.farm.gh ? GHOUSE[t.farm.gh].wet : 1;
+  t.farm.w = Date.now() + FARM_WET_MS * wetX; t.farm.last = Math.max(t.farm.last, Date.now() - 1);
   if(exReady) sfx("splash");
   spawnFloatText(tileToWorld(t.gx, t.gy), "💧", "#cfeaff");
-  toast(`💧 물을 줬어요. 6시간 동안 촉촉해요 · 물뿌리개 ${farmCan}/${FARM_CAN_MAX}`);
+  toast(`💧 물을 줬어요. ${6 * wetX}시간 동안 촉촉해요${t.farm.gh ? ` · ${GHOUSE[t.farm.gh].name} 안은 비가 들지 않아요` : ""} · 물뿌리개 ${farmCan}/${FARM_CAN_MAX}`);
   redrawFarm(t); save();
 }
 // v53: a full basket never swallows a crop that took hours to grow
@@ -11683,15 +11756,15 @@ function stepFarm(dt){
     const t = tiles[y][x];
     if(!t || t.type !== "farm" || !t.farm) continue;
     const f = t.farm;
-    if(rainOn) f.w = Math.max(f.w, now + FARM_WET_MS);
+    if(rainOn && !f.gh) f.w = Math.max(f.w, now + FARM_WET_MS);
     if(f.c && !f.dead){
       const c = CROP[f.c];
-      if(!c || !c.seasons.includes(season)){ f.dead = true; }
+      if(!c || !cropOkHere(c, f)){ f.dead = true; }
       else {
         // growth counts only the time the soil was damp, also while the game was closed
         const upto = Math.min(now, f.w);
         const wetMs = upto > f.last ? (upto - Math.max(f.last, upto - (now - f.last))) : 0;
-        if(wetMs > 0 && !t.birdOn) f.g = Math.min(c.hours * HOUR, f.g + wetMs * (f.fz ? 1.25 : 1));
+        if(wetMs > 0 && !t.birdOn) f.g = Math.min(c.hours * HOUR, f.g + wetMs * (f.fz ? 1.25 : 1) * ghRate(c, f));
         // 씨받이: a ripe crop left standing for a real day flowers and sets seed
         if(f.g >= c.hours * HOUR){ if(!f.ra) f.ra = now; else if(!f.bolt && now - f.ra >= SEED_BOLT_MS){ f.bolt = true; if(exReady && Math.abs(t.gx - playerState.gx) + Math.abs(t.gy - playerState.gy) < 8) toast(`🌾 ${c.name}${josaIGa(c.name)} 꽃대를 올리고 씨를 맺었어요. 지금 거두면 씨앗을 받아요`); } }
         // time spent dry while still growing counts against the second ★
@@ -11700,7 +11773,7 @@ function stepFarm(dt){
     }
     f.last = now;
     // a plot left empty and dry for half a day goes back to grass
-    if(!f.c && !f.dead && now > Math.max(f.w, f.made || 0) + 12 * HOUR){ createTile(x, y, "grass"); settleTerrain(); continue; }
+    if(!f.c && !f.dead && !f.gh && now > Math.max(f.w, f.made || 0) + 12 * HOUR){ createTile(x, y, "grass"); settleTerrain(); continue; }
     redrawFarm(t);
   }
 }
@@ -12138,7 +12211,7 @@ function restoreLateBuilds(){
       tiles[b.gy][b.gx].built = true;
       if(b.type === "farm"){
         const f = b.f || {}, ft = tiles[b.gy][b.gx];
-        ft.farm = { c: CROP[f.c] ? f.c : null, g: Math.max(0, +f.g || 0), w: +f.w || 0, last: +f.last || Date.now(), dead: !!f.dead, made: +f.made || Date.now(), dry: Math.max(0, +f.dry || 0), fz: !!f.fz, ra: +f.ra || 0, bolt: !!f.bolt };
+        ft.farm = { c: CROP[f.c] ? f.c : null, g: Math.max(0, +f.g || 0), w: +f.w || 0, last: +f.last || Date.now(), dead: !!f.dead, made: +f.made || Date.now(), dry: Math.max(0, +f.dry || 0), fz: !!f.fz, ra: +f.ra || 0, bolt: !!f.bolt, gh: (f.gh === 1 || f.gh === 2) ? f.gh : 0 };
       }
       if(b.type === "cathouse"){
         const ct = tiles[b.gy][b.gx];
@@ -13886,9 +13959,13 @@ function hsTap(rec){
 
 /* ---- v49 업데이트 소식: after a new version lands, the game shows what changed once on each device.
    Pressing 확인 keeps it from coming back for that version; the notebook can show it again. ---- */
-const GAME_VERSION = "v61";
+const GAME_VERSION = "v62";
 const NOTES_KEY = "nancho-notes-seen";
 const UPDATE_NOTES = [
+  { v:"v62", date:"12월 27일", items:[
+    "🏕️ 비닐하우스와 🪟 유리 온실이 생겼어요. 🔨 짓기를 고른 채 밭을 누르면 씌워요 (레벨 7, 레벨 13부터)",
+    "🍓 하우스 안에서는 겨울에도 딸기처럼 철이 아닌 작물을 기를 수 있어요. 조금 더 천천히 자라고, 비가 들지 않아 물은 직접 줘요",
+  ]},
   { v:"v61", date:"12월 26일", items:[
     "✍️ 말풍선 손글씨를 더 가는 '개구 보통' 글씨로 바꿨어요. 더 손으로 쓴 느낌이 나요",
   ]},
@@ -14207,6 +14284,7 @@ function finishArrival(){
   else if(action === "enter" && rec && rec.type==="house") openRoom(targetGx, targetGy);
   else if(action === "drift") exOpenDrift();
   else if(action === "build" && rec && rec.type==="grass") openBuildMenu(rec);
+  else if(action === "ghouse" && rec && rec.type==="farm") openGreenhouseMenu(rec);
   else if(action === "cave" && rec && rec.type==="cave") useCave(rec);
   else if(action === "well" && rec && rec.type==="well") useWell(rec);
   else if(action === "campfire" && rec && rec.type==="campfire") useCampfire(rec);
@@ -20219,12 +20297,13 @@ function renderJournal(){
     { const need = xpNeed(level), have = Math.max(0, Math.floor(villageXp - xpAtLevel(level)));
       body.appendChild(row("⭐", `레벨 ${level} · 다음 레벨까지 ✨ ${gmMode ? "GM" : have + "/" + need}`, "숲을 헤치고, 나무와 돌을 거두고, 짓고, 요리하고, 고양이를 돌보고, 부탁을 들어주면 경험이 쌓여요. 레벨이 오를수록 조금씩 더 필요해요")); }
     section(body, "레벨 보상");
-    { const ls = new Set(Object.keys(LEVEL_REWARDS).map(Number).concat(CAT_AT.slice(1), [10, 20, 30], Object.keys(OUTFITS).map(id=> OUTFITS[id].lv).filter(l=> l > 1)));
+    { const ls = new Set(Object.keys(LEVEL_REWARDS).map(Number).concat(CAT_AT.slice(1), [10, 20, 30], Object.keys(OUTFITS).map(id=> OUTFITS[id].lv).filter(l=> l > 1), Object.keys(GHOUSE).map(k=> GHOUSE[k].lv)));
       [...ls].sort((x, y)=> x - y).forEach(l=>{
         const parts = [];
         if(LEVEL_REWARDS[l]) parts.push(LEVEL_REWARDS[l]);
         if(l % 10 === 0) parts.push(milestoneText(l));
         if(CAT_AT.indexOf(l) > 0) parts.push("🐱 새 고양이 한 마리");
+        if(ghUnlockText(l)) parts.push(ghUnlockText(l));
         Object.keys(OUTFITS).forEach(id=>{ if(OUTFITS[id].lv === l && l > 1) parts.push("👕 옷장에 " + OUTFITS[id].name + " 한 벌"); });
         body.appendChild(row(level >= l ? "✅" : "🔒", `레벨 ${l}`, parts.join(" · ")));
       }); }
@@ -21056,6 +21135,9 @@ function buildItems(){
     add(v === "kiln" ? "brick" : "farm", "kit-" + v, k.name, k.ico, k.cost, k.sub + ".", ()=> buildFarmKit(rec, v), ()=> makeFarmKit(v),
       { n, max:k.max, locked: v !== "kiln" && !farmStarted ? "🌱 밭을 한 번 갈면 열려요" : (n >= k.max ? `${k.max}개까지 지을 수 있어요` : "") });
   });
+  Object.keys(GHOUSE).forEach(k=>{ const G = GHOUSE[k];
+    add("farm", "gh-" + k, G.name, G.ico, G.cost, `${G.sub}. 🔨 짓기로 밭을 누르면 씌워요.`, ()=>{ closeBuildSheet(); toast(`${G.ico} ${G.name}는 밭 위에 씌워요. 🔨 짓기를 고른 채 밭을 눌러 보세요`); }, ()=> makeGhCover(+k),
+      { locked: ghOpen(k) ? (!farmStarted ? "🌱 밭을 한 번 갈면 열려요" : "") : `🔒 레벨 ${G.lv}부터` }); });
   CATHOUSE.forEach(c=> add("cat", "cat-" + c.v, c.name, c.ico, c.cost, `친구 고양이가 이사 와서 비를 피해요. 약 ${Math.round(c.secs / 60 * 2) / 2}분 걸려요.`, ()=> buildCatHouse(rec, c), ()=> makeCatHouse(c.v),
     { locked: craftKnows(c.skill) || gmMode ? "" : `🛠️ 공예에서 '${CRAFT.find(x=> x.k === c.skill).name}'을 배우면 열려요` }));
   const yard = { fence:"사람도 고양이도 못 지나가요. 이어 치면 가로대가 이어져요.", path:"다져진 흙길이에요. 옆 칸에 이어 내면 길이 이어져요.", stones:"납작한 디딤돌을 깐 길이에요.",
