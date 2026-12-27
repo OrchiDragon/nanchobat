@@ -6069,6 +6069,43 @@ function makeTree(scale, variant){
   return mergeByMaterial(g);
 }
 
+// v71: more kinds of tree for the woods, each with a shape of its own (all original, all common in Korean woods):
+// 자작나무 birch (white bark with dark marks, a slim oval crown), 느티나무 zelkova (short trunk, wide umbrella crown),
+// 은행나무 ginkgo (a tall narrow crown that turns gold in autumn), 단풍나무 maple (small, round, early to colour),
+// 버드나무 willow (drooping strands). Picked at random per tile with a little offset, so the woods are not a grid.
+const BIRCH_MAT = toonMat({ color:0xeeeae0 }), BIRCH_MARK = toonMat({ color:0x3a332c }), WILLOW_MAT = MAT.leaf2;
+function makeTreeKind(kind, scale){
+  if(kind === "broad") return makeTree(scale, true);
+  if(kind === "pine") return makeTree(scale, false);
+  const g = new THREE.Group(), puff = (x, y, z, r, mat)=>{ const m = new THREE.Mesh(pick(BLOB_GEOS), mat); m.position.set(x * scale, y * scale, z * scale); m.scale.setScalar(r * scale); m.rotation.y = rand(0, 6.3); m.castShadow = true; g.add(m); return m; };
+  const trunk = (h, r0, r1, mat)=>{ const t = new THREE.Mesh(new THREE.CylinderGeometry(r0 * scale, r1 * scale, h * scale, 7), mat || MAT.trunk); t.position.y = h * scale / 2; t.castShadow = true; g.add(t); return t; };
+  if(kind === "birch"){
+    trunk(1.7, 0.06, 0.09, BIRCH_MAT);
+    for(let i = 0; i < 6; i++){ const m = new THREE.Mesh(new THREE.BoxGeometry(0.06 * scale, 0.025 * scale, 0.11 * scale), BIRCH_MARK); m.position.set(Math.cos(i * 2.3) * 0.07 * scale, (0.3 + i * 0.22) * scale, Math.sin(i * 2.3) * 0.07 * scale); m.rotation.y = -i * 2.3; g.add(m); }
+    [[0, 1.75, 0, 0.42], [0.18, 1.5, 0.1, 0.32], [-0.16, 1.55, -0.08, 0.32], [0.04, 2.05, -0.04, 0.3]].forEach(([x, y, z, r], i)=>{ const m = puff(x, y, z, r, i % 2 ? MAT.leaf1 : MAT.leaf2); m.scale.y *= 1.35; });
+  } else if(kind === "zelkova"){
+    trunk(0.8, 0.16, 0.24);
+    [[0.5, 0.9], [-0.55, 0.85], [0.1, 0.95]].forEach(([a, h])=>{ const br = new THREE.Mesh(new THREE.CylinderGeometry(0.04 * scale, 0.08 * scale, 0.8 * scale, 5), MAT.trunk); br.position.set(Math.sin(a) * 0.25 * scale, h * scale, Math.cos(a) * 0.25 * scale); br.rotation.z = -a * 1.1; br.rotation.x = a * 0.6; g.add(br); });
+    [[0, 1.45, 0, 0.62], [0.6, 1.3, 0.1, 0.5], [-0.6, 1.32, -0.05, 0.5], [0.1, 1.3, 0.6, 0.46], [-0.12, 1.32, -0.58, 0.46], [0.3, 1.6, -0.3, 0.4], [-0.3, 1.62, 0.3, 0.4]].forEach(([x, y, z, r], i)=>{ const m = puff(x, y, z, r, i === 0 ? MAT.leafDark : (i % 2 ? MAT.leaf1 : MAT.leaf2)); m.scale.y *= 0.72; });
+  } else if(kind === "ginkgo"){
+    trunk(1.3, 0.08, 0.13);
+    [[0, 1.35, 0, 0.42], [0.05, 1.75, 0.02, 0.36], [-0.04, 2.1, -0.02, 0.28], [0.18, 1.5, 0.1, 0.28], [-0.18, 1.55, -0.1, 0.28]].forEach(([x, y, z, r])=> puff(x, y, z, r, MAT.leaf2));
+  } else if(kind === "maple"){
+    trunk(0.75, 0.07, 0.11);
+    [[0, 1.05, 0, 0.5], [0.3, 0.95, 0.15, 0.36], [-0.3, 0.98, -0.12, 0.36], [0.05, 1.3, -0.2, 0.32]].forEach(([x, y, z, r], i)=> puff(x, y, z, r, i % 2 ? MAT.leafDark : MAT.leaf1));
+  } else if(kind === "willow"){
+    trunk(1.0, 0.1, 0.16);
+    puff(0, 1.35, 0, 0.55, WILLOW_MAT).scale.y *= 0.7;
+    for(let i = 0; i < 12; i++){ const a = i / 12 * Math.PI * 2, st = new THREE.Mesh(new THREE.BoxGeometry(0.09 * scale, 0.9 * scale, 0.03 * scale), WILLOW_MAT); st.position.set(Math.cos(a) * 0.5 * scale, 0.95 * scale, Math.sin(a) * 0.5 * scale); st.rotation.y = -a; st.rotation.z = 0.12; st.castShadow = true; g.add(st); }
+  }
+  return mergeByMaterial(g);
+}
+function pickTreeKind(gx, gy){
+  const nearWater = [[1,0],[-1,0],[0,1],[0,-1]].some(([dx, dy])=>{ const t = tileAt(gx + dx, gy + dy); return t && t.type === "water"; });
+  const r = (function __nlTk(){ let h = ((TERRAIN_SEED | 0) ^ 0x7f4a7c15) + gx * 374761393 + gy * 668265263; h = Math.imul(h ^ (h >>> 13), 1274126177); h ^= h >>> 16; return (h >>> 0) / 4294967296; })();   // 웹판: 같은 칸은 같은 나무
+  if(nearWater && r < 0.35) return "willow";
+  return r < 0.34 ? "broad" : r < 0.58 ? "pine" : r < 0.7 ? "birch" : r < 0.8 ? "zelkova" : r < 0.9 ? "maple" : "ginkgo";
+}
 function makeBush(){
   const g = new THREE.Group();
   const body = new THREE.Mesh(pick(BLOB_GEOS), MAT.bush);
@@ -6098,21 +6135,31 @@ const PEBBLE_GEOS = [0,1,2].map(k=>{
   geo.computeVertexNormals();
   return geo;
 });
+// v71: rocks come in a few shapes and sizes, and sit a little off the middle of their tile:
+// a single stone (as before), a scatter of small pebbles, a big rounded boulder with a cap of moss,
+// or two flat slabs leaning on each other. Their collision stays the same, centred on the tile.
+const ROCK_MOSS = toonMat({ color:0x6e8f4a });
 function makeRock(){
-  const g = new THREE.Group();
-  const r = rand(0.24,0.34);
-  const rock = new THREE.Mesh(pick(PEBBLE_GEOS), MAT.rock);
-  rock.scale.set(r * rand(1.0, 1.2), r, r * rand(0.9, 1.1));
-  rock.position.y = r * 0.55;
-  rock.rotation.set(0, rand(0, Math.PI*2), rand(-0.15, 0.15));
-  if(Math.random() < 0.6){
-    const small = new THREE.Mesh(pick(PEBBLE_GEOS), MAT.rockDark);
-    const a = rand(0, Math.PI*2), rs = r * rand(0.38, 0.5);
-    small.scale.set(rs, rs, rs); small.position.set(Math.cos(a)*r*1.15, rs*0.5, Math.sin(a)*r*1.15);
-    small.castShadow = true; g.add(small);
+  const g = new THREE.Group(), inner = new THREE.Group(); g.add(inner);
+  const kind = Math.random(), P = (mat)=>{ const m = new THREE.Mesh(pick(PEBBLE_GEOS), mat); m.castShadow = true; inner.add(m); return m; };
+  if(kind < 0.45){
+    const r = rand(0.24, 0.34), rock = P(MAT.rock);
+    rock.scale.set(r * rand(1.0, 1.2), r, r * rand(0.9, 1.1)); rock.position.y = r * 0.55; rock.rotation.set(0, rand(0, Math.PI * 2), rand(-0.15, 0.15));
+    if(Math.random() < 0.6){ const small = P(MAT.rockDark), a = rand(0, Math.PI * 2), rs = r * rand(0.38, 0.5); small.scale.setScalar(rs); small.position.set(Math.cos(a) * r * 1.15, rs * 0.5, Math.sin(a) * r * 1.15); }
+    inner.position.set(rand(-0.2, 0.2), 0, rand(-0.2, 0.2));
+  } else if(kind < 0.65){
+    const n = 3 + (Math.random() < 0.5 ? 1 : 0);
+    for(let i = 0; i < n; i++){ const r = rand(0.11, 0.2), m = P(i % 2 ? MAT.rockDark : MAT.rock), a = i / n * Math.PI * 2 + rand(-0.4, 0.4), d = rand(0.12, 0.3); m.scale.set(r * rand(1, 1.3), r * 0.8, r); m.position.set(Math.cos(a) * d, r * 0.45, Math.sin(a) * d); m.rotation.y = rand(0, 6.3); }
+    inner.position.set(rand(-0.18, 0.18), 0, rand(-0.18, 0.18));
+  } else if(kind < 0.85){
+    const r = rand(0.42, 0.52), rock = P(MAT.rock);
+    rock.scale.set(r * rand(1.05, 1.25), r * 0.82, r * rand(0.95, 1.1)); rock.position.y = r * 0.48; rock.rotation.y = rand(0, 6.3);
+    const moss = new THREE.Mesh(pick(PEBBLE_GEOS), ROCK_MOSS); moss.scale.set(r * 0.78, r * 0.2, r * 0.7); moss.position.set(rand(-0.06, 0.06), r * 0.86, rand(-0.06, 0.06)); inner.add(moss);
+    if(Math.random() < 0.5){ const small = P(MAT.rockDark), a = rand(0, 6.3), rs = r * 0.32; small.scale.setScalar(rs); small.position.set(Math.cos(a) * r * 1.25, rs * 0.5, Math.sin(a) * r * 1.25); }
+  } else {
+    [[-0.1, 0.45], [0.12, -0.4]].forEach(([x, lean], i)=>{ const m = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.46 - i * 0.08, 0.12), i ? MAT.rockDark : MAT.rock); m.position.set(x, 0.2, i ? 0.06 : -0.04); m.rotation.set(lean * 0.3, rand(-0.3, 0.3), lean * 0.4); m.castShadow = true; inner.add(m); });
+    inner.position.set(rand(-0.15, 0.15), 0, rand(-0.15, 0.15)); inner.rotation.y = rand(0, 6.3);
   }
-  rock.castShadow = true;
-  g.add(rock);
   return g;
 }
 
@@ -7126,8 +7173,8 @@ function createTile(gx, gy, type, variant){
   tiles[gy][gx] = rec;
 
   if(type === "forest"){
-    const tree = makeTree(rand(0.85,1.15), Math.random()<0.6);
-    tree.position.copy(pos);
+    const tree = makeTreeKind(pickTreeKind(gx, gy), rand(0.82, 1.18));
+    tree.position.copy(pos); tree.position.x += rand(-0.18, 0.18); tree.position.z += rand(-0.18, 0.18);
     tree.rotation.y = rand(0, Math.PI*2);
     decorGroup.add(tree);
     rec.decor = tree;
@@ -11570,6 +11617,17 @@ const CROPS = [
   { k:"sweetpot", name:"고구마", ico:"🍠", seasons:["autumn"],          hours:3,   yield:3, form:"root",  col:0xb0506a },
   { k:"spinach",  name:"시금치", ico:"🌿", seasons:["winter","spring"], hours:2,   yield:2, form:"leafy", col:0x3f8a4a },
   { k:"garlic",   name:"마늘",   ico:"🧄", seasons:["winter","spring"], hours:4,   yield:3, form:"root",  col:0xf1ece0 },
+  // v70 🌷 flowers: sown in the plots for a flower garden; they are picked as stems, not eaten
+  { k:"tulip",    name:"튤립",     ico:"🌷", seasons:["spring"],          hours:3, yield:3, form:"flower", col:0xe8566a, cen:0xf2d27a, flower:true },
+  { k:"pansy",    name:"팬지",     ico:"🌸", seasons:["spring","autumn"], hours:2, yield:3, form:"flower", col:0x8a6ad0, cen:0xf4d25a, flower:true, low:true },
+  { k:"daffodil", name:"수선화",   ico:"🌼", seasons:["spring"],          hours:3, yield:3, form:"flower", col:0xf6dc5a, cen:0xf09a3a, flower:true },
+  { k:"sunflower",name:"해바라기", ico:"🌻", seasons:["summer"],          hours:5, yield:2, form:"flower", col:0xf4c23a, cen:0x6a4428, flower:true, tall:true },
+  { k:"balsam",   name:"봉선화",   ico:"🌺", seasons:["summer"],          hours:3, yield:3, form:"flower", col:0xe0507a, cen:0xf6c8d4, flower:true },
+  { k:"glory",    name:"나팔꽃",   ico:"🪻", seasons:["summer"],          hours:3, yield:3, form:"flower", col:0x5a7ad8, cen:0xf4f0ff, flower:true, climb:true },
+  { k:"cosmos",   name:"코스모스", ico:"🌸", seasons:["autumn"],          hours:3, yield:3, form:"flower", col:0xf2a6c8, cen:0xf4d25a, flower:true, tall:true },
+  { k:"mum",      name:"국화",     ico:"🌼", seasons:["autumn"],          hours:4, yield:3, form:"flower", col:0xf4cf4a, cen:0xe0a83a, flower:true },
+  { k:"cockscomb",name:"맨드라미", ico:"🌹", seasons:["summer","autumn"], hours:4, yield:3, form:"flower", col:0xc8323a, cen:0xd8464a, flower:true },
+  { k:"cyclamen", name:"시클라멘", ico:"🌺", seasons:["winter"],          hours:4, yield:2, form:"flower", col:0xe86a9a, cen:0xfbe8f0, flower:true, low:true, indoor:true },
   // wild gifts, gathered and never planted: wild beehives on some trees, sugar cane on the pond banks
   { k:"honey",    name:"꿀",     ico:"🍯", seasons:[], wild:true, hours:20, yield:1, form:"root", col:0xe8b23a },
   { k:"cane",     name:"사탕수수", ico:"🎋", seasons:[], wild:true, hours:30, yield:2, form:"corn", col:0x9fbf5a },
@@ -11583,8 +11641,14 @@ const GHOUSE = {
   2: { name:"유리 온실",  ico:"🪟", lv:13, cost:{ wood:10, stone:16, brick:6 }, rate:0.85, wet:2, sub:"철이 아닌 작물이 하우스보다 빨리 자라고, 물을 주면 12시간 촉촉해요" },
 };
 function ghOpen(k){ return gmMode || level >= GHOUSE[k].lv; }
-function cropOkHere(c, f){ return !!c && (c.seasons.includes(season) || !!(f && f.gh && !c.wild)); }
-function ghRate(c, f){ return (f && f.gh && c && !c.seasons.includes(season)) ? GHOUSE[f.gh].rate : 1; }
+function cropOkHere(c, f){
+  if(!c) return false;
+  if(c.indoor) return !!(f && f.gh);   // v70: cyclamen is a pot flower of the cold months: under a cover only
+  if(c.seasons.includes(season)) return true;
+  if(c.flower) return !!(f && f.gh && f.lamp);   // v70: a flower out of its season blooms under a grow light
+  return !!(f && f.gh && !c.wild);
+}
+function ghRate(c, f){ return (f && f.gh && c && !c.seasons.includes(season)) ? Math.min(1, GHOUSE[f.gh].rate + (f.lamp ? 0.15 : 0)) : 1; }
 function kitUnlockText(L){ return Object.keys(FARMKIT).filter(v=> FARMKIT[v].lv === L).map(v=> `${FARMKIT[v].ico} ${FARMKIT[v].name}${josaEulReul(FARMKIT[v].name)} 지을 수 있어요`).join(" · "); }
 function addUnlockText(L){ const A = EXT_ADDS.filter(a=> a.lv === L); return A.length ? A.map(a=> `${a.ico} 집 꾸밈 '${a.name}'`).join(" · ") : ""; }
 function ghUnlockText(L){ return Object.keys(GHOUSE).filter(k=> GHOUSE[k].lv === L).map(k=> `${GHOUSE[k].ico} ${GHOUSE[k].name}를 지을 수 있어요`).join(" · "); }
@@ -11626,6 +11690,28 @@ function makeCropPlant(c, st, dead){
     const h = (c.tall ? 0.5 : 0.18) * k;
     for(let i=0;i<6;i++){ const a = i * 2.1; leaf(Math.cos(a) * 0.08, h * (0.3 + (i / 6) * 0.7), Math.sin(a) * 0.08, 0.55 * k); }
     if(st >= 2) for(let i=0;i<(st === 3 ? 4 : 2);i++){ const a = i * 1.7 + 0.5; const f = new THREE.Mesh(new THREE.SphereGeometry(c.tall ? 0.045 : 0.035, 8, 6), st === 3 ? fruitM : cropMat(0xb9d98a)); f.position.set(Math.cos(a) * 0.09, h * (0.25 + (i % 3) * 0.25), Math.sin(a) * 0.09); f.castShadow = true; g.add(f); }
+  } else if(c.form === "flower"){
+    // v70: a stem with a few leaves, a closed green bud, then the open flower in the crop's own colour
+    const H = (c.tall ? 0.78 : c.low ? 0.16 : 0.36) * k, petM = cropMat(dead ? DEAD_CROP : c.col), cenM = cropMat(dead ? DEAD_CROP : (c.cen || 0xf2d27a));
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(c.tall ? 0.014 : 0.008, c.tall ? 0.02 : 0.011, H, 5), leafM); stem.position.y = H / 2; stem.castShadow = true; g.add(stem);
+    for(let i = 0; i < (c.tall ? 4 : 3); i++){ const l = leaf(0, H * (0.2 + i * 0.2), 0, (c.low ? 0.6 : 0.5) * k); l.rotation.y = i * 2.2; l.rotation.x = 0.8; }
+    if(c.climb && st >= 1){ const stake = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.01, 0.55, 5), cropMat(0x9b7650)); stake.position.set(0.05, 0.27, 0); g.add(stake); }
+    if(st === 2){ const bud = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 6), cropMat(0x8fbf5a)); bud.scale.y = 1.4; bud.position.y = H + 0.02; g.add(bud); }
+    if(st === 3){
+      const top = new THREE.Group(); top.position.y = H + 0.01; top.rotation.x = c.k === "sunflower" ? -0.6 : -0.15; g.add(top);
+      const R = c.k === "sunflower" ? 0.13 : c.low ? 0.06 : 0.075, n = c.k === "mum" || c.k === "sunflower" ? 14 : c.k === "tulip" || c.k === "glory" ? 5 : 6;
+      if(c.k === "tulip" || c.k === "glory"){   // a cup or a trumpet
+        const cup = new THREE.Mesh(new THREE.CylinderGeometry(R * (c.k === "glory" ? 1.1 : 0.85), R * 0.45, R * 1.2, 10, 1, true), petM); cup.position.y = R * 0.6; cup.material.side = THREE.DoubleSide; top.add(cup);
+      } else if(c.k === "cockscomb"){
+        const crest = new THREE.Mesh(new THREE.SphereGeometry(R, 10, 8), petM); crest.scale.set(1.3, 0.8, 0.6); crest.position.y = R * 0.6; top.add(crest);
+      } else {
+        for(let i = 0; i < n; i++){ const a = i / n * Math.PI * 2; const p = new THREE.Mesh(new THREE.SphereGeometry(R * 0.5, 7, 5), petM); p.scale.set(1.1, 0.25, 0.55); p.position.set(Math.cos(a) * R * 0.62, 0, Math.sin(a) * R * 0.62); p.rotation.y = -a; top.add(p); }
+        const cen = new THREE.Mesh(new THREE.SphereGeometry(R * (c.k === "sunflower" ? 0.55 : 0.3), 10, 8), cenM); cen.scale.y = 0.5; top.add(cen);
+        if(c.k === "daffodil"){ const tr = new THREE.Mesh(new THREE.CylinderGeometry(R * 0.32, R * 0.22, R * 0.5, 8), cenM); tr.position.y = R * 0.22; top.add(tr); }
+      }
+      top.traverse(o=>{ if(o.isMesh) o.castShadow = true; });
+      if(!c.tall && !c.low){ const t2 = top.clone(); t2.position.set(0.07, H * 0.8, 0.04); t2.scale.setScalar(0.8); g.add(t2); }
+    }
   } else if(c.form === "corn"){
     const H = 0.75 * k;
     const stalk = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.02, H, 6), leafM); stalk.position.y = H / 2; stalk.castShadow = true; g.add(stalk);
@@ -11667,9 +11753,12 @@ function redrawFarm(t){
   const key = (f.c || "") + st + (f.dead ? "d" : "") + (f.bolt ? "s" : "");
   t.mesh.material = isWet(f) ? MAT.soilWet : MAT.soilDry;
   { const D = t.decor, gk = f.gh | 0;
-    if((D.userData.ghK | 0) !== gk){
+    const gkl = gk * 10 + (f.lamp ? 1 : 0);
+    if((D.userData.ghK | 0) !== gkl){
       if(D.userData.gh){ D.remove(D.userData.gh); D.userData.gh.traverse(o=>{ if(o.geometry) o.geometry.dispose(); }); }
-      D.userData.gh = gk ? makeGhCover(gk) : null; if(D.userData.gh) D.add(D.userData.gh); D.userData.ghK = gk;
+      D.userData.gh = gk ? makeGhCover(gk) : null; if(D.userData.gh) D.add(D.userData.gh); D.userData.ghK = gkl;
+      if(gk && f.lamp){ const lm = new THREE.MeshBasicMaterial({ color:0xffe6f4 }); [-0.45, 0.45].forEach(z=>{ const bar = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.04, 0.07), lm); bar.position.set(0, 1.05, z); D.userData.gh.add(bar); });
+        const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map:GLOW_TEX, color:0xffb8e8, transparent:true, opacity:0.35, depthWrite:false, blending:THREE.AdditiveBlending })); glow.scale.set(2.2, 1.4, 1); glow.position.y = 0.8; D.userData.gh.add(glow); }
     } }
   if(P.userData.key === key) return;
   P.userData.key = key;
@@ -11731,6 +11820,11 @@ function openGreenhouseMenu(t){
         redrawFarm(t); updateResBar(); save(); } }); };
   if(gk < 1) offer(1);
   if(gk < 2) offer(2);
+  if(gk){ const LC = { wood:2, copper:1, iron:1 }, lampOk = gmMode || level >= 9;
+    if(!f.lamp) ch.push({ label:"💡 식물 조명 달기", sub: lampOk ? `${costText(LC)} · 철이 아닌 꽃도 이 아래에서 피고, 조금 더 빨리 자라요` : "🔒 레벨 9부터 달 수 있어요",
+      onPick: ()=>{ if(!lampOk){ toast("💡 식물 조명은 레벨 9부터 달 수 있어요"); return; } if(!canPay(LC)){ toast(`재료가 부족해요 (${costText(LC)} 필요)`); return; }
+        pay(LC); f.lamp = true; craftXp(1); redrawFarm(t); updateResBar(); save(); toast("💡 식물 조명을 달았어요. 이제 철이 아닌 꽃도 이 밭에서 피어요"); } });
+    else ch.push({ label:"💡 식물 조명 떼기", sub:"철이 아닌 꽃은 시들어요", onPick: ()=>{ f.lamp = false; const c = CROP[f.c]; if(c && c.flower && !c.seasons.includes(season) && !c.indoor && f.c && !f.dead) f.dead = true; redrawFarm(t); save(); toast("💡 조명을 뗐어요"); } }); }
   if(gk){ const dies = f.c && !f.dead && !(CROP[f.c] && CROP[f.c].seasons.includes(season));
     ch.push({ label:`🧺 ${GHOUSE[gk].name} 걷어내기`, sub: dies ? "⚠️ 안에 있는 철이 아닌 작물이 시들어요" : "덮개만 걷어요. 밭과 작물은 그대로예요",
       onPick: ()=>{ f.gh = 0; if(dies) f.dead = true; redrawFarm(t); save(); toast(`🧺 ${GHOUSE[gk].name}를 걷어냈어요`); } }); }
@@ -11907,6 +12001,7 @@ const FARMKIT = {
   compost: { name:"퇴비 통",     ico:"🟫", cost:{ wood:8 },           max:2, sub:"먹을거리와 잔가지를 사흘 묵혀 퇴비를 만들어요" },
   catpark: { name:"고양이 놀이터", ico:"🐾", cost:{ wood:14, stone:6, food:4 }, max:1, lv:6, tab:"cat", sub:"캣타워와 터널이 있는 놀이터. 둘이 같이 고양이 체조를 해요" },
   mine:    { name:"광산 입구",   ico:"⛏️", cost:{ wood:20, stone:16, iron:2 }, max:1, lv:10, life:true, sub:"언덕에 판 광산. 등불을 들고 한 층씩 내려가요. 내려간 층은 기억돼요" },
+  sprinkler: { name:"스프링클러", ico:"💦", cost:{ wood:4, stone:4, iron:1, copper:1 }, max:4, lv:9, sub:"둘레 여덟 칸 밭에 하루 두 번 물을 뿌려요 (하우스 안은 못 닿아요)" },
   kitchen: { name:"부엌 오두막", ico:"🍳", cost:{ wood:16, stone:10, brick:4 }, max:1, lv:8, life:true, sub:"요리마다 다른 손맛으로 직접 끓이고, 꽂고, 썰고, 저어요" },
 };
 function kitOpen(k){ return !k.lv || gmMode || level >= k.lv; }
@@ -11965,6 +12060,7 @@ function makeFarmKit(v){
   } else if(v === "kitchen"){ makeKitchenHut(g);
   } else if(v === "catpark"){ makeCatPark(g);
   } else if(v === "mine"){ makeMineEntrance(g);
+  } else if(v === "sprinkler"){ makeSprinkler(g);
   } else {
     const slat = (x, z, ry)=>{ for(let i=0;i<3;i++){ const s = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.09, 0.05), wood); s.position.set(x, 0.08 + i * 0.12, z); s.rotation.y = ry; s.castShadow = true; g.add(s); } };
     slat(0, -0.43, 0); slat(0, 0.43, 0); slat(-0.43, 0, Math.PI / 2); slat(0.43, 0, Math.PI / 2);
@@ -12043,7 +12139,7 @@ function buildFarmKit(rec, v){
   settleTerrain(); refreshFarmKit(t);
   craftXp(1);
   spawnFloatText(tileToWorld(rec.gx, rec.gy), "NEW!", "#ffe8c2");
-  toast(v === "mine" ? "⛏️ 광산 입구를 냈어요. 눌러서 등불을 들고 지하로 내려가 보세요" : v === "catpark" ? "🐾 고양이 놀이터를 지었어요. 눌러서 둘이 같이 냥냥 체조를 해 보세요" : v === "kitchen" ? "🍳 부엌 오두막을 지었어요. 눌러서 요리마다 다른 손맛으로 요리해 보세요" : v === "board" ? "📋 주문 게시판을 세웠어요. 곧 손님 고양이가 주문을 붙여요" : (v === "jar" ? "🏺 장독대를 놓았어요. 바구니의 작물을 옹기에 담가 보세요" : v === "kiln" ? "🧱 가마를 쌓았어요. 물가에서 진흙을 퍼 와 구워 보세요" : "🟫 퇴비 통을 만들었어요. 먹을거리와 잔가지를 넣으면 사흘 뒤 퇴비가 돼요"));
+  toast(v === "sprinkler" ? "💦 스프링클러를 세웠어요. 둘레 여덟 칸 밭에 하루 두 번 물을 뿌려요" : v === "mine" ? "⛏️ 광산 입구를 냈어요. 눌러서 등불을 들고 지하로 내려가 보세요" : v === "catpark" ? "🐾 고양이 놀이터를 지었어요. 눌러서 둘이 같이 냥냥 체조를 해 보세요" : v === "kitchen" ? "🍳 부엌 오두막을 지었어요. 눌러서 요리마다 다른 손맛으로 요리해 보세요" : v === "board" ? "📋 주문 게시판을 세웠어요. 곧 손님 고양이가 주문을 붙여요" : (v === "jar" ? "🏺 장독대를 놓았어요. 바구니의 작물을 옹기에 담가 보세요" : v === "kiln" ? "🧱 가마를 쌓았어요. 물가에서 진흙을 퍼 와 구워 보세요" : "🟫 퇴비 통을 만들었어요. 먹을거리와 잔가지를 넣으면 사흘 뒤 퇴비가 돼요"));
   updateResBar(); save();
 }
 
@@ -12147,8 +12243,8 @@ function renderFarmPanelIn(){
     body.appendChild(fpNote(`거둔 작물이 종류별로 담겨요 · 종류마다 ${BASKET_CAP}개까지 · ★★★는 물을 제때 주고 퇴비까지 준 특상품이에요`));
     const ks = CROPS.filter(c=> basketHave(c.k) > 0);
     if(!ks.length) body.appendChild(fpNote("아직 비어 있어요. 🌱 밭에서 작물을 거두면 여기 담겨요."));
-    ks.forEach(c=> body.appendChild(fpRow(c.ico, `${c.name} ${basketHave(c.k)}개`, (basket[c.k + "*"] ? `★★★ ${basket[c.k + "*"]}개 · ` : "") + (c.wild ? "하나를 먹을거리로 바꿀 수 있어요" : "먹을거리로 바꾸거나, 하나를 말려 씨앗을 받아요"),
-      [["🍓로", (basket[c.k] || 0) > 0 && res.food < CARRY_CAP.food, ()=>{ if(gainRes("food", 1) > 0){ takeBasket(c.k, 1); updateResBar(); save(); } }]].concat(c.wild ? [] : [["🌾 말리기", exReady && dryingList().length < DRY_SLOTS, ()=> startDrying(c)]]))));
+    ks.forEach(c=> body.appendChild(fpRow(c.ico, `${c.name} ${basketHave(c.k)}개`, (basket[c.k + "*"] ? `★★★ ${basket[c.k + "*"]}개 · ` : "") + (c.flower ? "꺾은 꽃이에요. 세 송이면 📖 편지에 꽃다발로 넣을 수 있고, 하나를 말려 씨앗을 받아요" : c.wild ? "하나를 먹을거리로 바꿀 수 있어요" : "먹을거리로 바꾸거나, 하나를 말려 씨앗을 받아요"),
+      (c.flower ? [] : [["🍓로", (basket[c.k] || 0) > 0 && res.food < CARRY_CAP.food, ()=>{ if(gainRes("food", 1) > 0){ takeBasket(c.k, 1); updateResBar(); save(); } }]]).concat(c.wild ? [] : [["🌾 말리기", exReady && dryingList().length < DRY_SLOTS, ()=> startDrying(c)]]))));
     if(exReady){ const dl = dryingList(); body.appendChild(fpNote(`🌾 씨앗 말리기 · 작물 하나를 채반에 펴 두면 이틀 뒤 씨앗 ${DRY_OUT}개가 나와요 · 채반 ${dl.length}/${DRY_SLOTS}`));
       dl.forEach(d=>{ const c = CROP[d.k]; if(c) body.appendChild(fpRow("🌾", `${c.name} 말리는 중`, `약 ${Math.max(1, Math.ceil((d.until - now) / HOUR_MS))}시간 남았어요`, [])); }); }
     const gs = GOODS.filter(g=> goods[g.k] > 0);
@@ -12158,6 +12254,13 @@ function renderFarmPanelIn(){
     if(luckLevel() > 0) body.appendChild(fpRow("✨", `아기별 ${luckLevel()}개`, luckText(), []));
     if(orders.length){ body.appendChild(fpNote("📋 게시판 주문 (게시판 앞에서 건네요)")); orders.forEach(o=> body.appendChild(fpRow("📋", `${o.from} · ${orderNeedText(o)}`, `남은 기한 ${orderLeft(o)}${orderReady(o) ? " · 다 모였어요" : ""}`, []))); }
     else if(!farmKits("board").length && farmStarted) body.appendChild(fpNote("🔨 짓기에서 📋 주문 게시판을 세우면 손님 고양이가 주문을 붙여요."));
+    return;
+  }
+  if(t.kitV === "sprinkler"){
+    head.textContent = "💦 스프링클러";
+    const last = exReady && ex.spray ? ex.spray[decoIdx(t.gx, t.gy)] || 0 : 0, next = last ? Math.max(0, last + 12 * HOUR - Date.now()) : 0;
+    body.appendChild(fpNote("둘레 여덟 칸의 밭에 하루 두 번 물을 뿌려요. 비닐하우스와 온실 안에는 닿지 않아요."));
+    body.appendChild(fpRow("💧", last ? `다음 물 뿌리기까지 약 ${Math.max(1, Math.ceil(next / HOUR))}시간` : "곧 물을 뿌려요", "물을 뿌린 밭은 6시간 촉촉해요", []));
     return;
   }
   if(t.kitV === "mine"){
@@ -12390,7 +12493,7 @@ function restoreLateBuilds(){
       tiles[b.gy][b.gx].built = true;
       if(b.type === "farm"){
         const f = b.f || {}, ft = tiles[b.gy][b.gx];
-        ft.farm = { c: CROP[f.c] ? f.c : null, g: Math.max(0, +f.g || 0), w: +f.w || 0, last: +f.last || Date.now(), dead: !!f.dead, made: +f.made || Date.now(), dry: Math.max(0, +f.dry || 0), fz: !!f.fz, ra: +f.ra || 0, bolt: !!f.bolt, gh: (f.gh === 1 || f.gh === 2) ? f.gh : 0 };
+        ft.farm = { c: CROP[f.c] ? f.c : null, g: Math.max(0, +f.g || 0), w: +f.w || 0, last: +f.last || Date.now(), dead: !!f.dead, made: +f.made || Date.now(), dry: Math.max(0, +f.dry || 0), fz: !!f.fz, ra: +f.ra || 0, bolt: !!f.bolt, gh: (f.gh === 1 || f.gh === 2) ? f.gh : 0, lamp: !!f.lamp };
       }
       if(b.type === "cathouse"){
         const ct = tiles[b.gy][b.gx];
@@ -14190,9 +14293,26 @@ function hsTap(rec){
 
 /* ---- v49 업데이트 소식: after a new version lands, the game shows what changed once on each device.
    Pressing 확인 keeps it from coming back for that version; the notebook can show it again. ---- */
-const GAME_VERSION = "v68";
+const GAME_VERSION = "v72";
 const NOTES_KEY = "nancho-notes-seen";
 const UPDATE_NOTES = [
+  { v:"v72", date:"12월 27일", items:[
+    "🏖️ 마을 남쪽 절벽 아래로 모래 해변과 바다가 펼쳐져요. 강의 작은 폭포가 모래밭을 지나 바다로 흘러가요",
+    "🏔️ 북쪽엔 눈 덮인 산줄기와 높은 폭포가, 서쪽엔 대나무숲과 그 안에 숨은 난초 골짜기가 보여요",
+  ]},
+  { v:"v71", date:"12월 27일", items:[
+    "🌳 숲에 자작나무, 느티나무, 은행나무, 단풍나무, 버드나무(물가)가 새로 자라요. 계절마다 잎 색이 바뀌는 것도 그대로예요",
+    "🪨 바위가 크기와 모양이 여러 가지가 됐어요. 작은 자갈 무더기, 이끼 낀 큰 바위, 기대 선 넓적돌이 칸 가운데서 조금씩 비켜 앉아요",
+  ]},
+  { v:"v70", date:"12월 27일", items:[
+    "🌷 꽃 씨앗 10가지가 생겼어요. 봄엔 튤립·팬지·수선화, 여름엔 해바라기·봉선화·나팔꽃, 가을엔 코스모스·국화·맨드라미, 겨울엔 하우스 안에서 시클라멘을 길러요",
+    "💡 비닐하우스나 온실에 식물 조명(레벨 9)을 달면 철이 아닌 꽃도 그 밭에서 피어요",
+    "💦 스프링클러(레벨 9)를 세우면 둘레 여덟 칸 밭에 하루 두 번 물을 뿌려요. 꺾은 꽃 세 송이는 편지에 꽃다발로 넣을 수 있어요",
+  ]},
+  { v:"v69", date:"12월 27일", items:[
+    "🌊 동쪽 강이 이제 마을 땅에서 매끄럽게 이어져요. 마지막 줄 땅에서 흙 둑이 물가로 비스듬히 내려가고, 건너편 둑도 같은 높이로 올라와요",
+    "🏞️ 강물은 남쪽 끝 절벽에서 작은 폭포가 되어 떨어져요",
+  ]},
   { v:"v68", date:"12월 27일", items:[
     "🌿 탕 물을 바꾸면 그 색이 이어진 물길을 따라 흘러가, 이어진 다른 탕까지 천천히 같은 물로 바뀌어요",
     "➕ 탕을 누르면 '탕 넓히기'가 있어요. 화면에 뜬 번호 자리 가운데 하나를 고르면 옆으로 한 칸 커져요. 자연 온정과 물길을 누르면 물길을 이어 낼 수 있어요",
@@ -18491,25 +18611,47 @@ let riverGroup = null, riverFlecks = [];
 function buildRiver(){
   if(riverGroup) return;
   riverGroup = new THREE.Group();
-  const edge = (GRID - 1 - CENTER + 0.5) * TILE, len = GRID * TILE + 8, h = tileH(GRID - 1, Math.round(CENTER));
-  const bank = toonMat({ color:0x8fc46a }), mud = toonMat({ color:0x9c7d56 }), far = toonMat({ color:0x86bd66 });
-  const shore = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.3, len), mud); shore.position.set(edge + 0.3, h - 0.2, 0); riverGroup.add(shore);
-  const water = new THREE.Mesh(new THREE.BoxGeometry(TILE * 2.6, 0.1, len), MAT.water); water.position.set(edge + 0.6 + TILE * 1.3, h - 0.32, 0); riverGroup.add(water);
-  const fb = new THREE.Mesh(new THREE.BoxGeometry(TILE * 4, 0.5, len), far); fb.position.set(edge + 0.6 + TILE * 2.6 + TILE * 2, h - 0.12, 0); riverGroup.add(fb);
-  const fbm = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.4, len), bank); fbm.position.set(edge + 0.6 + TILE * 2.6 + 0.2, h - 0.15, 0); riverGroup.add(fbm);
+  // v68: the river runs in a channel cut into a strip of land that carries on from the village's own plateau,
+  // so the bank slopes down from the last row of tiles into the water and the far bank rises the same way,
+  // all of it on the same layered cliff as the village (no shelf hanging in the air). It falls off the south
+  // end in a little waterfall.
+  const edge = (GRID - 1 - CENTER + 0.5) * TILE, len = WORLD, h = tileH(GRID - 1, Math.round(CENTER));
+  const top = GROUND_TOP, wY = h - 0.27, bed = wY - 0.2, RW = TILE * 2.6, EXT = 0.7 + RW + 0.7 + TILE * 4;
+  const bank = toonMat({ color:0x8fc46a }), mud = toonMat({ color:0x9c7d56 }), far = toonMat({ color:0x86bd66 }), bedM = toonMat({ color:0x6f5a40 });
+  const strata = strataTexture(); strata.repeat.set(EXT / TILE, 1); const wall = toonMat({ color:0xffffff, map:strata });
+  const bt = bed - 0.04, depth = bt - GROUND_Y;
+  const base = new THREE.Mesh(new THREE.BoxGeometry(EXT, depth, len), [wall, wall, far, far, wall, wall]); base.position.set(edge + 0.02 + EXT / 2, bt - depth / 2, 0); riverGroup.add(base);
+  const prism = (pts, mat, x0)=>{ const sh = new THREE.Shape(); sh.moveTo(pts[0][0], pts[0][1]); pts.slice(1).forEach(([x, y])=> sh.lineTo(x, y)); sh.closePath();
+    const g = new THREE.ExtrudeGeometry(sh, { depth:len, bevelEnabled:false }); g.translate(0, 0, -len / 2); const m = new THREE.Mesh(g, mat); m.position.x = x0; riverGroup.add(m); return m; };
+  // near bank: from the edge tiles' top down a soft muddy slope to the water
+  prism([[0, bt], [0, top], [0.22, top - 0.04], [0.7, bed + 0.02], [0.7, bt]], mud, edge + 0.02);
+  prism([[0, top - 0.005], [0.2, top - 0.045], [0.24, top - 0.03], [0.02, top + 0.01]], bank, edge + 0.02);
+  // the river bed and the water over it
+  const bd = new THREE.Mesh(new THREE.BoxGeometry(RW + 0.1, bed - bt, len), bedM); bd.position.set(edge + 0.72 + RW / 2, (bed + bt) / 2, 0); riverGroup.add(bd);
+  const water = new THREE.Mesh(new THREE.BoxGeometry(RW + 0.5, 0.06, len), MAT.water); water.position.set(edge + 0.72 + RW / 2, wY - 0.03, 0); riverGroup.add(water);
+  // far bank rising to a grassy strip
+  const fx = edge + 0.72 + RW;
+  prism([[0, bt], [0, bed + 0.02], [0.5, top - 0.06], [0.7, top], [EXT - 0.7 - RW - 0.72 + 0.02, top], [EXT - 0.7 - RW - 0.72 + 0.02, bt]], far, fx);
+  prism([[0.02, bed + 0.04], [0.5, top - 0.05], [0.56, top - 0.05], [0.06, bed + 0.06]], mud, fx);
+  // a little waterfall off the south end of the cliff, with foam at its foot
+  const fallM = new THREE.MeshLambertMaterial({ color:0xbfe6ee, emissive:0x6fb8c8, emissiveIntensity:0.25, transparent:true, opacity:0.78, side:THREE.DoubleSide });
+  const fall = new THREE.Mesh(new THREE.PlaneGeometry(RW * 0.8, wY - GROUND_Y), fallM); fall.position.set(edge + 0.72 + RW / 2, (wY + GROUND_Y) / 2, len / 2 + 0.03); riverGroup.add(fall); riverGroup.userData.fall = fall;
+  const foam = new THREE.Mesh(new THREE.CircleGeometry(RW * 0.55, 18), new THREE.MeshBasicMaterial({ color:0xffffff, transparent:true, opacity:0.55 })); foam.rotation.x = -Math.PI / 2; foam.position.set(edge + 0.72 + RW / 2, GROUND_Y + 0.03, len / 2 + 0.9); riverGroup.add(foam);
   const r = mulberry32(TERRAIN_SEED ^ 0x41fe);
   for(let i=0;i<14;i++){
     const t = makeTree(0.8 + r() * 0.5, r() < 0.6);
-    t.position.set(edge + 0.6 + TILE * 2.6 + 0.8 + r() * TILE * 3, h + 0.13, (r() - 0.5) * (len - 4)); t.rotation.y = r() * 6.28; riverGroup.add(t);
+    t.position.set(fx + 1.1 + r() * (EXT - RW - 2.6), top - 0.02, (r() - 0.5) * (len - 3)); t.rotation.y = r() * 6.28; riverGroup.add(t);
   }
-  for(let i=0;i<10;i++){ const reed = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.02, 0.6, 5), toonMat({ color:0x7a9a4a })); reed.position.set(edge + 0.5 + r() * 0.3, h - 0.05, (r() - 0.5) * (len - 4)); riverGroup.add(reed); }
+  for(let i=0;i<16;i++){ const reed = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.02, 0.6, 5), toonMat({ color:0x7a9a4a })); const nearSide = i % 2;
+    reed.position.set(nearSide ? edge + 0.55 + r() * 0.2 : fx + 0.05 + r() * 0.25, wY + 0.22, (r() - 0.5) * (len - 2)); reed.rotation.z = (r() - 0.5) * 0.3; riverGroup.add(reed); }
   const fleckM = new THREE.MeshBasicMaterial({ color:0xffffff, transparent:true, opacity:0.55 });
-  for(let i=0;i<26;i++){ const f = new THREE.Mesh(new THREE.PlaneGeometry(0.28, 0.05), fleckM); f.rotation.x = -Math.PI / 2; f.position.set(edge + 0.8 + r() * TILE * 2.2, h - 0.26, (r() - 0.5) * len); riverGroup.add(f); riverFlecks.push(f); }
+  for(let i=0;i<26;i++){ const f = new THREE.Mesh(new THREE.PlaneGeometry(0.28, 0.05), fleckM); f.rotation.x = -Math.PI / 2; f.position.set(edge + 0.9 + r() * (RW - 0.4), wY + 0.005, (r() - 0.5) * len); riverGroup.add(f); riverFlecks.push(f); }
+  riverGroup.userData.ext = EXT;
   riverGroup.traverse(o=>{ if(o.isMesh){ o.receiveShadow = true; } });
   riverGroup.userData.len = len;
   scene.add(riverGroup);
   // the wild grass and the old ring of trees step back from the water
-  const x0 = edge + 0.3, x1 = edge + 0.6 + TILE * 2.6 + 0.3;
+  const x0 = edge + 0.02, x1 = edge + riverGroup.userData.ext + 0.5;
   if(wildBand){ const m = new THREE.Matrix4(), pp = new THREE.Vector3(), q = new THREE.Quaternion(), sc = new THREE.Vector3();
     for(let i=0;i<wildBand.count;i++){ wildBand.getMatrixAt(i, m); m.decompose(pp, q, sc); if(pp.x > x0 && pp.x < x1){ sc.set(0, 0, 0); m.compose(pp, q, sc); wildBand.setMatrixAt(i, m); } }
     wildBand.instanceMatrix.needsUpdate = true; }
@@ -20085,14 +20227,15 @@ function exOpenLetter(pick){
   if(!l) return;
   const fromName = PERSON_NAMES[l.from];
   const sg = String(l.gift || "").split(":"), seedGift = sg[0] === "seed" && CROP[sg[1]] ? { k:sg[1], n: Math.max(1, sg[2] | 0) } : null;
-  const giftTxt = l.gift === "flower" ? " · 함께 온 선물: 🌸 난초 한 포기" : (l.gift === "jam" ? " · 함께 온 선물: 🫙 베리잼" : (seedGift ? ` · 함께 온 선물: 🌱 ${CROP[seedGift.k].name} 씨앗 ${seedGift.n}개` : ""));
+  const bq = String(l.gift || "").indexOf("bouquet:") === 0 ? CROP[String(l.gift).slice(8)] : null;
+  const giftTxt = bq ? ` · 함께 온 선물: 💐 ${bq.name} 꽃다발` : l.gift === "flower" ? " · 함께 온 선물: 🌸 난초 한 포기" : (l.gift === "jam" ? " · 함께 온 선물: 🫙 베리잼" : (seedGift ? ` · 함께 온 선물: 🌱 ${CROP[seedGift.k].name} 씨앗 ${seedGift.n}개` : ""));
   showPanel({
     title: `💌 ${fromName}${josaIGa(fromName)} 남긴 편지`,
     body: `${l.text}${giftTxt} (${l.day})`,
     okText: "고마워요",
     onOk: ()=>{
       l.read = true;
-      if(l.gift === "flower") reviveOrchid(1);
+      if(l.gift === "flower" || bq) reviveOrchid(1);
       if(l.gift === "jam"){ dishes.jam = Math.min(9, dishes.jam + 1); updateResBar(); save(); }
       if(seedGift){ giveSeed(seedGift.k, seedGift.n); save(); }
       saveEx();
@@ -20107,6 +20250,10 @@ function sendLetter(text, gift){
   if(gift === "jam"){
     if(res.food < 3){ toast("베리잼을 만들 베리가 3개 필요해요"); return false; }
     res.food -= 3; updateResBar(); save();
+  }
+  if(gift && gift.indexOf("bouquet:") === 0){
+    const k = gift.slice(8); if(!CROP[k] || (basket[k] || 0) < 3){ toast("꽃다발로 묶을 꽃이 세 송이 필요해요"); return false; }
+    takeBasket(k, 3); save();
   }
   if(gift && gift.indexOf("seed:") === 0){
     const k = gift.slice(5), n = Math.min(3, farmSeeds[k] || 0);
@@ -20480,7 +20627,7 @@ function renderJournal(){
     body.appendChild(ta);
     let gift = "";
     const gifts = el("div", "chips");
-    { const top = CROPS.filter(c=> (farmSeeds[c.k] || 0) > 0).sort((x, y)=> farmSeeds[y.k] - farmSeeds[x.k]).slice(0, 2); var giftOpts = [["", "선물 없이"], ["flower", "🌸 난초 한 포기"], ["jam", "🫙 베리잼 (베리 3)"]].concat(top.map(c=> ["seed:" + c.k, `🌱 ${c.name} 씨앗 ${Math.min(3, farmSeeds[c.k])}개`])); }
+    { const top = CROPS.filter(c=> (farmSeeds[c.k] || 0) > 0).sort((x, y)=> farmSeeds[y.k] - farmSeeds[x.k]).slice(0, 2); var giftOpts = [["", "선물 없이"], ["flower", "🌸 난초 한 포기"], ["jam", "🫙 베리잼 (베리 3)"]].concat(flowerKinds().slice(0, 2).map(c=> ["bouquet:" + c.k, `💐 ${c.name} 꽃다발 (3송이)`])).concat(top.map(c=> ["seed:" + c.k, `🌱 ${c.name} 씨앗 ${Math.min(3, farmSeeds[c.k])}개`])); }
     giftOpts.forEach(([k, lab])=>{
       const b = txt("button", "chip" + (k === gift ? " on" : ""), lab);
       b.addEventListener("click", ()=>{ gift = k; [...gifts.children].forEach(c=> c.classList.toggle("on", c === b)); });
@@ -22959,6 +23106,142 @@ function hsTowelStep(){
       if(pick){ const w = hsWaterOf(pick[0], pick[1]); if(w !== "clear"){ hsSetTile(decoIdx(rec.gx, rec.gy), w); saveEx(); syncDeco(true); } }
     }catch(e){} }; }
 
+/* ---- 🌷 v70 화원: flower seeds that keep the seasons (Korean garden flowers: tulip, pansy, daffodil in spring;
+   sunflower, balsam, morning glory in summer; cosmos, chrysanthemum, cockscomb in autumn; cyclamen indoors in winter),
+   a 💡 grow light for a covered plot so a flower out of its season can bloom under it (growers really steer
+   chrysanthemums with light, since they flower as the nights lengthen), and a 💦 sprinkler that waters the
+   plots around it twice a day. ---- */
+var _sprT = 0;
+function sprinklerTick(dt){
+  _sprT -= dt; if(_sprT > 0) return; _sprT = 20;
+  if(!exReady) return;
+  const now = Date.now(); ex.spray = ex.spray || {};
+  let any = false, near = false;
+  farmKits("sprinkler").forEach(k=>{
+    const i = decoIdx(k.gx, k.gy); if(now - (ex.spray[i] || 0) < 12 * HOUR) return;
+    ex.spray[i] = now; any = true;
+    let n = 0;
+    for(let dy = -1; dy <= 1; dy++) for(let dx = -1; dx <= 1; dx++){ const t = tileAt(k.gx + dx, k.gy + dy);
+      if(!t || t.type !== "farm" || !t.farm || t.farm.gh) continue; t.farm.w = Math.max(t.farm.w || 0, now + FARM_WET_MS); n++; try{ redrawFarm(t); }catch(e){} }
+    k.sprayFx = 4.5;
+    if(Math.abs(k.gx - playerState.gx) + Math.abs(k.gy - playerState.gy) < 7 && n) near = true;
+  });
+  if(any){ saveEx(); save(); }
+  if(near) toast("💦 스프링클러가 둘레 밭에 물을 뿌렸어요");
+}
+// the spray: a ring of droplets thrown out from the head for a few seconds
+var SPR_DROP = null;
+function sprinklerFx(dt){
+  farmKits("sprinkler").forEach(k=>{
+    const g = k.decor; if(!g) return;
+    const head = g.userData.sprHead; if(head) head.rotation.y += dt * (k.sprayFx > 0 ? 6 : 0.4);
+    if(!(k.sprayFx > 0)){ if(g.userData.drops) g.userData.drops.visible = false; return; }
+    k.sprayFx -= dt;
+    if(!g.userData.drops){
+      SPR_DROP = SPR_DROP || new THREE.MeshBasicMaterial({ color:0xcfefff, transparent:true, opacity:0.8 });
+      const d = new THREE.Group(); for(let i = 0; i < 18; i++){ const m = new THREE.Mesh(new THREE.SphereGeometry(0.035, 6, 4), SPR_DROP); m.userData.a = i / 18 * Math.PI * 2; m.userData.p = Math.random(); d.add(m); }
+      g.add(d); g.userData.drops = d;
+    }
+    const D = g.userData.drops; D.visible = true;
+    D.children.forEach(m=>{ m.userData.p = (m.userData.p + dt * 0.9) % 1; const p = m.userData.p, r = 0.2 + p * TILE * 1.1, a = m.userData.a + (head ? head.rotation.y : 0);
+      m.position.set(Math.cos(a) * r, 0.62 + Math.sin(p * Math.PI) * 0.55 - p * 0.5, Math.sin(a) * r); });
+  });
+}
+function makeSprinkler(g){
+  const M = (c)=> toonMat({ color:c }), metal = M(0x8f9aa0), brass = M(0xc9a55a), pipe = M(0x5f7e6a);
+  const post = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.045, 0.6, 8), pipe); post.position.y = 0.3; post.castShadow = true; g.add(post);
+  const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 0.06, 10), metal); foot.position.y = 0.03; g.add(foot);
+  const head = new THREE.Group(); head.position.y = 0.62; g.add(head); g.userData.sprHead = head;
+  const hub = new THREE.Mesh(new THREE.SphereGeometry(0.05, 10, 8), brass); head.add(hub);
+  [-1, 1].forEach(s=>{ const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.22, 6), brass); arm.rotation.z = Math.PI / 2; arm.position.x = s * 0.11; head.add(arm);
+    const tip = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.012, 0.05, 6), brass); tip.position.set(s * 0.22, 0.02, 0); tip.rotation.x = s * 0.6; head.add(tip); });
+}
+{ const o = stepFarm; stepFarm = function(dt){ o(dt); try{ sprinklerTick(dt); sprinklerFx(dt); }catch(e){} }; }
+// 💐 a bouquet in a letter: three flowers of one kind from the basket
+function flowerKinds(){ return CROPS.filter(c=> c.flower && (basket[c.k] || 0) >= 3); }
+
+/* ---- 🗺️ v72 the land around the village: the sea and a beach to the south (the river's little waterfall runs
+   down across the sand into it), a range of mountains with a tall waterfall to the north, and to the west a
+   bamboo grove with a hidden orchid valley in it. All of it is scenery beyond the plateau's cliffs. ---- */
+var EDGE = { waves:[], mist:[], fallTex:null, t:0 };
+(function buildMapEdges(){
+  const H = WORLD / 2, Y = GROUND_Y, M = (c, o)=> toonMat(Object.assign({ color:c }, o || {}));
+  const sand = M(0xead7a4), sandWet = M(0xd8c08a), seaM = new THREE.MeshLambertMaterial({ color:0x6fb8d0, emissive:0x2a6a80, emissiveIntensity:0.18, transparent:true, opacity:0.92 });
+  const foamM = new THREE.MeshBasicMaterial({ color:0xffffff, transparent:true, opacity:0.65 });
+  // the old woods and hills step back where the new land is
+  sceneryGroup.children.forEach(o=>{ if(!o.position) return; const x = o.position.x, z = o.position.z;
+    if((o.userData.ring || o.geometry && o.geometry.type !== "PlaneGeometry") && o !== undefined){
+      if(z > H + 0.5 && Math.abs(x) < H + 30) o.visible = false;   // south: sea and beach
+      if(z < -H - 4 && Math.abs(x) < H + 40) o.visible = o.userData.ring ? false : o.visible;   // north: trees give way to the mountains
+      if(x < -H - 0.5 && Math.abs(z) < H + 4 && o.userData.ring) o.visible = false;   // west: bamboo
+    } });
+  if(wildBand){ const m = new THREE.Matrix4(), pp = new THREE.Vector3(), q = new THREE.Quaternion(), sc = new THREE.Vector3();
+    for(let i = 0; i < wildBand.count; i++){ wildBand.getMatrixAt(i, m); m.decompose(pp, q, sc); if(pp.z > H + 0.6 || (pp.x < -H - 0.6 && Math.abs(pp.z) < H + 2)){ sc.set(0, 0, 0); m.compose(pp, q, sc); wildBand.setMatrixAt(i, m); } }
+    wildBand.instanceMatrix.needsUpdate = true; }
+  const add = (o)=>{ o.receiveShadow = true; sceneryGroup.add(o); return o; };
+  // ---- south: a beach of pale sand sloping into a calm sea ----
+  const beach = add(new THREE.Mesh(new THREE.PlaneGeometry(WORLD + 60, 9), sand)); beach.rotation.x = -Math.PI / 2; beach.position.set(4, Y + 0.05, H + 4.5);
+  const wet = add(new THREE.Mesh(new THREE.PlaneGeometry(WORLD + 60, 1.6), sandWet)); wet.rotation.x = -Math.PI / 2; wet.position.set(4, Y + 0.055, H + 8.4);
+  const sea = add(new THREE.Mesh(new THREE.PlaneGeometry(WORLD + 140, 120), seaM)); sea.rotation.x = -Math.PI / 2; sea.position.set(4, Y + 0.045, H + 9 + 60);
+  for(let i = 0; i < 7; i++){ const w = new THREE.Mesh(new THREE.PlaneGeometry(WORLD + 50, 0.18), foamM.clone()); w.rotation.x = -Math.PI / 2; w.position.set(4, Y + 0.07, H + 9.1 + i * 0.9); w.userData.p = i / 7; sceneryGroup.add(w); EDGE.waves.push(w); }
+  // driftwood, shells and a few dark rocks along the tide line; a little wooden jetty
+  const r = mulberry32(TERRAIN_SEED ^ 0x5ea);
+  for(let i = 0; i < 9; i++){ const k = new THREE.Mesh(pick(BLOB_GEOS), MAT.rockDark); const s = 0.3 + r() * 0.7; k.scale.set(s * 1.3, s * 0.6, s); k.position.set(-H - 6 + r() * (WORLD + 20), Y + 0.1, H + 6 + r() * 4); add(k); }
+  for(let i = 0; i < 5; i++){ const d = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 1.4, 6), MAT.trunk); d.rotation.set(Math.PI / 2, 0, r() * 3); d.position.set(-H + r() * WORLD, Y + 0.06, H + 2 + r() * 4); add(d); }
+  for(let i = 0; i < 14; i++){ const sh = new THREE.Mesh(new THREE.SphereGeometry(0.06, 6, 4), M(i % 2 ? 0xf6e8e0 : 0xf2c8b8)); sh.scale.y = 0.4; sh.position.set(-H + r() * WORLD, Y + 0.04, H + 1.5 + r() * 6); add(sh); }
+  { const jx = -H * 0.35, plankM = M(0xb98a58, { map:plankTex });
+    for(let i = 0; i < 9; i++){ const p = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.06, 0.32), plankM); p.position.set(jx, Y + 0.5, H + 5 + i * 0.4); p.castShadow = true; add(p); }
+    [[-0.6, 0], [0.6, 0], [-0.6, 1.6], [0.6, 1.6], [-0.6, 3.2], [0.6, 3.2]].forEach(([dx, dz])=>{ const p = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 1.0, 6), MAT.trunk); p.position.set(jx + dx, Y + 0.05, H + 5 + dz); add(p); }); }
+  // the river's waterfall lands on the sand and runs down to the sea as a shallow stream
+  { const rx = H + 0.72 + TILE * 1.3, st = add(new THREE.Mesh(new THREE.PlaneGeometry(TILE * 1.6, 8.6), MAT.water)); st.rotation.x = -Math.PI / 2; st.position.set(rx, Y + 0.065, H + 4.4); }
+  // ---- north: blue mountains with snow on the tops, and a tall waterfall coming down the nearest face into a pool ----
+  const mt = M(0x6f9a7e), mtFar = M(0x8fb0a8), snow = M(0xf6f8fa);
+  [[-30, -H - 34, 22, 16], [-8, -H - 30, 18, 20], [14, -H - 36, 24, 18], [34, -H - 30, 16, 13], [-48, -H - 26, 14, 11], [52, -H - 24, 14, 10]].forEach(([x, z, rad, h], i)=>{
+    const c = new THREE.Mesh(new THREE.ConeGeometry(rad, h, 9, 1), i % 2 ? mtFar : mt); c.position.set(x, Y + h / 2 - 1.2, z); c.rotation.y = i; sceneryGroup.add(c);
+    const cap = new THREE.Mesh(new THREE.ConeGeometry(rad * 0.28, h * 0.28, 9, 1), snow); cap.position.set(x, Y + h - 1.2 - h * 0.14, z); cap.rotation.y = i; sceneryGroup.add(cap); });
+  { const fx = -2, fz = -H - 14.5, top = Y + 9.5;
+    const rockM = M(0x8d877c), rockL = M(0xa39d90);
+    [[-5.6, -1.2, 4.2, 10, 3], [5.8, -1.4, 4.6, 9.5, 3], [0, -4.6, 6.5, 12, 3.4]].forEach(([dx, dz, w, hh, dd], i)=>{ const b = new THREE.Mesh(pick(BLOB_GEOS), i === 2 ? rockM : rockL); b.scale.set(w, hh, dd); b.position.set(fx + dx, Y + hh * 0.45, fz + dz); sceneryGroup.add(b); });
+    const wallM = new THREE.Mesh(new THREE.PlaneGeometry(4.4, top - Y + 0.6), rockM); wallM.position.set(fx, (top + Y) / 2, fz + 0.3); sceneryGroup.add(wallM);
+    const ledge = new THREE.Mesh(pick(BLOB_GEOS), M(0x6f9a7e)); ledge.scale.set(7, 1.6, 4); ledge.position.set(fx, top + 0.3, fz - 2.4); sceneryGroup.add(ledge);
+    const fc = document.createElement("canvas"); fc.width = 32; fc.height = 128; const g = fc.getContext("2d"); g.fillStyle = "#cfeef5"; g.fillRect(0, 0, 32, 128);
+    for(let i = 0; i < 14; i++){ g.fillStyle = "rgba(255,255,255,0.85)"; g.fillRect((i * 7) % 30, (i * 23) % 128, 2, 18); }
+    EDGE.fallTex = new THREE.CanvasTexture(fc); EDGE.fallTex.wrapS = EDGE.fallTex.wrapT = THREE.RepeatWrapping; EDGE.fallTex.repeat.set(2, 3);
+    const fall = new THREE.Mesh(new THREE.PlaneGeometry(2.6, top - Y), new THREE.MeshLambertMaterial({ map:EDGE.fallTex, emissive:0x6fb8c8, emissiveIntensity:0.3, transparent:true, opacity:0.9 }));
+    fall.position.set(fx, (top + Y) / 2, fz + 0.45); sceneryGroup.add(fall);
+    const pool = new THREE.Mesh(new THREE.CircleGeometry(3.2, 24), MAT.water); pool.rotation.x = -Math.PI / 2; pool.position.set(fx, Y + 0.05, fz + 2.2); sceneryGroup.add(pool);
+    for(let i = 0; i < 6; i++){ const m = new THREE.Sprite(new THREE.SpriteMaterial({ map:GLOW_TEX, color:0xffffff, transparent:true, opacity:0.4, depthWrite:false })); m.scale.set(2.2, 1.4, 1); m.position.set(fx - 1.2 + i * 0.5, Y + 0.6, fz + 1.4); m.userData.p = i / 6; sceneryGroup.add(m); EDGE.mist.push(m); }
+    // the trees of the north woods thin out between the village and the mountains, so the waterfall shows
+  }
+  // ---- west: a bamboo grove, and in it a small valley of wild orchids (the field's namesake, 난초) ----
+  const bam = M(0x7fae5a), bamDk = M(0x5f8f44), node = M(0x4f7a3a), bleaf = M(0x7cb85a);
+  const stalkGeo = new THREE.CylinderGeometry(0.06, 0.07, 1, 7), nodeGeo = new THREE.CylinderGeometry(0.075, 0.075, 0.04, 7), leafGeo = new THREE.PlaneGeometry(0.42, 0.08);
+  for(let i = 0; i < 190; i++){
+    const x = -H - 1.2 - Math.pow(r(), 0.8) * 14, z = (r() - 0.5) * (WORLD + 8);
+    if(Math.hypot(x - (-H - 7), z - 2) < 3.4) continue;   // keep the orchid valley open
+    const h = 3.5 + r() * 4, s = new THREE.Mesh(stalkGeo, i % 3 ? bam : bamDk); s.scale.y = h; s.position.set(x, Y + h / 2, z); s.rotation.z = (r() - 0.5) * 0.08; s.castShadow = true; sceneryGroup.add(s);
+    for(let k = 1; k < h; k += 0.7){ const n = new THREE.Mesh(nodeGeo, node); n.position.set(x, Y + k, z); sceneryGroup.add(n); }
+    for(let k = 0; k < 4; k++){ const l = new THREE.Mesh(leafGeo, bleaf); l.material.side = THREE.DoubleSide; l.position.set(x + 0.2, Y + h - 0.3 - k * 0.35, z); l.rotation.set(0.3, k * 1.6 + r(), -0.5); sceneryGroup.add(l); }
+  }
+  { const vx = -H - 7, vz = 2;
+    const vale = new THREE.Mesh(new THREE.CircleGeometry(3.3, 28), M(0x7ea866)); vale.rotation.x = -Math.PI / 2; vale.position.set(vx, Y + 0.05, vz); sceneryGroup.add(vale);
+    const petal = M(0xf4e6f0), lip = M(0xd86a9a), stem = M(0x4f8a44);
+    for(let i = 0; i < 46; i++){ const a = r() * Math.PI * 2, d = Math.sqrt(r()) * 2.9, x = vx + Math.cos(a) * d, z = vz + Math.sin(a) * d;
+      for(let k = 0; k < 3; k++){ const bl = new THREE.Mesh(new THREE.PlaneGeometry(0.05, 0.5), stem); bl.material.side = THREE.DoubleSide; bl.position.set(x, Y + 0.25, z); bl.rotation.set(0, k * 2.1, 0.35 * (k - 1)); sceneryGroup.add(bl); }
+      const fl = new THREE.Group(); fl.position.set(x + 0.05, Y + 0.48, z); fl.scale.setScalar(1.7);
+      for(let k = 0; k < 5; k++){ const p = new THREE.Mesh(new THREE.SphereGeometry(0.05, 6, 4), petal); p.scale.set(1, 0.3, 0.5); const pa = k / 5 * Math.PI * 2; p.position.set(Math.cos(pa) * 0.05, 0, Math.sin(pa) * 0.05); p.rotation.y = -pa; fl.add(p); }
+      const c = new THREE.Mesh(new THREE.SphereGeometry(0.025, 6, 4), lip); fl.add(c); fl.rotation.x = -0.4; sceneryGroup.add(fl); }
+    const stone = new THREE.Mesh(pick(BLOB_GEOS), MAT.rock); stone.scale.set(0.6, 0.45, 0.5); stone.position.set(vx + 1.4, Y + 0.2, vz - 1.2); sceneryGroup.add(stone);
+  }
+})();
+function stepMapEdges(dt){
+  EDGE.t += dt;
+  EDGE.waves.forEach(w=>{ w.userData.p = (w.userData.p + dt * 0.05) % 1; const p = w.userData.p; w.position.z = WORLD / 2 + 8.4 + p * 6.5; w.material.opacity = 0.65 * Math.sin(p * Math.PI); });
+  if(EDGE.fallTex) EDGE.fallTex.offset.y += dt * 1.4;
+  EDGE.mist.forEach(m=>{ m.userData.p = (m.userData.p + dt * 0.08) % 1; m.material.opacity = 0.42 * Math.sin(m.userData.p * Math.PI); m.position.y = GROUND_Y + 0.4 + m.userData.p * 1.8; });
+}
+{ const o = stepAnimals; stepAnimals = function(dt){ o(dt); try{ stepMapEdges(dt); }catch(e){} }; }
+
 /* ---- 🍳 special dishes: a one-minute stall game in the spirit of old web cooking games (all drawn here) ----
    The materials are paid when it starts. Pour, flip when it turns golden, then finish it with what the cat asked for.
    Even a slow round makes one dish, so nothing that was paid is ever lost. */
@@ -23164,7 +23447,7 @@ function __nlSoft(L, M){
       if(!lateRestored || !lf || !mf || typeof lf !== "object" || typeof mf !== "object") return false;
       for(const k of keysOf(lf, mf)) if(!tgEq(lf[k], mf[k]) && !ADD_F[k] && !SET_F[k]) return false;
     }
-    const SET_E = { spring:1, hsw:1, nuts:1, nutDay:1, owed:1, deco:1, ltAt:1, cones:1, ores:1, cavesIn:1, made:1, quest:1, pets:1, fishDex:1, story:1, letters:1, toolLevel:1, orchids:1, lastDay:1, treat:1, riverDex:1, babyStars:1, dex:1, dexDone:1, todayFish:1, kbest:1, cxbest:1, cxdays:1, mine:1, cq:1, hswp:1 }, OWN_E = { sound:1, introDone:1, snowD:1 };   // snowD: 기기마다 쌓인 눈 (20초마다 저장)
+    const SET_E = { spring:1, hsw:1, nuts:1, nutDay:1, owed:1, deco:1, ltAt:1, cones:1, ores:1, cavesIn:1, made:1, quest:1, pets:1, fishDex:1, story:1, letters:1, toolLevel:1, orchids:1, lastDay:1, treat:1, riverDex:1, babyStars:1, dex:1, dexDone:1, todayFish:1, kbest:1, cxbest:1, cxdays:1, mine:1, cq:1, hswp:1, spray:1 }, OWN_E = { sound:1, introDone:1, snowD:1 };   // snowD: 기기마다 쌓인 눈 (20초마다 저장)
     const exKeys = keysOf(le, me).filter(k=> !tgEq(le[k], me[k]) && !OWN_E[k]);
     for(const k of exKeys) if(!SET_E[k] || !tgEq(ex[k], le[k])) return false;   // 그 사이 이 기기에서도 바뀌었으면 새로 고침으로
     const farmNow = { seeds:farmSeeds, orders, next:orderNext, can:farmCan, started:farmStarted };

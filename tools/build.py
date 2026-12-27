@@ -190,7 +190,7 @@ function __nlSoft(L, M){
       if(!lateRestored || !lf || !mf || typeof lf !== "object" || typeof mf !== "object") return false;
       for(const k of keysOf(lf, mf)) if(!tgEq(lf[k], mf[k]) && !ADD_F[k] && !SET_F[k]) return false;
     }
-    const SET_E = { spring:1, hsw:1, nuts:1, nutDay:1, owed:1, deco:1, ltAt:1, cones:1, ores:1, cavesIn:1, made:1, quest:1, pets:1, fishDex:1, story:1, letters:1, toolLevel:1, orchids:1, lastDay:1, treat:1, riverDex:1, babyStars:1, dex:1, dexDone:1, todayFish:1, kbest:1, cxbest:1, cxdays:1, mine:1, cq:1, hswp:1 }, OWN_E = { sound:1, introDone:1, snowD:1 };   // snowD: 기기마다 쌓인 눈 (20초마다 저장)
+    const SET_E = { spring:1, hsw:1, nuts:1, nutDay:1, owed:1, deco:1, ltAt:1, cones:1, ores:1, cavesIn:1, made:1, quest:1, pets:1, fishDex:1, story:1, letters:1, toolLevel:1, orchids:1, lastDay:1, treat:1, riverDex:1, babyStars:1, dex:1, dexDone:1, todayFish:1, kbest:1, cxbest:1, cxdays:1, mine:1, cq:1, hswp:1, spray:1 }, OWN_E = { sound:1, introDone:1, snowD:1 };   // snowD: 기기마다 쌓인 눈 (20초마다 저장)
     const exKeys = keysOf(le, me).filter(k=> !tgEq(le[k], me[k]) && !OWN_E[k]);
     for(const k of exKeys) if(!SET_E[k] || !tgEq(ex[k], le[k])) return false;   // 그 사이 이 기기에서도 바뀌었으면 새로 고침으로
     const farmNow = { seeds:farmSeeds, orders, next:orderNext, can:farmCan, started:farmStarted };
@@ -241,6 +241,15 @@ if inner.count(GEN_AT) == 1 and "function mulberry32(" in inner and "__nlGenRand
     print("처음 땅 만들기: 마을 씨앗으로 고정했어요")
 else:
     print("주의: 처음 땅 만들기 자리를 찾지 못했거나 원본에 이미 고정돼 있어요")
+
+# 3-6) v71 나무 종류 (자작·느티·은행·단풍·버들)를 칸마다 고정: 원본은 나무를 만들 때마다 아무렇게나 골라서
+#      함께 마을에서 같은 나무가 미르 화면과 난초 화면에서 다른 나무로 보였어요. 마을 씨앗과 칸 자리로 골라요.
+TK_AT = "  const r = Math.random();\n  if(nearWater && r < 0.35) return \"willow\";"
+if inner.count(TK_AT) == 1 and "__nlTk" not in inner:
+    inner = inner.replace(TK_AT, "  const r = (function __nlTk(){ let h = ((TERRAIN_SEED | 0) ^ 0x7f4a7c15) + gx * 374761393 + gy * 668265263; h = Math.imul(h ^ (h >>> 13), 1274126177); h ^= h >>> 16; return (h >>> 0) / 4294967296; })();   // 웹판: 같은 칸은 같은 나무\n  if(nearWater && r < 0.35) return \"willow\";", 1)
+    print("나무 종류: 칸마다 같게 고정했어요")
+elif "function pickTreeKind(" in inner:
+    print("주의: 나무 종류 고르는 자리를 찾지 못했어요")
 
 # 4) 홈 화면 앱 태그와 웹 연결 스크립트 넣기
 HEAD = """<!-- 웹판 전용 (tools/build.py가 넣음) -->
