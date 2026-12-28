@@ -165,7 +165,7 @@
       wasLive = true;
       try{ G.toast((other === "a" ? "🐉 " : "🌸 ") + G.names[other] + "도 지금 마을에 있어요"); }catch(e){}
     }
-    comp.visible = !peer.inside;
+    comp.visible = !peer.inside && !(G.soakHides && G.soakHides());   // 탕에 함께 들어가 있으면 물속 모습만 (12월 28일: 둘로 보이던 문제)
     // 마지막으로 받은 자리에서 조금 앞을 내다보고, 부드럽게 따라가요
     var lead = Math.min((now() - peer.at) / 1000, 0.4);
     var moving = (peer.v || 0) > 0.05;

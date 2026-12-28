@@ -63,6 +63,7 @@ window.__nanchoGame = {
   get playerState(){ return playerState; }, get companionState(){ return companionState; },
   get people(){ return people; }, get avatar(){ return currentAvatar; },
   get me(){ return myPerson(); }, get shared(){ return sharedMode; }, get roomOpen(){ return roomOpen; },
+  soakHides(){ return typeof soakHidesPartner === "function" && soakHidesPartner(); },
   get swimming(){ return playerSwimming(); }, get STRIDE(){ return STRIDE; },
   get names(){ return PERSON_NAMES; }, get animals(){ return animals; }, get camera(){ return camera; }, get canvas(){ return renderer.domElement; },
   poseAnimal(){ return poseAnimal.apply(null, arguments); }, worldToTile(){ return worldToTile.apply(null, arguments); },

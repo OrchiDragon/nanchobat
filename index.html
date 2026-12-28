@@ -14150,6 +14150,14 @@ function soakPartnerNear(st){
   const w = tileToWorld(st.gx, st.gy), p = __lp || companion.position;
   return Math.hypot(p.x - w.x, p.z - w.z) < SOAK_NEAR + (st.grpR || 0);
 }
+// in the shared village the other person really moves; peerPos is undefined when nobody is connected that way
+function soakPartnerLeft(st){
+  const p = (sharedMode && window.__nanchoLive && window.__nanchoLive.peerPos) ? window.__nanchoLive.peerPos() : undefined;
+  if(p === undefined) return false;
+  if(p === null || p.inside) return true;
+  const w = tileToWorld(st.gx, st.gy); return Math.hypot(p.x - w.x, p.z - w.z) > SOAK_NEAR + (st.grpR || 0) + TILE * 0.8;
+}
+function soakHidesPartner(){ return !!(soakSt && soakSt.partnerIn); }
 function soakFig(st, key, i){
   const kind = st.kind, spots = st.spots, one = spots[0] === spots[1];
   const m = makePersonFor(key), W = new THREE.Group(); W.add(m);
@@ -14186,7 +14194,11 @@ function stepSoak(dt){
   });
   if(!st.catsCalled && st.t > 1.5){ st.catsCalled = true; callOnsenCats(st); }
   // the partner who was walking over climbs in once they reach the water
-  if(!st.partnerIn && st.t > 0.6 && soakPartnerNear(st)){ st.partnerIn = true; st.figs.push(soakFig(st, st.other, 1)); companion.visible = false; if(exReady) sfx("splash"); }
+  if(!st.partnerIn && st.t > 0.6 && st.t > (st.backAt || 0) && soakPartnerNear(st)){ st.partnerIn = true; st.figs.push(soakFig(st, st.other, 1)); companion.visible = false; if(exReady) sfx("splash"); }
+  else if(st.partnerIn && soakPartnerLeft(st)){   // they walked away (or went home): the figure in the water leaves with them
+    st.partnerIn = false; st.backAt = st.t + 1.5; st.figs = st.figs.filter(f=>{ if(f.key === st.other){ scene.remove(f.W); return false; } return true; });
+    companion.visible = true; if(exReady) sfx("splash");
+  }
   stepSnowSoak(st, dt);
   if(!st.gave && st.t > 8){
     st.gave = true;
@@ -14364,9 +14376,15 @@ function hsTap(rec){
 
 /* ---- v49 업데이트 소식: after a new version lands, the game shows what changed once on each device.
    Pressing 확인 keeps it from coming back for that version; the notebook can show it again. ---- */
-const GAME_VERSION = "v78"; window.__nlGameVer = GAME_VERSION;   // 웹판: 버전을 바깥 코드에도 알려요
+const GAME_VERSION = "v79"; window.__nlGameVer = GAME_VERSION;   // 웹판: 버전을 바깥 코드에도 알려요
 const NOTES_KEY = "nancho-notes-seen";
 const UPDATE_NOTES = [
+  { v:"v79", date:"12월 28일", items:[
+    "👥 온천에 들어갔을 때 상대가 물속과 물 밖에 둘로 보이던 문제를 고쳤어요",
+    "🚶 함께 몸을 담그다 상대가 멀리 걸어가면, 물속 모습도 함께 나와요",
+    "🪟 옛 버전을 띄워 둔 휴대폰이 온실을 지워도, 새 버전 휴대폰이 되살려 놓아요",
+    "🏡 온실이나 건물이 안 보이면 게임을 완전히 닫았다가 다시 열어 주세요. 지은 것은 함께 마을에 그대로 있어요",
+  ]},
   { v:"v78", date:"12월 27일", items:[
     "♨️ 온천에 들어가면 탕 가까이 있는 사람만 함께 들어가요. 멀리 있던 사람은 탕까지 걸어와서 그다음에 들어와요",
   ]},
@@ -21443,6 +21461,23 @@ async function tgPush(data, rev){
   if(window.__nanchoLive) window.__nanchoLive.saved(rev);
 }
 // one round: send this phone's changes, take in the other's. apply: also show them now (reload)
+function tgHealOld(P, R){
+  const S = "woodland-demo-save-v1", E = "woodland-demo-extra-v1";
+  try{
+    const out = JSON.parse(JSON.stringify(R)), ps = P[S], os = out[S];
+    if(ps && os && Array.isArray(ps.builds) && Array.isArray(os.builds)){
+      const at = {}; os.builds.forEach(b=> at[b.gx + "," + b.gy] = b);
+      ps.builds.forEach(b=>{
+        const o = at[b.gx + "," + b.gy];
+        if(!o){ if(b.type === "farmkit" || (b.type === "farm" && b.f && b.f.gh)) os.builds.push(JSON.parse(JSON.stringify(b))); return; }
+        if(o.type === "farm" && b.type === "farm" && o.f && b.f && o.f.made === b.f.made) ["gh", "lamp"].forEach(k=>{ if(o.f[k] === undefined && b.f[k] !== undefined) o.f[k] = b.f[k]; });
+      });
+    }
+    const pe = P[E], oe = out[E];
+    if(pe && oe) Object.keys(pe).forEach(k=>{ if(oe[k] === undefined) oe[k] = JSON.parse(JSON.stringify(pe[k])); });
+    return out;
+  }catch(e){ return R; }
+}
 async function tgSync(apply){
   if(!sharedMode || tgBusy || tgReloading) return;
   if(!tgDb){ if(apply) toast("함께 저장소에 아직 닿지 않았어요. 이 휴대폰에는 잘 저장돼 있어요"); return; }
@@ -21455,9 +21490,10 @@ async function tgSync(apply){
     const L = tgReadLocal(), P = tgPushed();
     const R = got.val ? (got.val.data || {}) : null, rRev = got.val ? (got.val.rev | 0) : 0;
     let M;
+    const Rk = (R && P && window.__nlVerNum && window.__nlVerNum(got.val.ver) < window.__nlVerNum(GAME_VERSION)) ? tgHealOld(P, R) : R;
     if(!R) M = L;
     else if(!P){ M = R; if(tgHasProgress(L) && !tgEq(L, R)) tgKeepAside(L); }   // first time on this phone: take the village as it is
-    else M = tgMerge(P, L, R, "");
+    else M = tgMerge(P, L, Rk, "");
     let clash = [];
     if(R && P){ try{ clash = tgResolve(P, L, R, M); }catch(e){ clash = []; } }
     if(!R || !tgEq(M, R)){
@@ -23875,6 +23911,7 @@ window.__nanchoGame = {
   get playerState(){ return playerState; }, get companionState(){ return companionState; },
   get people(){ return people; }, get avatar(){ return currentAvatar; },
   get me(){ return myPerson(); }, get shared(){ return sharedMode; }, get roomOpen(){ return roomOpen; },
+  soakHides(){ return typeof soakHidesPartner === "function" && soakHidesPartner(); },
   get swimming(){ return playerSwimming(); }, get STRIDE(){ return STRIDE; },
   get names(){ return PERSON_NAMES; }, get animals(){ return animals; }, get camera(){ return camera; }, get canvas(){ return renderer.domElement; },
   poseAnimal(){ return poseAnimal.apply(null, arguments); }, worldToTile(){ return worldToTile.apply(null, arguments); },
