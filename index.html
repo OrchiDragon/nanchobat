@@ -8356,6 +8356,7 @@ function personModelLoad(){
     if(--left > 0) return;
     if(bad){ PERSON_MODEL.state = "off"; return; }
     PERSON_MODEL.state = "ready";
+    try{ ["a", "b"].forEach(tidyClothes); }catch(e){ console.warn(e); }
     try{ ["a", "b"].forEach(k=> rebuildPerson(k)); if(closetOpen) renderCloset(); }
     catch(e){ console.error(e); PERSON_MODEL.state = "off"; try{ ["a", "b"].forEach(k=> rebuildPerson(k)); }catch(e2){} }
   };
@@ -8367,6 +8368,18 @@ function personModelLoad(){
     }catch(e){ bad = true; done(); }
   });
 }
+// v82: trousers showed through the shirt at the belt and the tunic through the cape. The layer beneath is drawn in a little
+// and the one on top let out a little, once, on the model itself.
+function tidyClothes(k){
+  PERSON_MODEL.gltf[k].scene.traverse(o=>{
+    if(!o.isSkinnedMesh) return;
+    const nm = (o.name || "").replace(/^(mir|nancho)_/, ""), P = o.geometry.attributes.position, N = o.geometry.attributes.normal;
+    if(nm === "pants" || nm === "leggings"){ for(let i=0;i<P.count;i++){ const y = P.getY(i), f = clamp((y - 0.40) / 0.05, 0, 1) * 0.2; if(f){ P.setX(i, P.getX(i) * (1 - f)); P.setZ(i, P.getZ(i) * (1 - f)); } } }
+    else if(k === "b" && (nm === "capelet" || nm === "hood")){ const e = nm === "hood" ? 0.004 : 0.0135; for(let i=0;i<P.count;i++) P.setXYZ(i, P.getX(i) + N.getX(i) * e, P.getY(i) + N.getY(i) * e * 0.5, P.getZ(i) + N.getZ(i) * e); }
+    else return;
+    P.needsUpdate = true;
+  });
+}
 function pmMat(hex, basic, skinned){
   const key = hex + (basic ? "b" : "t") + (skinned ? "s" : "");
   if(!PERSON_MODEL.mats.has(key)){
@@ -8375,6 +8388,75 @@ function pmMat(hex, basic, skinned){
     PERSON_MODEL.mats.set(key, m);
   }
   return PERSON_MODEL.mats.get(key);
+}
+/* v82: hair drawn as a few big locks. Broad brush strokes follow the locks, a warm dab of light sits on the crown, light and
+   shade meet at a clear edge, and only the ends sway. The face, the hair's own shape and its colour are untouched. */
+const HAIR_RAMP = makeRamp(16, 0.30, 0.40, [0.90, 0.80, 0.96]);
+function hairMat(hex, key){
+  const m = toonMat({ color:hex, side:THREE.DoubleSide, gradientMap:HAIR_RAMP, rimK:0.3, expo:0.84, satK:0.4 }), base = m.onBeforeCompile;
+  const U = { hSway:{ value:new THREE.Vector2() }, hEnd:{ value: key === "a" ? new THREE.Vector2(0.80, 0.715) : new THREE.Vector2(0.70, 0.49) } };
+  m.skinning = true; m.userData.hair = U;
+  m.onBeforeCompile = function(sh){
+    base(sh); sh.uniforms.hSway = U.hSway; sh.uniforms.hEnd = U.hEnd;
+    sh.vertexShader = "uniform vec2 hSway;\nuniform vec2 hEnd;\nvarying vec3 vHair;\n" + sh.vertexShader.replace("#include <begin_vertex>",
+      "#include <begin_vertex>\nvHair = position;\nfloat hK = clamp( ( hEnd.x - position.y ) / ( hEnd.x - hEnd.y ), 0.0, 1.0 );\nhK *= hK;\ntransformed.xz += hSway * hK;\ntransformed.y += dot( hSway, hSway ) * 3.0 * hK;");
+    sh.fragmentShader = "varying vec3 vHair;\nuniform vec2 hEnd;\n" + sh.fragmentShader.replace("#include <color_fragment>", [
+      "#include <color_fragment>",
+      "float hA = atan( vHair.z, vHair.x + 0.012 );",
+      "float hC = hA * 2.55 + sin( vHair.y * 21.0 ) * 0.16;",
+      "float hId = floor( hC ), hF = fract( hC );",
+      "float hR = stHash( vec2( hId, 3.0 ) );",
+      "float hW = 0.045 + 0.07 * stNoise( vec2( hId * 7.0, vHair.y * 26.0 ) );",
+      "float hOn = smoothstep( 0.30, 0.42, stNoise( vec2( hId * 3.1 + 2.0, vHair.y * 15.0 ) ) );",
+      "float hTop = 1.0 - smoothstep( 0.0, 1.0, ( vHair.y - hEnd.x - 0.12 ) / 0.05 );",
+      "float hG = ( 1.0 - smoothstep( hW * 0.55, hW, min( hF, 1.0 - hF ) ) ) * hOn * hTop;",
+      "float hS = smoothstep( 0.66, 0.72, stNoise( vec2( hC * 5.0, vHair.y * 9.0 + hR * 9.0 ) ) ) * hTop;",
+      "diffuseColor.rgb *= ( 0.96 + 0.10 * hR ) * ( 1.0 - 0.36 * hG ) * ( 1.0 - 0.17 * hS );",
+      "float hY = hEnd.x + 0.075 + 0.014 * sin( hA * 5.0 + 1.0 );",
+      "float hD = smoothstep( 0.017, 0.009, abs( vHair.y - hY ) ) * smoothstep( 0.44, 0.52, stNoise( vec2( hC * 3.4, 4.0 ) ) );",
+      "diffuseColor.rgb = mix( diffuseColor.rgb, diffuseColor.rgb * 1.5 + vec3( 0.035, 0.022, 0.010 ), hD * 0.75 );" ].join("\n"));
+  };
+  return m;
+}
+// a handful of broad pointed locks at the ends, in the model's own space (+X forward, +Y up)
+const HAIR_LOCKS = {
+  a: [[2.30,.100,.80,.738,.106,.036],[2.72,.102,.80,.730,.110,.040],[3.14,.103,.80,.727,.112,.042],[3.56,.102,.80,.730,.110,.040],[3.98,.100,.80,.738,.106,.036]],
+  b: [[2.22,.089,.72,.520,.122,.042],[2.60,.097,.72,.500,.130,.046],[2.96,.099,.72,.488,.134,.048],[3.32,.099,.72,.488,.134,.048],[3.68,.097,.72,.500,.130,.046],[4.06,.089,.72,.520,.122,.042]] };
+function hairLocks(key, src, mat){
+  const pos = [], idx = [], S = 6, N = 7;
+  HAIR_LOCKS[key].forEach(([a, r0, y0, y1, r1, w])=>{
+    const b = pos.length / 3;
+    for(let i=0;i<=S;i++){
+      const t = i / S, y = y0 + (y1 - y0) * t, rr = r0 + (r1 - r0) * t * t, k = Math.max(0.02, Math.pow(1 - Math.pow(t, 2.6), 0.8) * Math.min(1, 0.45 + t * 2.2)), ca = Math.cos(a), sa = Math.sin(a);
+      for(let j=0;j<N;j++){ const q = j / N * Math.PI * 2, u = Math.cos(q) * w * k, o = Math.sin(q) * 0.017 * k; pos.push(ca * (rr + o) - sa * u - 0.008, y, sa * (rr + o) + ca * u); }
+    }
+    for(let i=0;i<S;i++) for(let j=0;j<N;j++){ const p = b + i * N + j, n = b + i * N + (j + 1) % N; idx.push(p, p + N, n, n, p + N, n + N); }
+  });
+  const g = new THREE.BufferGeometry(), n = pos.length / 3, bi = Math.max(0, src.skeleton.bones.findIndex(o=> o.name === "head")), ch = Math.max(0, src.skeleton.bones.findIndex(o=> o.name === "chest"));
+  const si = new Uint16Array(n * 4), sw = new Float32Array(n * 4), low = key === "b" ? 0.45 : 0;
+  for(let i=0;i<n;i++){ const f = low * clamp((0.62 - pos[i*3+1]) / 0.12, 0, 1); si[i*4] = bi; si[i*4+1] = ch; sw[i*4] = 1 - f; sw[i*4+1] = f; }
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+  g.setAttribute("skinIndex", new THREE.BufferAttribute(si, 4)); g.setAttribute("skinWeight", new THREE.BufferAttribute(sw, 4));
+  const m = new THREE.SkinnedMesh(g, mat); m.name = "hair_locks"; m.castShadow = true; m.frustumCulled = false; m.bind(src.skeleton, src.bindMatrix);
+  return m;
+}
+// the ends trail behind a walk, swing past when it stops, and drift a little in the wind
+const _hP = new THREE.Vector3(), _hQ = new THREE.Quaternion(), _hD = new THREE.Vector3();
+function stepHair(model, G, dt){
+  const H = G.hair; if(!H || dt <= 0) return;
+  model.getWorldPosition(_hP); model.getWorldQuaternion(_hQ); _hD.set(0, 0, 1).applyQuaternion(_hQ);
+  const yaw = Math.atan2(_hD.x, _hD.z);
+  if(H.x == null){ H.x = _hP.x; H.z = _hP.z; H.yaw = yaw; }
+  let vx = (_hP.x - H.x) / dt, vz = (_hP.z - H.z) / dt, w = Math.atan2(Math.sin(yaw - H.yaw), Math.cos(yaw - H.yaw)) / dt;
+  H.x = _hP.x; H.z = _hP.z; H.yaw = yaw;
+  if(Math.hypot(vx, vz) > 9){ vx = vz = 0; w = 0; }   // carried somewhere else, not walked
+  const f = vx * _hD.x + vz * _hD.z, sd = vx * _hD.z - vz * _hD.x, t = elapsed, K = H.k;
+  const step = Math.sin(G.hairPh || 0) * Math.min(1, Math.abs(f) / 3) * 0.006;
+  const wx = Math.sin(t * 1.7 + H.ph) * 0.0022 + Math.sin(t * 0.63) * 0.0016, wz = Math.sin(t * 1.3 + H.ph * 2) * 0.0026;
+  const tx = clamp(-f * 0.0085, -0.034, 0.02) + wx, tz = clamp(sd * 0.007 + w * 0.0035, -0.022, 0.022) + step + wz;
+  const n = Math.min(4, Math.ceil(dt / 0.02)), h = Math.min(dt, 0.08) / n;
+  for(let i=0;i<n;i++){ H.vx += ((tx * K - H.px) * 130 - H.vx * 11) * h; H.vz += ((tz * K - H.pz) * 130 - H.vz * 11) * h; H.px += H.vx * h; H.pz += H.vz * h; }
+  H.u.hSway.value.set(H.px, H.pz);
 }
 // the designed colour of a field, for the closet's "기본" swatch
 function pmDesignColor(key, field){
@@ -8445,7 +8527,7 @@ function makeGltfPerson(key, look){
   inner.rotation.y = -Math.PI / 2;            // the model was made facing +X
   inner.scale.setScalar(1.3 / 0.92);          // a touch taller than the old person, who is scaled 0.92
   g.add(inner);
-  const fc = look.fc || {}, props = {}, bones = {};
+  const fc = look.fc || {}, props = {}, bones = {}; let hairM = null, hairSrc = null;
   const outfit = OUTFITS[outfitOf(look)], oc = (outfit.colors && outfit.colors[key]) || {}, hide = outfit.hide || [];
   inner.traverse(o=>{
     if(o.isBone) bones[o.name] = o;
@@ -8458,10 +8540,12 @@ function makeGltfPerson(key, look){
       const part = ((m && m.name) || nm).replace(/^(mir|nancho)_/, "");
       const field = pmFieldOf(part);
       const hex = field && fc[field] != null ? fc[field] : (field && oc[field] != null ? oc[field] : m.color.clone().convertLinearToSRGB().getHex());
+      if(o.isSkinnedMesh && (part === "hair" || part === "braid")){ hairM = hairM || hairMat(hex, key); if(part === "hair") hairSrc = o; return hairM; }
       return pmMat(hex, /^face_(eye|white|mouth)$/.test(part), !!o.isSkinnedMesh);
     };
     o.material = Array.isArray(o.material) ? o.material.map(one) : one(o.material);
   });
+  if(hairSrc) hairSrc.parent.add(hairLocks(key, hairSrc, hairM));
   // hats from the closet sit on the head bone (its frame is the model's: +X forward, +Y up)
   if(look.hat && look.hat !== "none" && bones.head){
     const hg = new THREE.Group();
@@ -8488,7 +8572,7 @@ function makeGltfPerson(key, look){
   const mixer = new THREE.AnimationMixer(inner), acts = {};
   (src.animations || []).forEach(clip=>{ const a = mixer.clipAction(clip); a.play(); a.setEffectiveWeight(clip.name === "Idle" ? 1 : 0); if(clip.name !== "Idle") a.timeScale = 0; acts[clip.name] = a; });
   g.userData.arms = arms; g.userData.legs = legs; g.userData.headG = headProxy; g.userData.hip = 0.56;
-  g.userData.gltf = { key, mixer, acts, props, bones, rodHand, toolHolder, w:{ Idle:1 }, blinkT: 1 + Math.random() * 3, blink: 0, prop:null };
+  g.userData.gltf = { hair: hairM && { u: hairM.userData.hair, k: key === "a" ? 0.62 : 1.5, ph: key === "a" ? 0 : 1.9, px:0, pz:0, vx:0, vz:0, x:null }, key, mixer, acts, props, bones, rodHand, toolHolder, w:{ Idle:1 }, blinkT: 1 + Math.random() * 3, blink: 0, prop:null };
   g.position.y = 0.15;
   g.scale.setScalar(0.92);
   return g;
@@ -8564,6 +8648,7 @@ function stepGltfPerson(model, phase, sf, dt){
   if(A.Walk){ const d = A.Walk.getClip().duration; A.Walk.time = (((phase / (Math.PI * 2)) % 1) + 1) % 1 * d; }
   if(want && A[want]) A[want].time = wantT;
   G.mixer.update(dt);
+  G.hairPh = phase; stepHair(model, G, dt);
   // the head proxy carries glances (idle looks, the look-around joystick); the Blender clips own the rest
   const B = G.bones, hp = ud.headG;
   if(B.head && hp && (!m || m.name === "look" || m.name === "scratch" || m.name === "stretch" || m.name === "yawn" || m.name === "wipe")){
@@ -11134,9 +11219,10 @@ function wgZ(i){ return (i + 0.5) * TILE / 4 - TILE / 2 + tileToWorld(0, 0).z; }
 function wgI(x, z){ return { i: clamp(Math.floor((x - tileToWorld(0, 0).x + TILE / 2) / (TILE / 4)), 0, WG - 1), j: clamp(Math.floor((z - tileToWorld(0, 0).z + TILE / 2) / (TILE / 4)), 0, WG - 1) }; }
 // from: {x,z}. goal: {x,z, ok(x,z)} — ends at the first spot that satisfies ok, or, when nothing does, at the
 // reachable spot nearest to (x,z), marked short:true
-function planWalk(from, goal){
+function planWalk(from, goal, rad, dry){
+  const RR = rad || WALK_R, segOk = (ax, az, bx, bz, wet)=>{ if(!segFree(ax, az, bx, bz, RR - 0.02, !dry && wet)) return false; if(!dry) return true; const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 0.2)); for(let i=1;i<=n;i++) if(blockedAt(ax + (bx - ax) * i / n, az + (bz - az) * i / n, RR - 0.02, false)) return false; return true; };
   const N = WG * WG, st = new Int8Array(N), g = new Float32Array(N).fill(Infinity), prev = new Int32Array(N).fill(-1), done = new Uint8Array(N);
-  const free = k=>{ if(!st[k]) st[k] = standFree(wgX(k % WG), wgZ((k / WG) | 0), WALK_R) ? (inWaterAt(wgX(k % WG), wgZ((k / WG) | 0)) ? 2 : (solidNear(wgX(k % WG), wgZ((k / WG) | 0), WALK_R + 0.2) ? 3 : 1)) : -1; return st[k] > 0; };
+  const free = k=>{ if(!st[k]) st[k] = standFree(wgX(k % WG), wgZ((k / WG) | 0), RR) && !(dry && blockedAt(wgX(k % WG), wgZ((k / WG) | 0), RR, false)) ? (inWaterAt(wgX(k % WG), wgZ((k / WG) | 0)) ? 2 : (solidNear(wgX(k % WG), wgZ((k / WG) | 0), RR + 0.2) ? 3 : 1)) : -1; return st[k] > 0; };
   const U = TILE / 4, H = k=> Math.max(0, Math.hypot(wgX(k % WG) - goal.x, wgZ((k / WG) | 0) - goal.z) - (goal.near || 0)) / U;
   // start on the nearest open spot (someone may stand against a wall)
   const s0 = wgI(from.x, from.z); let start = -1, bd = Infinity;
@@ -11151,7 +11237,8 @@ function planWalk(from, goal){
   const pop = ()=>{ const top = hp[0], lk = hp.pop(), lf = hf.pop(), n = hp.length; if(n){ let p = 0; for(;;){ let c = p * 2 + 1; if(c >= n) break; if(c + 1 < n && hf[c+1] < hf[c]) c++; if(hf[c] >= lf) break; hp[p] = hp[c]; hf[p] = hf[c]; p = c; } hp[p] = lk; hf[p] = lf; } return top; };
   g[start] = 0; push(start, H(start));
   let end = -1, best = start, bh = Infinity;
-  while(hp.length){
+  let left = dry ? 2600 : N;
+  while(hp.length && left-- > 0){
     const c = pop(); if(done[c]) continue; done[c] = 1;
     const ci = c % WG, cj = (c / WG) | 0, cx = wgX(ci), cz = wgZ(cj);
     if(goal.ok(cx, cz)){ end = c; break; }
@@ -11169,12 +11256,12 @@ function planWalk(from, goal){
   const cells = []; for(let k = end; k !== -1; k = prev[k]) cells.push({ x: wgX(k % WG), z: wgZ((k / WG) | 0), wet: st[k] === 2 });
   cells.reverse();
   // the very end: the exact spot asked for, when it can be stood on
-  if(!short && goal.exact){ const L = cells[cells.length - 1]; if(standFree(goal.x, goal.z, WALK_R) && segFree(L.x, L.z, goal.x, goal.z, WALK_R - 0.02, true)) cells.push({ x: goal.x, z: goal.z, wet: false }); }
+  if(!short && goal.exact){ const L = cells[cells.length - 1]; if(standFree(goal.x, goal.z, RR) && segOk(L.x, L.z, goal.x, goal.z, true)) cells.push({ x: goal.x, z: goal.z, wet: false }); }
   // pull the string tight
   const pts = []; let ax = from.x, az = from.z, i = 0;
   while(i < cells.length){
     let j = cells.length - 1;
-    for(; j > i; j--){ const wet = cells.slice(i, j + 1).some(q=> q.wet); if(segFree(ax, az, cells[j].x, cells[j].z, WALK_R - 0.02, wet)) break; }
+    for(; j > i; j--){ const wet = cells.slice(i, j + 1).some(q=> q.wet); if(segOk(ax, az, cells[j].x, cells[j].z, wet)) break; }
     pts.push(cells[j]); ax = cells[j].x; az = cells[j].z; i = j + 1;
   }
   return { short, gap: Math.hypot(ax - goal.x, az - goal.z), pts: pts.map(p=>{ const t = worldToTile(p.x, p.z); return { gx: t.gx, gy: t.gy, fx: p.x, fz: p.z }; }) };
@@ -14486,9 +14573,15 @@ function hsTap(rec){
 
 /* ---- v49 업데이트 소식: after a new version lands, the game shows what changed once on each device.
    Pressing 확인 keeps it from coming back for that version; the notebook can show it again. ---- */
-const GAME_VERSION = "v81"; window.__nlGameVer = GAME_VERSION;   // 웹판: 버전을 바깥 코드에도 알려요
+const GAME_VERSION = "v82"; window.__nlGameVer = GAME_VERSION;   // 웹판: 버전을 바깥 코드에도 알려요
 const NOTES_KEY = "nancho-notes-seen";
 const UPDATE_NOTES = [
+  { v:"v82", date:"12월 29일", items:[
+    "🐈 고양이들이 이제 갈 곳이 있어요. 먹보는 밭과 모닥불, 잠꾸러기는 집 앞, 장난꾸러기는 물가와 다른 고양이에게, 겁쟁이는 덤불과 제 집으로 가서 쉬어요",
+    "💗 친구가 된 고양이가 가끔 먼저 인사하러 와요. 고양이끼리도 만나면 인사해요",
+    "💇 미르와 난초의 머리에 붓으로 그린 듯한 결이 생기고, 걸으면 머리끝이 살랑여요",
+    "👚 옷이 겹치며 구멍처럼 비치던 곳을 고쳤어요",
+  ]},
   { v:"v81", date:"12월 28일", items:[
     "🌲 미르와 난초가 원래 모습으로 돌아왔어요. 새 모습은 더 다듬은 뒤에 다시 보여 줄게요",
     "👕 옷장에서 고른 옷과 색은 그대로예요",
@@ -19271,6 +19364,70 @@ function catFollows(a){
   if(f !== !!a.biz){ a.biz = f; if(f) try{ spawnFloatText(a.pos, "📋", "#fff6dc"); }catch(e){} a.via = null; a.nextMove = rand(0.5, 2); if(!f){ const w = worldToTile(a.pos.x, a.pos.z); a.gx = w.gx; a.gy = w.gy; a.target.copy(a.pos); } }
   return f;
 }
+/* ---- v82: a cat's stroll ----
+   Cats used to shuffle one tile at a time with nowhere to go. Now each one picks a place that suits its nature (a foodie
+   the fields and the fire, a sleepy one the porch, a playful one the pond or another cat, a shy one its own house or a
+   bush), walks there the smooth way people do, looks at it and sits a while. A friend sometimes comes to say hello.
+   Nothing is earned or lost by it: it is only there to be watched. */
+const STROLL_LIKE = {
+  shy:     { cathouse:4, bush:3, forest:2, storage:2, house:1, cat:0.5, you:0.6 },
+  foodie:  { farm:4, campfire:3, farmkit:3, water:3, bush:2, house:1.5, cat:1, you:1.6 },
+  playful: { cat:4, water:3, deco:3, bush:1.5, well:1.5, campfire:1, you:2 },
+  sleepy:  { house:4, cathouse:4, campfire:3, storage:1.5, forest:1, cat:0.5, you:0.8 },
+};
+let strollSpots = null, strollAt = -99;
+function strollPlaces(){
+  if(strollSpots && elapsed - strollAt < 6 && elapsed >= strollAt) return strollSpots;
+  strollAt = elapsed; strollSpots = [];
+  for(let y=0; y<GRID; y++) for(let x=0; x<GRID; x++){
+    const t = tiles[y][x]; if(!t || t.type === "locked" || t.bStart) continue;
+    let k = t.type === "grass" ? (decoAt(x, y) && !fenceAt(x, y) ? "deco" : null) : t.type;
+    if(!k || k === "housepart" || k === "cave" || k === "rock") continue;
+    if(k === "water" && ![[1,0],[-1,0],[0,1],[0,-1]].some(([a, b])=> isWalkable(tileAt(x + a, y + b)))) continue;
+    const w = tileToWorld(x, y); let r = 0.1; const so = solidOf(t);
+    if(k === "house"){ const h = houseAt(x, y), q = houseRect(h); w.x = houseCenter(h).x; w.z = (q.oy + q.d - CENTER) * TILE; }   // the porch side
+    else if(k === "water") r = 0.95; else if(so) r = so.r || so.box;
+    strollSpots.push({ k, x:w.x, z:w.z, r, gx:x, gy:y });
+  }
+  return strollSpots;
+}
+function startStroll(a){
+  const pr = persOf(a), like = STROLL_LIKE[pr ? pr.k : "playful"], home = homeOf(a), night = env && env.night > 0.5, list = [];
+  const add = (s, w)=>{ const d = Math.hypot(s.x - a.pos.x, s.z - a.pos.z); if(d > 1.6 && d < 13 && w > 0 && !(a.lastSpot === s.k + s.gx + "," + s.gy)) list.push({ s, w: w * (d < 8 ? 1 : 0.5) }); };
+  const n = {}; strollPlaces().forEach(s=> n[s.k] = (n[s.k] || 0) + 1);
+  strollPlaces().forEach(s=>{ let w = (like[s.k] || 0.3) / Math.sqrt(n[s.k]); if(s.k === "cathouse"){ if(home && home.gx === s.gx && home.gy === s.gy) w = (like.cathouse || 1.5) * (night ? 3 : 1.4); else w *= 0.15; } if(s.k === "campfire" && (night || season === "winter")) w *= 2; add(s, w); });
+  animals.forEach(b=>{ if(b !== a && b.def.key === "cat" && !b.stroll && b.vel < 0.05 && !b.dancing) add({ k:"cat", x:b.pos.x, z:b.pos.z, r:0.22, gx:b.gx, gy:b.gy, cat:b }, (like.cat || 1) / 2); });
+  if(a.befriended && playerState.vel < 0.1 && !fishing && !roomOpen) add({ k:"you", x:playerState.pos.x, z:playerState.pos.z, r:0.3, gx:-1, gy:Math.floor(elapsed / 90) }, like.you || 1);
+  for(let tries=0; tries<3 && list.length; tries++){
+    let q = Math.random() * list.reduce((m, o)=> m + o.w, 0), i = 0; while(i < list.length - 1 && (q -= list[i].w) > 0) i++;
+    const s = list.splice(i, 1)[0].s, far = s.r + (s.k === "house" ? 0.7 : 0.62), near = s.r + (s.k === "house" || s.k === "farm" || s.k === "deco" ? 0 : 0.2);
+    const R = planWalk(a.pos, { x:s.x, z:s.z, near:far, ok:(x, z)=>{ const d = Math.hypot(x - s.x, z - s.z); return d <= far && d >= near && Math.hypot(x - playerState.pos.x, z - playerState.pos.z) > 0.45; } }, 0.18, true);
+    if(!R || R.short || !R.pts.length) continue;
+    a.stroll = { pts:R.pts.map(p=> ({ x:p.fx, z:p.fz })), s, t:26, look:0 }; a.lastSpot = s.k + s.gx + "," + s.gy;
+    return true;
+  }
+  return false;
+}
+function endStroll(a, ok){
+  const S = a.stroll; a.stroll = null; if(!S) return;
+  a.target.set(a.pos.x, 0, a.pos.z);
+  a.nextMove = ok ? rand(9, 20) * (persOf(a) && persOf(a).k === "sleepy" ? 1.6 : 1) : rand(1, 2.5);
+  if(!ok) return;
+  const s = S.s; a.faceAt = { x: s.k === "house" ? s.x : s.x, z: s.k === "house" ? s.z + 4 : s.z, t:1.4 };
+  if(s.k === "cat" && s.cat && Math.hypot(s.cat.pos.x - a.pos.x, s.cat.pos.z - a.pos.z) < 1.1){ s.cat.faceAt = { x:a.pos.x, z:a.pos.z, t:1.4 }; a.happyT = 1.3; s.cat.happyT = 1.3; s.cat.nextMove = Math.max(s.cat.nextMove, 4); }
+  else if(s.k === "you" && Math.hypot(playerState.pos.x - a.pos.x, playerState.pos.z - a.pos.z) < 1.6){ a.faceAt = { x:playerState.pos.x, z:playerState.pos.z, t:1.4 }; a.happyT = 1.3; spawnFloatText(a.pos, "💗", "#ffb3c7"); }
+}
+function catClear(a, p){ return segFree(a.pos.x, a.pos.z, p.x, p.z, 0.15, false) && !blockedAt((a.pos.x + p.x) / 2, (a.pos.z + p.z) / 2, 0.16, false); }
+function stepStroll(a, dt){
+  const S = a.stroll; S.t -= dt;
+  if(S.t <= 0 || Math.hypot(S.pts[0].x - a.pos.x, S.pts[0].z - a.pos.z) > 16){ endStroll(a, false); return; }
+  if(S.pts.length > 1 && (S.look -= dt) <= 0){ S.look = 0.18; if(catClear(a, S.pts[1])) S.pts.shift(); }
+  const p = S.pts[0], d = Math.hypot(p.x - a.pos.x, p.z - a.pos.z);
+  if(d < (S.pts.length > 1 ? 0.14 : 0.1)){ if(S.pts.length > 1) S.pts.shift(); else { endStroll(a, true); return; } }
+  a.target.set(S.pts[0].x, 0, S.pts[0].z);
+  S.still = a.vel < 0.05 ? (S.still || 0) + dt : 0; if(S.still > 2.2){ endStroll(a, false); return; }
+  const c = worldToTile(a.pos.x, a.pos.z); a.gx = clamp(c.gx, 0, GRID-1); a.gy = clamp(c.gy, 0, GRID-1);
+}
 function stepAnimals(dt){
   let followIdx = 0;
   stepHousewarming(dt);
@@ -19279,7 +19436,7 @@ function stepAnimals(dt){
     if(window.__nanchoLive && window.__nanchoLive.drivePet(a, gait, dt)) return;   // 웹판: 고양이도 함께 같은 자리·같은 동작으로
     let maxV = gait.v;
     const hwg = hwGuest(a);
-    a.perchGoal = 0;
+    a.perchGoal = 0; let roam = false;
     if(a.onsenJob && rainOn && !isSnowy()) a.onsenJob = null;   // real rain: off to shelter after all
     const shelter = !hwg && !a.onsenJob && !(danceOn && a.danceSpot) && (a.def.key === "cat" && (rainOn || (exReady && a.prof && a.prof.bond >= 70 && exIsNight()))) ? shelterSpotFor(a) : null;
     if(hwg){
@@ -19336,9 +19493,11 @@ function stepAnimals(dt){
       }
       maxV = gait.fv;
     } else {
-      a.nextMove -= dt; a.rest = 0;
-      if(a.warmPath) stepWarmPath(a);
+      a.nextMove -= dt; a.rest = 0; roam = a.def.key === "cat" && !a.parkJob;
+      if(a.warmPath){ a.stroll = null; stepWarmPath(a); }
+      else if(a.stroll){ if(roam) stepStroll(a, dt); else a.stroll = null; }
       else if(a.nextMove <= 0 && a.def.key === "cat" && catWarmTrip(a)){ /* off to warm its paws */ }
+      else if(roam && a.nextMove <= 0 && Math.random() < 0.8 && startStroll(a)){ /* off to somewhere it likes */ }
       else if(a.nextMove <= 0){
         // wander in short trips with pauses in between, not a constant shuffle
         a.nextMove = rand(3, 7.5);
@@ -19355,11 +19514,12 @@ function stepAnimals(dt){
         }
       }
     }
-    const solidWalk = !!(a.befriended && !hwg && !a.perchGoal && !(a.perchY > 0.05));
+    if(a.stroll && !roam) a.stroll = null;
+    const solidWalk = !!((a.befriended || roam) && !hwg && !a.perchGoal && !(a.perchY > 0.05));
     if(solidWalk) settleCatTarget(a);
     const dx = a.target.x - a.pos.x, dz = a.target.z - a.pos.z;
     const d = Math.sqrt(dx*dx + dz*dz);
-    const want = d > 0.08 ? Math.min(maxV, d * 2.2 + 0.15) : 0;
+    const want = d > 0.08 ? Math.min(maxV, (a.stroll && a.stroll.pts.length > 1 ? 9 : d) * 2.2 + 0.15) : 0;
     a.vel = lerp(a.vel, want, 1 - Math.exp(-dt * 5));
     if(solidWalk) watchCatStuck(a, want, dt);
     let turnRate = 0;
@@ -19370,7 +19530,11 @@ function stepAnimals(dt){
       diff = Math.abs(Math.atan2(Math.sin(diff), Math.cos(diff)));
       const facing = clamp(1 - diff / 1.6, 0.15, 1);
       const step = Math.min(d, a.vel * facing * dt);
-      if(!guardedStep(a.pos, dx/d*step, dz/d*step, 0.16, !!(a.befriended && !hwg)) && !a.befriended && !shelter && !hwg){
+      // the paws move only as fast as the body does, and it walks the way it looks
+      if(roam) a.vel *= 1 - Math.min(1, dt * 7) * (1 - facing);
+      let mx = dx / d, mz = dz / d;
+      if(roam && d > 0.3 && diff < 1.3){ const hx = Math.cos(a.mesh.rotation.y), hz = -Math.sin(a.mesh.rotation.y); if(catClear(a, { x:a.pos.x + hx * 0.25, z:a.pos.z + hz * 0.25 })){ mx = hx; mz = hz; } }
+      if(!guardedStep(a.pos, mx*step, mz*step, 0.16, !!((a.befriended || roam) && !hwg)) && !a.befriended && !shelter && !hwg){
         // walked up to the shore: give up on this trip and pick another soon
         a.target.copy(a.pos); a.nextMove = Math.min(a.nextMove, rand(0.5, 1.5));
       }
@@ -19378,6 +19542,7 @@ function stepAnimals(dt){
       a.idle = 0;
     } else {
       a.idle += dt;
+      if(a.faceAt){ a.faceAt.t -= dt; if(a.faceAt.t <= 0) a.faceAt = null; else turnRate = turnToward(a.mesh, headingFor(a.faceAt.x - a.pos.x, a.faceAt.z - a.pos.z), dt, 5); }
     }
     poseAnimal(a, gait, turnRate, dt);
   });
