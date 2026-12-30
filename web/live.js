@@ -10,7 +10,7 @@
  */
 (function(){
   "use strict";
-  var live = { drive: function(){ return false; }, act: function(){}, saved: function(){}, drivePet: function(){ return false; }, pet: function(){}, star: function(){} };
+  var live = { drive: function(){ return false; }, act: function(){}, saved: function(){}, drivePet: function(){ return false; }, pet: function(){}, heed: function(){}, star: function(){} };
   window.__nanchoLive = live;
 
   var cfg = window.NANCHO_CONFIG || {};
@@ -56,6 +56,7 @@
       return;
     }
     if(m.k === "cp") return gotPet(m);
+    if(m.k === "ch") return gotHeed(m);
     if(m.k === "s"){
       clearTimeout(syncT);
       syncT = setTimeout(function(){ try{ G.sync(); }catch(e){} }, 900);
@@ -220,9 +221,23 @@
   function gotPet(m){
     if(!catHost()) return;
     catList().forEach(function(a){
-      if(a.def.name === m.n){ a.happyT = Math.max(a.happyT || 0, 2.2); if(m.t === "feed") a._hop = Math.max(a._hop || 0, 1); a.idle = 0; }
+      if(a.def.name === m.n){ a.happyT = Math.max(a.happyT || 0, 2.2); if(m.t === "feed") a._hop = Math.max(a._hop || 0, 1); a.idle = 0;
+        try{ if(G.catHeed) G.catHeed(a, m.t === "feed" ? 4.5 : 4, "p"); }catch(e){} }
     });
   }
+  // v83: 난초가 다가가거나 고양이 수첩을 열어 두면, 고양이를 움직이는 미르 쪽에서도 멈춰 서서 난초를 바라봐요
+  function gotHeed(m){
+    if(!catHost()) return;
+    var s = Math.max(0.5, Math.min(7, +m.s || 1.6));
+    catList().forEach(function(a){ if(a.def.name === m.n){ try{ if(G.catHeed) G.catHeed(a, s, "p"); }catch(e){} } });
+  }
+  var heedAt = 0, heedN = "";
+  live.heed = function(a, sec, by){
+    if(!ready || by === "p" || !a || !a.def || a.def.key !== "cat" || !catFollower()) return;
+    var t = now(); if(sec < 2 && heedN === a.def.name && t - heedAt < 700) return;
+    heedAt = t; heedN = a.def.name;
+    send({ k: "ch", n: a.def.name, s: Math.max(1.6, sec) });
+  };
   live.pet = function(a, how){
     if(!ready || !a || !a.def || a.def.key !== "cat") return;
     if(catFollower()) send({ k: "cp", n: a.def.name, t: how === "feed" ? "feed" : "pet" });

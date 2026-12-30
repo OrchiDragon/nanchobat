@@ -52,6 +52,7 @@ LIVE = [
    "    const gait = GAITS[a.def.key] || GAITS.cat;\n    if(window.__nanchoLive && window.__nanchoLive.drivePet(a, gait, dt)) return;   // 웹판: 고양이도 함께 같은 자리·같은 동작으로\n    let maxV = gait.v;\n    const hwg = hwGuest(a);"),
   ("function petAnimal(a){", "function petAnimal(a){\n  if(!__nlRemote && window.__nanchoLive) window.__nanchoLive.pet(a, \"pet\");"),
   ("function feedAnimal(a){", "function feedAnimal(a){\n  if(!__nlRemote && window.__nanchoLive) window.__nanchoLive.pet(a, \"feed\");"),
+  ("  a.heedT = Math.max(a.heedT || 0, sec);", "  if(window.__nanchoLive && window.__nanchoLive.heed) window.__nanchoLive.heed(a, sec, by);   // 웹판: 난초가 다가가도 미르 쪽 고양이가 기다려 줘요\n  a.heedT = Math.max(a.heedT || 0, sec);"),
   ("  tgRev = rev;\n}", "  tgRev = rev;\n  window.__nlLastPush = Date.now();   // 웹판: 방금 보낸 저장이 다른 저장과 겹쳤는지 확인되기 전에는 바로 반영하지 않아요\n  if(window.__nanchoLive) window.__nanchoLive.saved(rev);\n}"),
 ]
 EXPOSE = """
@@ -66,6 +67,7 @@ window.__nanchoGame = {
   soakHides(){ return typeof soakHidesPartner === "function" && soakHidesPartner(); },
   get swimming(){ return playerSwimming(); }, get STRIDE(){ return STRIDE; },
   get names(){ return PERSON_NAMES; }, get animals(){ return animals; }, get camera(){ return camera; }, get canvas(){ return renderer.domElement; },
+  catHeed(a, sec, by){ return catHeed(a, sec, by); },
   poseAnimal(){ return poseAnimal.apply(null, arguments); }, worldToTile(){ return worldToTile.apply(null, arguments); },
   poseHuman(){ return poseHuman.apply(null, arguments); }, poseSwim(){ return poseSwim.apply(null, arguments); },
   swimY(){ return swimY.apply(null, arguments); }, inWaterAt(){ return inWaterAt.apply(null, arguments); },

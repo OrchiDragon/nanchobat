@@ -10962,6 +10962,7 @@ function unlockTile(rec){
 /* ---------------- animal interaction ---------------- */
 function feedAnimal(a){
   if(!__nlRemote && window.__nanchoLive) window.__nanchoLive.pet(a, "feed");
+  catHeed(a, 4.5);
   try{ people[currentAvatar].userData.cheer = 1.6; }catch(e){}
   const need = a.def.likes;
   // a home-cooked dish that this animal likes counts for much more than plain berries or fish
@@ -14573,9 +14574,14 @@ function hsTap(rec){
 
 /* ---- v49 업데이트 소식: after a new version lands, the game shows what changed once on each device.
    Pressing 확인 keeps it from coming back for that version; the notebook can show it again. ---- */
-const GAME_VERSION = "v82"; window.__nlGameVer = GAME_VERSION;   // 웹판: 버전을 바깥 코드에도 알려요
+const GAME_VERSION = "v83"; window.__nlGameVer = GAME_VERSION;   // 웹판: 버전을 바깥 코드에도 알려요
 const NOTES_KEY = "nancho-notes-seen";
 const UPDATE_NOTES = [
+  { v:"v83", date:"12월 30일", items:[
+    "🐈 고양이에게 다가가면 하던 산책을 멈추고 나를 바라보며 기다려 줘요",
+    "🤲 쓰다듬거나 먹이를 주고 깃털로 놀아 줄 때 등을 돌리고 가 버리지 않아요. 잠시 곁에 있다가 다시 산책을 가요",
+    "🌸 난초 폰과 미르 폰, 누가 다가가도 똑같이 기다려 줘요",
+  ]},
   { v:"v82", date:"12월 29일", items:[
     "🐈 고양이들이 이제 갈 곳이 있어요. 먹보는 밭과 모닥불, 잠꾸러기는 집 앞, 장난꾸러기는 물가와 다른 고양이에게, 겁쟁이는 덤불과 제 집으로 가서 쉬어요",
     "💗 친구가 된 고양이가 가끔 먼저 인사하러 와요. 고양이끼리도 만나면 인사해요",
@@ -15017,6 +15023,7 @@ function stepTapMark(dt){
 // one frame of walking along the route; the body leads and the feet follow it round corners
 function stepWalk(dt){
   const S = playerState, G = S.goal;
+  if(G && G.animal && Math.hypot(G.animal.pos.x - S.pos.x, G.animal.pos.z - S.pos.z) < INTERACT_DIST + 1.2) catHeed(G.animal, 0.8);   // it has seen you coming
   // an animal that wandered off: bend the walk toward where it is now
   if(G && G.animal && (S.chaseT = (S.chaseT || 0) - dt) <= 0){
     S.chaseT = 0.45;
@@ -15067,7 +15074,8 @@ function finishArrival(){
   if(!pendingAction) return;
   const { action, targetGx, targetGy } = pendingAction;
   pendingAction = null;
-  const d = interactDist(targetGx, targetGy);
+  const an = /^(feed|look):/.test(action || "") ? animals.find(x=> x.id === action.slice(5)) : null;   // an animal is where it stands now, not where it was tapped
+  const d = an ? Math.hypot(playerState.pos.x - an.pos.x, playerState.pos.z - an.pos.z) : interactDist(targetGx, targetGy);
   if(d > INTERACT_DIST + 0.2) return; // got blocked or target moved away
   const rec = tiles[targetGy] && tiles[targetGy][targetGx];
   if(action === "chop" && rec && rec.type==="forest") chopTree(rec);
@@ -19428,8 +19436,29 @@ function stepStroll(a, dt){
   S.still = a.vel < 0.05 ? (S.still || 0) + dt : 0; if(S.still > 2.2){ endStroll(a, false); return; }
   const c = worldToTile(a.pos.x, a.pos.z); a.gx = clamp(c.gx, 0, GRID-1); a.gy = clamp(c.gy, 0, GRID-1);
 }
+/* ---- v83: a cat that is being visited waits for you ----
+   Since v82 the cats have places to go, and they kept going even while being petted or fed. Now an animal someone walks up to,
+   pets, feeds or plays with stops, turns to that person and stays a moment, then goes on with its day.
+   Only its attention changes: how fast it grows fond of anyone is as before. by = "p" when it is the other person. */
+function catHeed(a, sec, by){
+  if(!a || !a.pos || roomOpen && by !== "p") return;
+  if(!(a.heedT > 0)){ const w = worldToTile(a.pos.x, a.pos.z); a.gx = clamp(w.gx, 0, GRID-1); a.gy = clamp(w.gy, 0, GRID-1); }
+  if(window.__nanchoLive && window.__nanchoLive.heed) window.__nanchoLive.heed(a, sec, by);   // 웹판: 난초가 다가가도 미르 쪽 고양이가 기다려 줘요
+  a.heedT = Math.max(a.heedT || 0, sec); a.heedBy = by || "";
+}
+function stepHeed(a, dt){
+  const who = a.heedBy === "p" ? companion.position : playerState.pos, dx = who.x - a.pos.x, dz = who.z - a.pos.z;
+  a.stroll = null; a.warmPath = null; a.warmEnd = null; a.via = null;
+  a.target.set(a.pos.x, 0, a.pos.z); a.vel *= Math.exp(-dt * 9);
+  a.nextMove = Math.max(a.nextMove || 0, rand(2.5, 5));
+  if(Math.hypot(dx, dz) > 3.6){ a.heedT = 0; return; }   // they walked away
+  a.faceAt = { x:who.x, z:who.z, t:0.3 };
+  const e = headingFor(dx, dz) - a.mesh.rotation.y;
+  if(Math.abs(Math.atan2(Math.sin(e), Math.cos(e))) > 0.5) a.idle = Math.min(a.idle, 1.2);   // on its feet while it turns round
+}
 function stepAnimals(dt){
   let followIdx = 0;
+  if(journalOpen && journalTab === "pet" && journalPet && Math.hypot(playerState.pos.x - journalPet.pos.x, playerState.pos.z - journalPet.pos.z) < INTERACT_DIST + 0.4) catHeed(journalPet, 0.8);
   stepHousewarming(dt);
   animals.forEach(a=>{
     const gait = GAITS[a.def.key] || GAITS.cat;
@@ -19437,6 +19466,7 @@ function stepAnimals(dt){
     let maxV = gait.v;
     const hwg = hwGuest(a);
     a.perchGoal = 0; let roam = false;
+    if(a.heedT > 0) a.heedT -= dt;
     if(a.onsenJob && rainOn && !isSnowy()) a.onsenJob = null;   // real rain: off to shelter after all
     const shelter = !hwg && !a.onsenJob && !(danceOn && a.danceSpot) && (a.def.key === "cat" && (rainOn || (exReady && a.prof && a.prof.bond >= 70 && exIsNight()))) ? shelterSpotFor(a) : null;
     if(hwg){
@@ -19446,6 +19476,8 @@ function stepAnimals(dt){
       steerDancer(a, dt); maxV = gait.fv * 1.15;
     } else if(a.onsenJob){
       steerOnsenCat(a, a.onsenJob, dt); maxV = a.onsenJob && a.onsenJob.arrived ? gait.v * 0.6 : gait.fv;
+    } else if(a.heedT > 0 && !a.parkJob){
+      stepHeed(a, dt);
     } else if(shelter){
       // rain: cats hurry under the nearest eave (or a tree) and sit there together
       if(!a.target) a.target = new THREE.Vector3();
@@ -20533,6 +20565,7 @@ function exAfterFeed(a, dish){
 }
 function petAnimal(a){
   if(!__nlRemote && window.__nanchoLive) window.__nanchoLive.pet(a, "pet");
+  catHeed(a, 4);
   const nowMs = Date.now();
   const last = a.prof ? a.prof.petAt : (a.petAt || 0);
   if(nowMs - last < 40000){
@@ -22381,6 +22414,7 @@ function playFeather(a){
   if(nowMs - last < FEATHER_MS){ toast(`🪶 ${petName(a)}${josaIGa(petName(a))} 숨을 고르고 있어요. 조금 있다가 또 놀아요`); return; }
   if(a.prof) a.prof.playAt = nowMs; else a.playAt = nowMs;
   closeJournal();
+  catHeed(a, 6.5);
   a.playT = 5.5; a.idle = 0; a.vel = 0; a.target.copy(a.pos); a.nextMove = 6; a.happyT = 5.5;
   playerMotion("reach", a.pos); sfx("meow");
   toast(`🪶 깃털을 흔들자 ${petName(a)}${josaIGa(petName(a))} 폴짝폴짝 뛰어올라요!`);
@@ -24252,6 +24286,7 @@ window.__nanchoGame = {
   soakHides(){ return typeof soakHidesPartner === "function" && soakHidesPartner(); },
   get swimming(){ return playerSwimming(); }, get STRIDE(){ return STRIDE; },
   get names(){ return PERSON_NAMES; }, get animals(){ return animals; }, get camera(){ return camera; }, get canvas(){ return renderer.domElement; },
+  catHeed(a, sec, by){ return catHeed(a, sec, by); },
   poseAnimal(){ return poseAnimal.apply(null, arguments); }, worldToTile(){ return worldToTile.apply(null, arguments); },
   poseHuman(){ return poseHuman.apply(null, arguments); }, poseSwim(){ return poseSwim.apply(null, arguments); },
   swimY(){ return swimY.apply(null, arguments); }, inWaterAt(){ return inWaterAt.apply(null, arguments); },
