@@ -10,7 +10,7 @@
  */
 (function(){
   "use strict";
-  var live = { drive: function(){ return false; }, act: function(){}, saved: function(){}, drivePet: function(){ return false; }, pet: function(){}, heed: function(){}, star: function(){} };
+  var live = { drive: function(){ return false; }, act: function(){}, saved: function(){}, drivePet: function(){ return false; }, pet: function(){}, heed: function(){}, come: function(){}, star: function(){} };
   window.__nanchoLive = live;
 
   var cfg = window.NANCHO_CONFIG || {};
@@ -57,6 +57,7 @@
     }
     if(m.k === "cp") return gotPet(m);
     if(m.k === "ch") return gotHeed(m);
+    if(m.k === "cg") return gotCome(m);
     if(m.k === "s"){
       clearTimeout(syncT);
       syncT = setTimeout(function(){ try{ G.sync(); }catch(e){} }, 900);
@@ -213,7 +214,7 @@
     m.c.forEach(function(c){
       if(!c || typeof c.n !== "string") return;
       var s = catStates[c.n] || (catStates[c.n] = {});
-      s.x = +c.x; s.z = +c.z; s.r = +c.r; s.v = +c.v || 0; s.i = !!c.i; s.h = !!c.h; s.p = !!c.p; s.o = c.o | 0; s.at = t;
+      s.x = +c.x; s.z = +c.z; s.r = +c.r; s.v = +c.v || 0; s.i = !!c.i; s.h = !!c.h; s.p = !!c.p; s.o = c.o | 0; s.g = CARRY.indexOf(c.g) >= 0 ? c.g : ""; s.at = t;
     });
     // 바뀌지 않은 고양이는 보내지 않으니, 받은 지 오래되지 않았다면 그대로 살아 있는 것으로 봐요
     if(m.full) Object.keys(catStates).forEach(function(n){ catStates[n].seen = t; });
@@ -238,6 +239,24 @@
     heedAt = t; heedN = a.def.name;
     send({ k: "ch", n: a.def.name, s: Math.max(1.6, sec) });
   };
+  // v84: 단짝 고양이가 난초에게 선물을 물고 갈 때, 고양이를 움직이는 미르 쪽에서 난초 곁까지 걸어가게 해요. 선물 자체는 난초 폰이 받아요
+  var CARRY = ["wood", "stone", "food", "fish", "seed"], comeAt = 0, comeN = "", comeEnd = {};
+  function gotCome(m){
+    if(!catHost()) return;
+    var s = Math.max(0, Math.min(4, +m.s || 0)), g = CARRY.indexOf(m.g) >= 0 ? m.g : "";
+    catList().forEach(function(a){
+      if(a.def.name !== m.n || (a.come && a.come.by !== "p" && a.come.t > 0)) return;   // 이미 미르에게 선물을 물고 가는 중이면 그대로
+      if(!s || !g){ if(a.come){ a.come = null; a.carry = ""; a.stroll = null; try{ G.catHeed(a, 4.5, "p"); }catch(e){} } return; }
+      if(!a.come) a.come = { by: "p", t: s }; else a.come.t = s;
+      a.carry = g;
+    });
+  }
+  live.come = function(a, g, sec){
+    if(!ready || !a || !a.def || a.def.key !== "cat" || !catFollower()) return;
+    var t = now(); if(sec && comeN === a.def.name && t - comeAt < 800) return;
+    comeAt = t; comeN = sec ? a.def.name : ""; if(!sec) comeEnd[a.def.name] = t;
+    send({ k: "cg", n: a.def.name, g: g || "", s: sec || 0 });
+  };
   live.pet = function(a, how){
     if(!ready || !a || !a.def || a.def.key !== "cat") return;
     if(catFollower()) send({ k: "cp", n: a.def.name, t: how === "feed" ? "feed" : "pet" });
@@ -249,10 +268,10 @@
     catList().forEach(function(a){
       var c = { n: a.def.name, x: +a.pos.x.toFixed(2), z: +a.pos.z.toFixed(2), r: +a.mesh.rotation.y.toFixed(2),
         v: +((a.vel || 0).toFixed(2)), i: (a.idle || 0) > 2.5 ? 1 : 0, h: (a.happyT || 0) > 0.2 ? 1 : 0, p: (a._hop || 0) > 0.5 ? 1 : 0,
-        o: a.onsenJob && a.onsenJob.arrived ? (a.onsenJob.perch ? 2 : 1) : 0 };   // v59: 온천에 자리 잡은 고양이 (2 = 평상 위)
+        o: a.onsenJob && a.onsenJob.arrived ? (a.onsenJob.perch ? 2 : 1) : 0, g: a.carry || "" };   // v59: 온천에 자리 잡은 고양이 (2 = 평상 위)
       var o = catSent[c.n];
       if(full || !o || Math.abs(o.x - c.x) > 0.04 || Math.abs(o.z - c.z) > 0.04 || Math.abs(o.r - c.r) > 0.15 ||
-         o.i !== c.i || o.h !== c.h || o.p !== c.p || o.o !== c.o || (o.v > 0.05) !== (c.v > 0.05)){
+         o.i !== c.i || o.h !== c.h || o.p !== c.p || o.o !== c.o || o.g !== c.g || (o.v > 0.05) !== (c.v > 0.05)){
         list.push(c); catSent[c.n] = c;
       }
     });
@@ -278,6 +297,7 @@
     if(s.h) a.happyT = Math.max(a.happyT || 0, 0.4);
     if(s.p) a._hop = Math.max(a._hop || 0, 0.7);
     // v59: 미르 쪽에서 온천에 자리 잡은 고양이는 난초 쪽에서도 졸고·기지개·꾹꾹이를 해요 (몸짓은 각 화면이 골라요)
+    if(!(a.come && a.come.by === "") && now() - (comeEnd[a.def.name] || 0) > 1500) a.carry = s.g || "";   // v84: 미르에게 선물을 물고 가는 모습도 같이 보여요
     if(s.o){ if(!a.onsenJob || !a.onsenJob.__nl){ var fw = { x: a.pos.x + Math.cos(s.r) * 2, z: a.pos.z - Math.sin(s.r) * 2 };
         a.onsenJob = { __nl: true, x: a.pos.x, z: a.pos.z, perch: s.o === 2, gx: a.gx, gy: a.gy, fx: fw, until: now() + 15000, arrived: true }; }
       else { a.onsenJob.until = now() + 15000; a.onsenJob.x = a.pos.x; a.onsenJob.z = a.pos.z; } }

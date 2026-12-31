@@ -14549,9 +14549,14 @@ function hsTap(rec){
 
 /* ---- v49 업데이트 소식: after a new version lands, the game shows what changed once on each device.
    Pressing 확인 keeps it from coming back for that version; the notebook can show it again. ---- */
-const GAME_VERSION = "v83";
+const GAME_VERSION = "v84";
 const NOTES_KEY = "nancho-notes-seen";
 const UPDATE_NOTES = [
+  { v:"v84", date:"12월 31일", items:[
+    "🎁 단짝 고양이가 선물을 입에 물고 내 곁까지 걸어와요. 발치에 내려놓고 나를 올려다봐요",
+    "🌿 나뭇가지, 조약돌, 산딸기, 작은 물고기, 씨앗 봉투. 무엇을 물고 오는지 다가오면서 보여요",
+    "🌸 난초 곁으로 가는 고양이는 미르 화면에서도 똑같이 선물을 물고 걸어가요",
+  ]},
   { v:"v83", date:"12월 30일", items:[
     "🐈 고양이에게 다가가면 하던 산책을 멈추고 나를 바라보며 기다려 줘요",
     "🤲 쓰다듬거나 먹이를 주고 깃털로 놀아 줄 때 등을 돌리고 가 버리지 않아요. 잠시 곁에 있다가 다시 산책을 가요",
@@ -19429,6 +19434,109 @@ function stepHeed(a, dt){
   const e = headingFor(dx, dz) - a.mesh.rotation.y;
   if(Math.abs(Math.atan2(Math.sin(e), Math.cos(e))) > 0.5) a.idle = Math.min(a.idle, 1.2);   // on its feet while it turns round
 }
+/* ---- v84: a gift is carried over, not sent ----
+   Close friends always brought little gifts, but the gift used to land in the bag while the cat was off at the far end of
+   the village. Now the cat takes it in its mouth, trots over to the person, lays it at their feet and looks up.
+   How often gifts come and what they are is as before. a.come = { by, t }: walk to that person while t lasts
+   (by "p" = the other person, asked for by their phone); a.carry = what is in its mouth. */
+const GIFT_NEAR = 1.15;
+function comeRoute(a, P){
+  const R = planWalk(a.pos, { x:P.x, z:P.z, near:0.95, ok:(x, z)=>{ const d = Math.hypot(x - P.x, z - P.z); return d <= 0.95 && d >= 0.6; } }, 0.18, true);
+  return R && !R.short && R.pts.length ? R.pts.map(p=> ({ x:p.fx, z:p.fz })) : null;
+}
+// true while it is still on its way; close by, it stops and looks up at them
+function stepCome(a, dt){
+  const C = a.come, P = C.by === "p" ? companion.position : playerState.pos, d = Math.hypot(P.x - a.pos.x, P.z - a.pos.z);
+  a.warmPath = null; a.warmEnd = null; a.via = null;
+  if(d < GIFT_NEAR - (C.near ? -0.35 : 0.1)){ C.near = true; a.stroll = null; catHeed(a, 1, C.by); return false; }
+  C.near = false; a.heedT = 0; C.re = (C.re || 0) - dt;
+  if(C.re <= 0 && (!a.stroll || !C.goal || Math.hypot(P.x - C.goal.x, P.z - C.goal.z) > 0.6)){
+    C.re = 0.7; const pts = comeRoute(a, P); C.goal = { x:P.x, z:P.z };
+    a.stroll = pts ? { pts, s:{ k:"gift", x:P.x, z:P.z }, t:30, look:0 } : null;
+  }
+  if(a.stroll) stepStroll(a, dt); else a.target.set(a.pos.x, 0, a.pos.z);
+  return true;
+}
+let gift = null;   // the one on its way to me: { a, it, t, set }
+function giftFree(a){
+  return a.befriended && a.prof && a.prof.bond >= 40 && a.mesh && a.mesh.visible !== false && !hwGuest(a) && !a.onsenJob && !a.parkJob && !a.farmJob
+    && !(danceOn && a.danceSpot) && !(a.come && a.come.by === "p");
+}
+// "no" = nobody close enough a friend, or nothing the bag has room for; "later" = a friend has something but cannot come just now
+function startGift(){
+  if(!animals.some(a=> a.befriended && a.prof && a.prof.bond >= 40)) return "no";
+  const P = playerState.pos, far = a=> Math.hypot(a.pos.x - P.x, a.pos.z - P.z);
+  const pals = animals.filter(a=> giftFree(a) && far(a) < 36).map(a=> [a, far(a) + Math.random() * 14]).sort((x, y)=> x[1] - y[1]).slice(0, 3);
+  const hit = pals.find(([a])=> far(a) < GIFT_NEAR || comeRoute(a, P)); if(!hit) return "later";
+  const a = hit[0], sc = a.prof.bond >= 55 && farmStarted && Math.random() < 0.3 ? seedPickFor() : null; let it = null;
+  if(sc) it = { k:"seed", sc, n: 1 + (Math.random() < 0.35 ? 1 : 0) };
+  else { const L = [["wood", 2, "나뭇가지"], ["stone", 2, "반짝이는 조약돌"], ["food", 2, "산딸기"], ["fish", 1, "작은 물고기"]].filter(x=> !bagFull(x[0]));   // a full bag gets no gift, and no notice about it
+    if(!L.length) return "no"; const g = pick(L); it = { k:g[0], n:g[1], name:g[2] }; }
+  gift = { a, it, t:0, set:0 }; a.stroll = null; a.come = { by:"", t:1.5 }; a.carry = it.k;
+  return "go";
+}
+function dropGift(){ if(!gift) return; const a = gift.a; gift = null; if(!a.come || a.come.by !== "p"){ a.come = null; a.carry = ""; a.stroll = null; }
+  if(window.__nanchoLive && window.__nanchoLive.come) window.__nanchoLive.come(a, "", 0); }
+function stepGift(dt){
+  if(!gift) return;
+  const { a, it } = gift; if(!roomOpen) gift.t += dt;
+  if(animals.indexOf(a) < 0 || !giftFree(a) || gift.t > 40){ dropGift(); exGiftT = Math.min(exGiftT, rand(8, 14)); return; }   // called away or cannot get through: another try soon
+  if(!a.come) a.come = { by:"", t:0 };
+  a.come.t = 1.5; a.carry = it.k;
+  if(roomOpen) return;   // it waits outside until they come out
+  if(window.__nanchoLive && window.__nanchoLive.come) window.__nanchoLive.come(a, it.k, 2.5);
+  const d = Math.hypot(a.pos.x - playerState.pos.x, a.pos.z - playerState.pos.z), e = headingFor(playerState.pos.x - a.pos.x, playerState.pos.z - a.pos.z) - a.mesh.rotation.y;
+  gift.set = d < GIFT_NEAR + 0.3 ? gift.set + dt : 0;
+  if(gift.set < 0.5 || (gift.set < 1.6 && Math.abs(Math.atan2(Math.sin(e), Math.cos(e))) > 0.5)) return;   // it turns to them first
+  dropGift(); catHeed(a, 4.5); a.happyT = 1.6;
+  if(it.k === "seed"){
+    giveSeed(it.sc.k, it.n); spawnFloatText(a.pos, "🌱", "#e6f6c8");
+    toast(`🎁 ${petName(a)}${josaIGa(petName(a))} ${it.sc.name} 씨앗 ${it.n}개를 물고 와서 발치에 내려놓았어요`);
+    sfx("get"); save();
+  } else {
+    exCounting = false; const got = gainRes(it.k, it.n, true); exCounting = true;
+    if(got > 0){
+      spawnFloatText(a.pos, "🎁", "#fff2c2");
+      toast(`🎁 ${petName(a)}${josaIGa(petName(a))} ${it.name}${josaEulReul(it.name)} 물고 와서 발치에 내려놓았어요`);
+      sfx("get"); updateResBar(); save();
+    }
+  }
+}
+// the little thing itself: in the mouth on the way, on the ground for a moment after
+const carryBits = [];
+function makeCarry(k){
+  const g = new THREE.Group(), m = (geo, c, x, y, z)=>{ const o = new THREE.Mesh(geo, toonMat({ color:c })); o.position.set(x || 0, y || 0, z || 0); g.add(o); return o; };
+  if(k === "wood"){ m(new THREE.CylinderGeometry(0.017, 0.023, 0.36, 6), 0x8a5a34).rotation.x = Math.PI / 2; const t = m(new THREE.CylinderGeometry(0.009, 0.013, 0.12, 5), 0x8a5a34, 0, 0.045, 0.08); t.rotation.x = 0.7; m(new THREE.SphereGeometry(0.032, 8, 6), 0x7fae5a, 0, 0.09, 0.12).scale.set(0.5, 0.7, 1.2); }
+  else if(k === "stone"){ m(new THREE.SphereGeometry(0.06, 10, 8), 0x5f7f9a).scale.set(1, 0.75, 1.2); m(new THREE.SphereGeometry(0.018, 6, 5), 0xb8d4e6, 0.03, 0.035, 0.025); }
+  else if(k === "food"){ [[0, 0, -0.045], [0.02, -0.01, 0.045], [-0.01, -0.05, 0]].forEach(([x, y, z])=> m(new THREE.SphereGeometry(0.042, 10, 8), 0xd6455a, x, y, z)); m(new THREE.SphereGeometry(0.04, 8, 6), 0x6fa24f, 0, 0.04, 0).scale.set(0.9, 0.3, 1.5); }
+  else if(k === "fish"){ m(new THREE.SphereGeometry(0.06, 10, 8), 0x4f7ba6).scale.set(0.5, 0.75, 1.9); const t = m(new THREE.ConeGeometry(0.055, 0.08, 4), 0x3f6690, 0, 0, 0.14); t.rotation.x = -Math.PI / 2; t.scale.x = 0.35; }
+  else { m(new THREE.BoxGeometry(0.03, 0.1, 0.13), 0xa87f4e); m(new THREE.BoxGeometry(0.036, 0.026, 0.136), 0x7d5a34, 0, 0.05, 0); m(new THREE.SphereGeometry(0.03, 8, 6), 0x4f8a3c, 0, -0.008, 0).scale.set(0.75, 1.1, 0.8); }
+  g.userData.k = k; return g;
+}
+const _cryV = new THREE.Vector3();
+function stepCarry(dt){
+  animals.forEach(a=>{
+    if(!a.carry || a.carryBit && a.carryBit.o.userData.k === a.carry) return;
+    if(a.carryBit) a.carryBit.down = Math.max(a.carryBit.down, 0.01);
+    const b = { a, o:makeCarry(a.carry), down:0 }; a.carryBit = b; scene.add(b.o); carryBits.push(b);
+  });
+  for(let i = carryBits.length - 1; i >= 0; i--){
+    const b = carryBits[i], a = b.a, o = b.o, ry = a.mesh.rotation.y, gone = animals.indexOf(a) < 0 || !a.mesh.visible;
+    if(!b.down && !gone && a.carry === o.userData.k){
+      const ud = a.mesh.userData;
+      if(ud.mouthB === undefined || ud.mouthM !== a.mesh.children.length){ ud.mouthM = a.mesh.children.length; ud.mouthB = null; a.mesh.traverse(q=>{ if(!ud.mouthB && q.isBone && q.name === "head") ud.mouthB = q; }); if(!ud.mouthB) ud.mouthB = ud.head || null; }
+      if(ud.mouthB){ ud.mouthB.updateWorldMatrix(true, false); _cryV.setFromMatrixPosition(ud.mouthB.matrixWorld); } else _cryV.set(a.pos.x, a.mesh.position.y + 0.3, a.pos.z);
+      o.position.set(_cryV.x + Math.cos(ry) * CARRY_AT[0], _cryV.y + CARRY_AT[1], _cryV.z - Math.sin(ry) * CARRY_AT[0]); o.rotation.y = ry;
+      continue;
+    }
+    if(!b.down){ b.y0 = o.position.y; b.x0 = o.position.x + Math.cos(ry) * 0.12; b.z0 = o.position.z - Math.sin(ry) * 0.12; if(a.carryBit === b) a.carryBit = null; }
+    b.down += dt;   // laid on the ground, it stays a moment, then it is picked up
+    const gy = groundH(o.position.x, o.position.z) + 0.05;
+    o.position.y = lerp(b.y0 === undefined ? gy : b.y0, gy, Math.min(1, b.down / 0.25)); if(b.x0 !== undefined){ const q = 1 - Math.exp(-dt * 9); o.position.x += (b.x0 - o.position.x) * q; o.position.z += (b.z0 - o.position.z) * q; } o.scale.setScalar(clamp((2.4 - b.down) / 0.4, 0.001, 1));
+    if(b.down > 2.4 || gone){ scene.remove(o); o.traverse(q=>{ if(q.geometry) q.geometry.dispose(); }); if(a.carryBit === b) a.carryBit = null; carryBits.splice(i, 1); }
+  }
+}
+const CARRY_AT = [0.125, -0.045];
 function stepAnimals(dt){
   let followIdx = 0;
   if(journalOpen && journalTab === "pet" && journalPet && Math.hypot(playerState.pos.x - journalPet.pos.x, playerState.pos.z - journalPet.pos.z) < INTERACT_DIST + 0.4) catHeed(journalPet, 0.8);
@@ -19439,6 +19547,7 @@ function stepAnimals(dt){
     const hwg = hwGuest(a);
     a.perchGoal = 0; let roam = false;
     if(a.heedT > 0) a.heedT -= dt;
+    if(a.come && (a.come.t -= dt) <= 0){ a.come = null; a.carry = ""; a.stroll = null; }
     if(a.onsenJob && rainOn && !isSnowy()) a.onsenJob = null;   // real rain: off to shelter after all
     const shelter = !hwg && !a.onsenJob && !(danceOn && a.danceSpot) && (a.def.key === "cat" && (rainOn || (exReady && a.prof && a.prof.bond >= 70 && exIsNight()))) ? shelterSpotFor(a) : null;
     if(hwg){
@@ -19448,6 +19557,8 @@ function stepAnimals(dt){
       steerDancer(a, dt); maxV = gait.fv * 1.15;
     } else if(a.onsenJob){
       steerOnsenCat(a, a.onsenJob, dt); maxV = a.onsenJob && a.onsenJob.arrived ? gait.v * 0.6 : gait.fv;
+    } else if(a.come && a.come.t > 0 && !a.parkJob && stepCome(a, dt)){
+      roam = true; maxV = gait.fv * 0.85;   // v84: trotting over with something in its mouth
     } else if(a.heedT > 0 && !a.parkJob){
       stepHeed(a, dt);
     } else if(shelter){
@@ -21327,28 +21438,10 @@ function stepExtras(dt){
   // best friends bring little gifts now and then
   exGiftT -= dt;
   if(exGiftT <= 0){
-    exGiftT = rand(70, 130);
-    const pals = animals.filter(a=> a.befriended && a.prof && a.prof.bond >= 40 && !roomOpen);
-    if(pals.length){
-      const a = pick(pals);
-      const gifts = [["wood", 2, "나뭇가지"], ["stone", 2, "반짝이는 조약돌"], ["food", 2, "산딸기"], ["fish", 1, "작은 물고기"]];
-      const sc = a.prof.bond >= 55 && farmStarted && Math.random() < 0.3 ? seedPickFor() : null;
-      if(sc){
-        const n = 1 + (Math.random() < 0.35 ? 1 : 0); giveSeed(sc.k, n);
-        spawnFloatText(a.pos, "🌱", "#e6f6c8");
-        toast(`🎁 ${petName(a)}${josaIGa(petName(a))} 풀숲에서 ${sc.name} 씨앗 ${n}개를 물어 왔어요`);
-        sfx("get"); save();
-      } else {
-      const g = pick(gifts.filter(x=> !bagFull(x[0])));   // a full bag gets no gift, and no notice about it
-      if(g){ exCounting = false; const got = gainRes(g[0], g[1]); exCounting = true;
-      if(got > 0){
-        spawnFloatText(a.pos, "🎁", "#fff2c2");
-        toast(`🎁 ${petName(a)}${josaIGa(petName(a))} ${g[2]}${josaEulReul(g[2])} 물어 왔어요`);
-        sfx("get"); updateResBar(); save();
-      } }
-      }
-    }
+    // v84: it comes over with the gift in its mouth. In a room, or with one already on its way, wait for the next time
+    exGiftT = !roomOpen && !gift && startGift() === "later" ? rand(8, 14) : rand(70, 130);
   }
+  stepGift(dt); stepCarry(dt);
 
   // together: standing side by side under the meteor shower or the fireworks (once each night)
   if(!nightEvent) togetherFor = null;
