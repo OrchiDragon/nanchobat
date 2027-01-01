@@ -1,0 +1,9 @@
+const T=require('./two.js'),W=require('./town.js');(async()=>{const d=process.argv[2],only=process.argv[3]?process.argv[3].split(',').map(Number):[1,2,3,4,5,6,7];const t=await T.open([d,d]);const p=t.mir;p.on('console',m=>{if(/error|shader/i.test(m.text()))console.log('C',m.text().slice(0,300))});await p.setViewportSize({width:900,height:640});await p.goto('http://game.test/');await p.ready();
+await p.ev(W.town);await p.ev('clockOff=((0.5-dayTime)%1+1)%1;1');await p.evaluate(()=>{document.querySelectorAll('#upnotes').forEach(e=>e.remove());});
+for(const l of only){ await p.ev(`(()=>{const C=Math.floor(GRID/2);if(roomOpen)closeRoom();houses.slice().forEach(h=>houseTilesOf(h).forEach(([x,y])=>createTile(x,y,'grass')));houses.length=0;const f=HOUSE_FP[${l}];for(let y=C-7;y<C+5;y++)for(let x=C-6;x<C+6;x++)createTile(x,y,'grass');const ox=C-Math.floor(f[0]/2),oy=C-f[1]+1;const h={id:'hh${l}',gx:ox,gy:oy,lvl:${l},fp:{ox,oy,w:f[0],d:f[1]}};houses.push(h);createTile(ox,oy,'house');for(let j=0;j<f[1];j++)for(let i=0;i<f[0];i++)if(i||j){createTile(ox+i,oy+j,'housepart');tileAt(ox+i,oy+j).owner=h.id}
+ try{settleTerrain()}catch(e){} animals.forEach(a=>{a.mesh.visible=false;a.pos.set(900,0,900)});const w=tileToWorld(C,C+2);playerState.pos.set(w.x-1,0,w.z);playerState.target=null;companionState.pos.set(w.x+.4,0,w.z);camYaw=.45;return 1})()`);
+ if(l==only[0]) await p.ev('zoomBy(1.2)'); await p.waitForTimeout(2600);await p.evaluate(()=>document.body.classList.add('shot'));await p.screenshot({path:`hs_${l}o.png`});
+ await p.ev(`(()=>{openRoom(houses[0].gx,houses[0].gy);return 1})()`);await p.waitForTimeout(3500);await p.ev('document.getElementById("room").classList.remove("show");fitRoomCam();1');await p.waitForTimeout(700);await p.screenshot({path:`hs_${l}i.png`});
+ if(l==7){await p.ev('roomStorey=1;rebuildRoom();1');await p.waitForTimeout(2500);await p.screenshot({path:`hs_${l}u.png`});}
+}
+console.log(p.errs);await t.b.close()})()
