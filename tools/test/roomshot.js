@@ -1,0 +1,19 @@
+// photos of cats at home: [dir] [out prefix]; plus the tent, the upper floor and a widened house
+const T=require('./two.js'),W=require('./town.js');const dir=process.argv[2],out=process.argv[3];
+(async()=>{const t=await T.open([dir,dir]);const p=t.mir;p.on('console',m=>{if(/error|shader/i.test(m.text()))console.log('C',m.text().slice(0,200))});await p.setViewportSize({width:900,height:640});await p.goto('http://game.test/');await p.ready();await p.ev(W.town);await p.ev('localStorage.setItem(NOTES_KEY,GAME_VERSION);ex.ghBox=1;notesEl&&(notesEl.style.display="none");1');await p.ev('clockOff=((0.5-dayTime)%1+1)%1;1');
+await p.waitForFunction(()=>window.__ev('CAT_MODEL.state')==='ready',null,{timeout:60000});
+await p.ev(`(()=>{const C=Math.floor(GRID/2);rainOn=false;ANIMAL_DEFS.filter(d=>d.key==='cat').slice(0,3).forEach(d=>{if(!animals.some(a=>a.def.name===d.name))spawnAnimal(d,C,C)});const P=['playful','sleepy','foodie'];animals.filter(a=>a.def.key==='cat').forEach((a,i)=>{attachProfile(a);a.befriended=true;a.friendship=100;a.prof.bf=true;a.prof.bond=50;a.prof.pers=P[i%3]});
+ const h=houses.find(h=>h.lvl===3);openRoom(h.gx,h.gy);const B=roomB(),r=curRoom();r.items=[];const put=(k,x,z,q)=>{const f=FURN[k],w=q%2?f.d:f.w,d=q%2?f.w:f.d;if(cellsFree(x,z,w,d,f.flat,-1))r.items.push({k,x,z,r:q||0})};
+ put('catbed',B.x0+1,B.z1-4,0);put('catbed',B.x1-4,B.z0+2,0);put('cattower',B.x1-5,B.z1-5,0);put('rug',B.x0+8,B.z0+5,0);put('sofa',B.x0+8,B.z0+1,0);put('stove',B.x0+1,B.z0,0);put('shelf',B.x0+4,B.z0,0);put('bed',B.x1-9,B.z0,0);put('tank',B.x0+16,B.z0+9,0);rebuildRoom();closeJournal();return 1})()`);
+await p.waitForTimeout(1500);await p.ev('document.getElementById("room").classList.remove("show");roomZoomBy(1.35);1');
+const pass=n=>p.ev(`(()=>{for(let k=0;k<${n};k++)stepRoom(1/30);return 1})()`);
+const snap=async n=>{await p.waitForTimeout(700);await p.screenshot({path:`${out}_${n}.png`})};
+await pass(300);await snap('a');await pass(900);await snap('b');await pass(900);await snap('c');
+await p.ev('useFurniture(0);1');await pass(45);await snap('call');await pass(200);
+await p.ev(`(()=>{roomCats.forEach(c=>c.a.prof.petAt=0);const c=roomCats[0],o=raycaster.intersectObjects;let f=true;raycaster.intersectObjects=()=>f?(f=false,[{object:c.m}]):[];handleRoomTap({clientX:9,clientY:9});raycaster.intersectObjects=o;for(let k=0;k<400&&!c.a.prof.petAt;k++)stepRoom(1/30);for(let k=0;k<16;k++)stepRoom(1/30);return 1})()`);await p.screenshot({path:`${out}_pet.png`});
+const st=()=>p.ev('JSON.stringify(roomCats.map(c=>[c.a.def.name,roomCellOf(c.m.position),+c.m.position.y.toFixed(2)]))');
+console.log('층',await p.ev(`(()=>{const h=houses[0];closeRoom();h.lvl=7;openRoom(h.gx,h.gy);return roomCats.length})()`));await pass(600);console.log(await st());
+await p.ev('roomStorey=1;rebuildRoom();1');await pass(600);console.log('위층',await st());await p.ev('roomStorey=0;rebuildRoom();1');await pass(600);console.log('아래층',await st());
+console.log('텐트',await p.ev(`(()=>{const h=houses[0];closeRoom();h.lvl=0;openRoom(h.gx,h.gy);curRoom().items=[{k:'catbed',x:roomB().x0+7,z:roomB().z0+7,r:0}];rebuildRoom();const c=roomCats[0];if(c){c.a.prof.petAt=0;visitRoomCat?visitRoomCat(c):0;const i=curRoom().items.findIndex(q=>q.k==='catbed');if(i>=0&&FURN_USE.catbed.call)useQuick(i,curRoom().items[i],FURN_USE.catbed);return !!c.a.prof.petAt}return 'none'})()`).catch(e=>e.message.slice(0,200)));await pass(200);
+console.log('넓히기',await p.ev(`(()=>{const h=houses[0];closeRoom();h.lvl=2;openRoom(h.gx,h.gy);for(let k=0;k<300;k++)stepRoom(1/30);fitRoomTo(curRoom(),3);h.lvl=3;rebuildRoom();for(let k=0;k<600;k++)stepRoom(1/30);return roomCats.every(c=>{const q=roomCellOf(c.m.position);return cellsFree(q[0],q[1],1,1,false,-1)||catbedAt(q[0],q[1])})})()`).catch(e=>e.message.slice(0,200)));
+console.log('오류',p.errs.slice(0,4));await t.b.close()})().catch(e=>{console.log('ERR',e.message.slice(0,900));process.exit(1)})

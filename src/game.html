@@ -14864,9 +14864,14 @@ function hsTap(rec){
 
 /* ---- v49 업데이트 소식: after a new version lands, the game shows what changed once on each device.
    Pressing 확인 keeps it from coming back for that version; the notebook can show it again. ---- */
-const GAME_VERSION = "v85";
+const GAME_VERSION = "v86";
 const NOTES_KEY = "nancho-notes-seen";
 const UPDATE_NOTES = [
+  { v:"v86", date:"1월 2일", items:[
+    "🏠 집에 놀러 온 고양이들이 이제 집 안을 돌아다녀요. 방석과 화덕 앞, 러그, 어항, 그리고 우리 곁에서 쉬어요",
+    "🐾 고양이를 부르면 가구를 돌아서 걸어와요. 가구를 옮겨도 고양이는 있던 자리에 그대로 있어요",
+    "🤲 집 안 고양이를 누르면 곁으로 걸어가서 몸을 숙이고 쓰다듬어요",
+  ]},
   { v:"v85", date:"2027년 1월 1일", items:[
     "🪟 온실과 비닐하우스 안으로 걸어 들어갈 수 있어요. 나란히 지으면 벽이 트여 긴 온실 한 동이 돼요",
     "🍌 온실 작물 열두 가지가 생겼어요. 오이, 고추, 가지, 참외, 바질, 포도, 무화과, 파프리카, 한라봉, 망고, 바나나, 파인애플. 씨앗 상자를 한 번 받아요",
@@ -17678,6 +17683,7 @@ let roomTab = "furn";
 let furnScroll = 0, catScroll = 0;
 const roomPeople = { a:null, b:null };
 const roomCats = [];
+var roomCatsIn = "", roomVisit = null;   // v86: which room the cats are in, and the cat someone is walking up to
 const steam = [];
 
 function houseAt(gx, gy){
@@ -17757,7 +17763,7 @@ function freeCellNear(mx, mz, avoid){
   const B = roomB();
   let best = null, bd = 1e9;
   for(let x=B.x0;x<B.x1;x++) for(let z=B.z0;z<B.z1;z++){
-    if(!cellsFree(x, z, 1, 1, false, -1) || (roomOcc && roomOcc[x*GN+z])) continue;
+    if(!cellsFree(x, z, 1, 1, false, -1) || (roomOcc && roomOcc[x*GN+z]) || roomCatIn(x, z)) continue;
     if(avoid && avoid.some(a=> Math.abs(a[0]-x) <= 1 && Math.abs(a[1]-z) <= 1)) continue;
     const c = cellCenter(x, z, 1, 1), dd = (c.x-mx)*(c.x-mx) + (c.z-mz)*(c.z-mz);
     if(dd < bd){ bd = dd; best = [x,z]; }
@@ -17826,7 +17832,9 @@ function roomWalkable(x, z){
 }
 function placeRoomFolks(){
   while(roomFolks.children.length) roomFolks.remove(roomFolks.children[0]);
-  roomCats.length = 0;
+  const here = roomHouseId + ":" + roomStorey, kept = {};
+  if(roomCatsIn === here && !inTent()) roomCats.forEach(c=>{ if(c.m.userData.gltf || CAT_MODEL.state !== "ready") kept[c.a.def.name] = c; });
+  roomCatsIn = here; roomCats.length = 0;
   ["a","b"].forEach(key=>{
     if(!roomPeople[key]) roomPeople[key] = makePersonFor(key);
     if(roomPeople[key].parent !== roomWrap[key]) roomWrap[key].add(roomPeople[key]);
@@ -17868,12 +17876,14 @@ function placeRoomFolks(){
   const beds = curRoom().items.filter(it=> it.k === "catbed" && itemShown(it));
   friends.forEach((a, i)=>{
     let pos;
+    // v86: a cat already in the room stays where it is when the furniture is touched
+    const was = kept[a.def.name];
+    if(was && i <= beds.length){ was.a = a; roomFolks.add(was.m); roomCats.push(was); settleRoomCat(was); return; }
     if(beds[i]){ const fp = footprint(beds[i]); pos = cellCenter(beds[i].x, beds[i].z, fp.w, fp.d); pos.y = 0.05; }
     else if(i === beds.length){
       const free = freeCellNear(-h * 0.45, h * 0.55);
       if(!free) return;
       pos = cellCenter(free[0], free[1], 1, 1);
-      roomOcc[free[0]*GN + free[1]] = 1;
     } else return;
     const m = makeAnimalMesh(a.def);
     m.position.copy(pos);
@@ -17881,9 +17891,9 @@ function placeRoomFolks(){
     m.rotation.y = Math.PI * 0.6;
     if(m.userData.gltf) catModelSit(m); else if(m.userData.inner) m.userData.inner.rotation.z = 0.32;
     roomFolks.add(m);
-    roomCats.push({ m, ph:rand(0,6), a });
+    roomCats.push({ m, ph:rand(0,6), a, path:[], v:0, wait:rand(2, 8) + i * 3 });
   });
-  const taken = [];
+  const taken = roomCats.map(c=> roomCellOf(c.m.position));
   [["a", 0.25, 0.5], ["b", 0.55, 0.25]].forEach(([key, fx, fz], i)=>{
     const W = roomWrap[key];
     W.scale.setScalar(ROOM_FOLK_SCALE);
@@ -17926,7 +17936,8 @@ function planRoomWalk(key, goalCell){
     for(let dx=-1; dx<=1; dx++) for(let dz=-1; dz<=1; dz++){
       if(!dx && !dz) continue;
       const nx = x + dx, nz = z + dz;
-      if(!roomWalkable(nx, nz) || near(nx, nz, oc)) continue;
+      if(!roomWalkable(nx, nz) || roomCatIn(nx, nz)) continue;
+      if(near(nx, nz, oc) && Math.max(Math.abs(nx - oc[0]), Math.abs(nz - oc[1])) <= Math.max(Math.abs(x - oc[0]), Math.abs(z - oc[1]))) continue;   // v86: standing too close already? stepping apart is allowed
       if(dx && dz && (!roomWalkable(x + dx, z) || !roomWalkable(x, z + dz))) continue;
       const nid = nx * GN + nz;
       if(dist[nid] >= 0) continue;
@@ -18023,6 +18034,7 @@ function useFurniture(idx){
   const use = FURN_USE[it.k];
   if(!use) return;
   if(useQuick(idx, it, use)) return;
+  roomVisit = null;
   const keys = use.pair ? [currentAvatar, currentAvatar === "a" ? "b" : "a"] : [currentAvatar];
   keys.forEach((key, slot)=>{
     const st = roomWalk[key]; if(!st) return;
@@ -18232,7 +18244,7 @@ function openRoom(gx, gy){
   roomPlacing = null; roomSel = -1; roomMoving = -1; roomYaw = 0; roomTilt = 0; roomStorey = 0;
   ["a","b"].forEach(k=>{ if(roomPeople[k] && roomPeople[k].parent) roomPeople[k].parent.remove(roomPeople[k]); });
   roomPeople.a = makePersonFor("a"); roomPeople.b = makePersonFor("b");
-  roomWalk.a = roomWalk.b = null; roomZoom = 1;
+  roomWalk.a = roomWalk.b = null; roomZoom = 1; roomCatsIn = ""; roomVisit = null;
   if(typeof roomTapMark !== "undefined") roomTapMark.visible = false;
   roomOpen = true;
   roomViewT = 0;
@@ -18659,7 +18671,7 @@ function handleRoomTap(e){
   if(roomExpand){ expandPickTap(); return; }
   if(!roomPlacing && roomMoving < 0 && roomCats.length){
     const hc = raycaster.intersectObjects(roomCats.map(c=> c.m), true);
-    if(hc.length){ let o = hc[0].object; const c = roomCats.find(c=>{ let p = o; while(p){ if(p === c.m) return true; p = p.parent; } return false; }); if(c){ petRoomCat(c); return; } }
+    if(hc.length){ let o = hc[0].object; const c = roomCats.find(c=>{ let p = o; while(p){ if(p === c.m) return true; p = p.parent; } return false; }); if(c){ visitRoomCat(c); return; } }
   }
   const ih = raycaster.intersectObjects(roomItems.children.filter(o=> o.visible), true);
   if(ih.length && !roomPlacing && roomMoving < 0){
@@ -18696,7 +18708,7 @@ function handleRoomTap(e){
     // nothing being placed or picked: walk the player's own villager to where they tapped
     const st = roomWalk[currentAvatar];
     if(!inTent() && st && roomWrap[currentAvatar].parent){
-      endRoomAct(currentAvatar);
+      endRoomAct(currentAvatar); roomVisit = null;
       const goal = roomCellOf(fh[0].point);
       planRoomWalk(currentAvatar, goal);
       roomTapMark.position.set(fh[0].point.x, fh[0].point.y + 0.01, fh[0].point.z);
@@ -18818,7 +18830,9 @@ function stepRoom(dt){
   }
   roomCats.forEach(c=>{
     c.ph += dt;
-    if(c.go) { if(c.m.userData.gltf) catModelBlend(c.m.userData, { Walk:1 }, dt, 1.1); return; }
+    if(c.path && (c.path.length || c.v > 0.04)){ const w = clamp(c.v / 0.35, 0, 1); c.baseY = null;
+      if(c.m.userData.gltf) catModelBlend(c.m.userData, { Walk:w, Idle:1 - w }, dt, 0.7 + c.v / 0.92 * 0.8); else if(c.m.userData.inner) c.m.userData.inner.rotation.z = lerp(c.m.userData.inner.rotation.z, 0, 1 - Math.exp(-dt * 6)); return; }
+    if(c.path && !c.m.userData.gltf && c.m.userData.inner) c.m.userData.inner.rotation.z = lerp(c.m.userData.inner.rotation.z, 0.32, 1 - Math.exp(-dt * 4));
     if(c.happy > 0){ c.happy -= dt; const k = Math.min(1, c.happy); c.m.position.y = (c.baseY != null ? c.baseY : (c.baseY = c.m.position.y)) + Math.abs(Math.sin(c.ph * 7)) * 0.05 * k; }
     else if(c.baseY != null){ c.m.position.y = c.baseY; }
     if(c.m.userData.gltf) catModelBlend(c.m.userData, c.happy > 0 ? { Happy:1 } : { Sit:1 }, dt, 1);
@@ -23376,6 +23390,127 @@ function growBed(idx){
   } });
 }
 function pieceCost(it){ const c = Object.assign({}, FURN[it.k].cost); for(let i=1;i<=(it.k === "bed" ? it.sz | 0 : 0);i++) Object.keys(BED_SIZES[i].cost).forEach(k=> c[k] = (c[k] || 0) + BED_SIZES[i].cost[k]); return c; }
+/* ---- v86: the cats live in the house ----
+   Indoors the friendly cats used to sit on one spot like ornaments, slid straight through the furniture when called, and could
+   be petted from the far end of the room. Now each one walks round the furniture to a place that suits its nature (the cushion,
+   the stove, the rug, the fish tank, or beside you), rests a good while and goes on. Tapping a cat walks you over to it first.
+   Nothing is earned by it, and how fast anyone grows fond of anyone is as before. */
+const ROOM_LIKE = {
+  shy:     { catbed:4, by:3, rug:1, cattower:1.5, warm:1.5, tank:1, you:0.8, floor:0.6 },
+  foodie:  { warm:4, table:4, tank:3, catbed:1.5, rug:1.5, you:2, by:1, cattower:1, floor:0.6 },
+  playful: { cattower:4, tank:3, rug:2, you:3, table:1, by:1, catbed:1, warm:1, floor:1.5 },
+  sleepy:  { catbed:5, warm:4, rug:3, by:2, you:1, tank:0.5, cattower:0.8, table:0.5, floor:0.4 },
+};
+const CAT_PLACE = { catbed:"catbed", cattower:"cattower", scratcher:"cattower", rug:"rug", roundrug:"rug", smallrug:"rug", stove:"warm", fireplace:"warm", tank:"tank",
+  table:"table", dining:"table", sofa:"by", bed:"by", armchair:"by", bench:"by", t_mod:"by", m_sofa:"by", m_bed:"by", t_low:"by", m_bean:"by", n_arm:"by" };
+function roomCatIn(x, z){ return roomCats.some(c=>{ if(!c.path) return false; const q = roomCellOf(c.m.position); return q[0] === x && q[1] === z; }); }
+function onPiece(it, x, z){ if(!it) return false; const fp = footprint(it); return x >= it.x && x < it.x + fp.w && z >= it.z && z < it.z + fp.d; }
+function catbedAt(x, z){ return curRoom().items.find(it=> it.k === "catbed" && itemShown(it) && onPiece(it, x, z)) || null; }
+// the floor just in front of a piece
+function catSpotBy(it){ const fp = footprint(it), c = cellCenter(it.x, it.z, fp.w, fp.d), yaw = furnYaw(it), off = (it.r % 2 ? fp.w : fp.d) * CELL / 2 + 0.17; return { x:c.x + Math.sin(yaw) * off, z:c.z + Math.cos(yaw) * off }; }
+// after the furniture was touched: stay, unless something now stands on this very spot
+function settleRoomCat(c){
+  const p = c.m.position, q = roomCellOf(p);
+  if(!roomWalkable(q[0], q[1]) && !catbedAt(q[0], q[1])){ const i = roomCats.indexOf(c); roomCats.splice(i, 1); const f = freeCellNear(p.x, p.z); roomCats.splice(i, 0, c); if(f){ const w = cellCenter(f[0], f[1], 1, 1); p.set(w.x, 0, w.z); } c.path = []; }
+  else if(!catbedAt(q[0], q[1]) && !c.path.length) p.y = 0;
+  c.baseY = null;
+  if(c.path.length){ const e = c.to; c.path = []; if(e && !planRoomCat(c, e.x, e.z, e.bed && curRoom().items.includes(e.bed) ? e.bed : null, c.face) && !c.path.length) c.go = null; }
+}
+// round the furniture to the free cell nearest (tx, tz), or up onto a cushion. True if it can get there
+function planRoomCat(c, tx, tz, bed, face, tight){
+  const s = roomCellOf(c.m.position), from = catbedAt(s[0], s[1]), prev = new Int16Array(GN * GN).fill(-1), seen = new Uint8Array(GN * GN), q = [s[0] * GN + s[1]];
+  const ok = (x, z)=> roomWalkable(x, z) || boxHolds(roomB(), x, z, 1, 1) && (onPiece(from, x, z) || onPiece(bed, x, z));
+  const others = []; ["a", "b"].forEach(k=>{ if(roomWrap[k].parent){ const st = roomWalk[k]; others.push(roomWrap[k].position); if(st && st.goal) others.push(cellCenter(st.goal[0], st.goal[1], 1, 1)); } });
+  roomCats.forEach(o=>{ if(o !== c && o.path){ others.push(o.m.position); if(o.path.length) others.push(o.path[o.path.length - 1]); } });
+  const free = (w, r)=> !others.some(o=> Math.hypot(o.x - w.x, o.z - w.z) < r);
+  seen[q[0]] = 1; let best = -1, bd = 1e9;
+  for(let i=0;i<q.length;i++){
+    const x = (q[i] / GN) | 0, z = q[i] % GN, w = cellCenter(x, z, 1, 1), d = Math.hypot(w.x - tx, w.z - tz);
+    if(d < bd - 1e-6 && (onPiece(bed, x, z) || roomWalkable(x, z) && free(w, 0.36))){ bd = d; best = q[i]; }
+    for(let dx=-1;dx<=1;dx++) for(let dz=-1;dz<=1;dz++){ const nx = x + dx, nz = z + dz, n = nx * GN + nz;
+      if(!dx && !dz || !ok(nx, nz) || seen[n] || dx && dz && (!ok(nx, z) || !ok(x, nz)) || !free(cellCenter(nx, nz, 1, 1), tight ? 0.2 : 0.31)) continue;
+      seen[n] = 1; prev[n] = q[i]; q.push(n); }
+  }
+  if(!tight && bd > 0.35) return planRoomCat(c, tx, tz, bed, face, true);   // no wide way round them: squeeze past
+  c.to = { x:tx, z:tz, bed }; c.face = face || null; c.path = [];
+  if(best < 0) return false;
+  const cells = []; for(let i=best;i>=0;i=prev[i]) cells.push(i); cells.reverse();
+  cells.forEach((n, i)=>{ if(!i) return; const a = cells[i - 1], e = cells[i + 1]; if(e !== undefined && n - a === e - n) return; c.path.push(cellCenter((n / GN) | 0, n % GN, 1, 1)); });
+  const up = onPiece(bed, (best / GN) | 0, best % GN);
+  if(up){ if(c.path.length) c.path.pop(); c.path.push(new THREE.Vector3(tx, 0.05, tz)); }
+  return up || !bed && bd < 0.6;
+}
+function roamRoomCat(c){
+  const pr = persOf(c.a), like = ROOM_LIKE[pr ? pr.k : "playful"], L = [], add = (w, id, x, z, bed, face)=>{ if(w > 0 && id !== c.last) L.push({ w, id, x, z, bed, face }); };
+  curRoom().items.forEach((it, i)=>{
+    const k = CAT_PLACE[it.k]; if(!k || !itemShown(it) || it.k === "fireplace" && it.off) return;
+    const fp = footprint(it), m = cellCenter(it.x, it.z, fp.w, fp.d), s = k === "rug" ? { x:m.x + rand(-0.25, 0.25) * fp.w * CELL, z:m.z + rand(-0.25, 0.25) * fp.d * CELL } : catSpotBy(it);
+    if(k === "catbed"){ if(!roomCats.some(o=> o !== c && Math.hypot(o.m.position.x - m.x, o.m.position.z - m.z) < 0.35 || o !== c && o.to && o.to.bed === it && o.path.length)) add(like[k], k + i, m.x, m.z, it); }
+    else add(like[k], k + i, s.x, s.z, null, k === "rug" || k === "by" ? null : m);
+  });
+  ["a", "b"].forEach(k=>{ const W = roomWrap[k], st = roomWalk[k]; if(W.parent && st && !st.path.length) add(like.you / 2, "you" + k, W.position.x + Math.sin(W.rotation.y) * 0.5, W.position.z + Math.cos(W.rotation.y) * 0.5, null, W.position); });
+  const B = roomB(); add(like.floor, "", cellCenter(B.x0 + Math.random() * B.W, 0, 0, 0).x, cellCenter(0, B.z0 + Math.random() * B.D, 0, 0).z);
+  let r = Math.random() * L.reduce((n, o)=> n + o.w, 0), i = 0; while(i < L.length - 1 && (r -= L[i].w) > 0) i++;
+  const o = L[i]; c.last = o.id; c.wait = rand(10, 24) * (pr && pr.k === "sleepy" ? 1.6 : 1);
+  planRoomCat(c, o.x, o.z, o.bed, o.face);
+}
+function visitRoomCat(c){
+  const key = currentAvatar, st = roomWalk[key], W = roomWrap[key];
+  if(inTent() || !c.path || !st || !W.parent){ petRoomCat(c); return; }
+  endRoomAct(key); c.go = null; c.path = []; roomVisit = { c, key, t:12 };
+  planRoomWalk(key, roomCellOf(c.m.position));
+}
+function stepRoomVisit(dt){
+  const V = roomVisit; if(!V) return;
+  const st = roomWalk[V.key], W = roomWrap[V.key], p = V.c.m.position, dx = p.x - W.position.x, dz = p.z - W.position.z;
+  if(!roomCats.includes(V.c) || !st || st.act || st.pendingAct || V.key !== currentAvatar || (V.t -= dt) <= 0){ roomVisit = null; return; }
+  if(st.path.length) return;
+  if(Math.hypot(dx, dz) > 0.8){ roomVisit = null; V.c.wait = 0.5; toast(`🐾 가구에 막혀 ${petName(V.c.a)} 곁까지 갈 수 없어요`); return; }
+  st.wait = Math.max(st.wait, 3);
+  const e = wrapPi(Math.atan2(dx, dz) - W.rotation.y); W.rotation.y += e * (1 - Math.exp(-dt * 9));
+  if(Math.abs(e) > 0.25) return;
+  roomVisit = null; V.c.wait = Math.max(V.c.wait, rand(6, 10));
+  st.act = { idx:-1, it:{ k:"" }, use:{ pose:"lean" }, spot:{ x:W.position.x, z:W.position.z, ry:Math.atan2(dx, dz) }, slot:0, t:0, dur:2.4 };   // leaning down to it
+  petRoomCat(V.c);
+}
+function stepRoomCats(dt){
+  stepRoomVisit(dt);
+  roomCats.forEach(c=>{
+    if(!c.path) return;   // the tent: everyone sits close together
+    const p = c.m.position, folk = ["a", "b"].filter(k=> roomWrap[k].parent).map(k=> roomWrap[k].position);
+    // somebody is walking this way: step aside for them
+    if(!(roomVisit && roomVisit.c === c) && (c.shy = (c.shy || 0) - dt) <= 0) ["a", "b"].some(k=>{
+      const W = roomWrap[k].position, n = roomWalk[k] && roomWalk[k].path[0]; if(!roomWrap[k].parent || !n) return false;
+      const ax = p.x - W.x, az = p.z - W.z, a = Math.hypot(ax, az), nx = n.x - W.x, nz = n.z - W.z, l = Math.hypot(nx, nz);
+      if(a > 0.62 || l < 0.05 || (ax * nx + az * nz) / l < 0.45 * a) return false;
+      const sd = nx * az - nz * ax > 0 ? 1 : -1, call = c.go; c.shy = 0.8;
+      if(call) return false;
+      planRoomCat(c, p.x - nz / l * sd * 0.5, p.z + nx / l * sd * 0.5); c.hurry = true; c.wait = rand(3, 7); return true; });
+    if(!c.path.length){
+      c.hurry = false;
+      c.v *= Math.exp(-dt * 9); if(c.v < 0.03) c.v = 0;
+      if(c.go){ c.go = null; c.happy = 2.2; sfx("purr"); }
+      const V = roomVisit && roomVisit.c === c, who = V ? roomWrap[roomVisit.key].position : folk.find(f=> Math.hypot(f.x - p.x, f.z - p.z) < 0.85), f = who || c.face;
+      if(f && Math.hypot(f.x - p.x, f.z - p.z) > 0.05) turnToward(c.m, headingFor(f.x - p.x, f.z - p.z), dt, V ? 6 : 3);
+      if(!V && !(c.happy > 0) && (c.wait -= dt) <= 0) roamRoomCat(c);
+      return;
+    }
+    const t = c.path[0], dx = t.x - p.x, dz = t.z - p.z, d = Math.hypot(dx, dz), last = c.path.length === 1;
+    if(d < 0.03){ c.path.shift(); return; }
+    // someone in the way: wait for them, and after a moment choose another way round
+    if(folk.some(f=>{ const a = Math.hypot(f.x - p.x, f.z - p.z); return a < 0.3 && (f.x - p.x) * dx + (f.z - p.z) * dz > 0.5 * a * d; }) || roomCats.some(o=> o !== c && Math.hypot(o.m.position.x - p.x, o.m.position.z - p.z) < 0.24 && (o.m.position.x - p.x) * dx + (o.m.position.z - p.z) * dz > 0)){
+      c.v *= Math.exp(-dt * 9); c.held = (c.held || 0) + dt;
+      if(c.held > 1.2){ c.held = 0; const e = c.to; planRoomCat(c, e.x, e.z, e.bed, c.face); }
+      return;
+    }
+    c.held = 0;
+    turnToward(c.m, headingFor(dx, dz), dt, 8);
+    const diff = Math.abs(wrapPi(headingFor(dx, dz) - c.m.rotation.y)), top = c.go || c.hurry ? 0.95 : 0.55;
+    c.v = lerp(c.v, Math.min(top, last ? 0.12 + d * 2 : top) * clamp(1 - diff / 1.1, 0, 1), 1 - Math.exp(-dt * 7));
+    const s = Math.min(d, c.v * dt); p.x += dx / d * s; p.z += dz / d * s;
+    const q = roomCellOf(p); p.y = lerp(p.y, catbedAt(q[0], q[1]) ? 0.05 : 0, 1 - Math.exp(-dt * 10));
+  });
+}
 // things a piece does at a touch, without anyone sitting down
 function useQuick(idx, it, use){
   if(use.toggle){ it.off = !it.off; saveRooms(); rebuildRoom(); renderRoomUI(); sfx("ui"); toast(`${FURN[it.k].ico} ${FURN[it.k].name}${josaEulReul(FURN[it.k].name)} ${it.off ? "껐어요" : "켰어요"}`); return true; }
@@ -23384,9 +23519,12 @@ function useQuick(idx, it, use){
   if(use.call){
     const fp = footprint(it), c = cellCenter(it.x, it.z, fp.w, fp.d), free = roomCats.filter(k=> !k.go).sort((a, b)=> Math.hypot(a.m.position.x - c.x, a.m.position.z - c.z) - Math.hypot(b.m.position.x - c.x, b.m.position.z - c.z));
     if(!free.length){ toast("🐾 집에 놀러 온 고양이가 아직 없어요. 친구가 된 고양이가 집에 들어와요"); return true; }
-    const cat = free.find(k=> Math.hypot(k.m.position.x - c.x, k.m.position.z - c.z) > 0.3) || free[0], on = it.k === "catbed", side = on ? 0 : 0.24;
-    cat.go = { x: c.x + side, z: c.z + side, y: on ? 0.05 : 0, t:0 }; sfx("meow"); roomSel = -1; renderRoomUI();
-    toast(`🐾 ${petName(cat.a)}${josaEulReul(petName(cat.a))} 불렀어요`); return true;
+    if(inTent()){ free[0].happy = 2.2; sfx("meow"); roomSel = -1; renderRoomUI(); toast(`🐾 ${petName(free[0].a)}${josaEulReul(petName(free[0].a))} 불렀어요`); return true; }
+    const far = k=> Math.hypot(k.m.position.x - c.x, k.m.position.z - c.z), cat = free.find(k=> far(k) > 0.3) || free[0];
+    const bed = it.k === "catbed" && !free.some(k=> k !== cat && far(k) < 0.3) ? it : null, s = catSpotBy(it);
+    const ok = planRoomCat(cat, bed ? c.x : s.x, bed ? c.z : s.z, bed, { x:c.x, z:c.z });
+    cat.go = { t:0 }; sfx("meow"); roomSel = -1; rebuildRoom(); renderRoomUI();
+    toast(ok ? `🐾 ${petName(cat.a)}${josaEulReul(petName(cat.a))} 불렀어요` : `🐾 ${petName(cat.a)}${josaIGa(petName(cat.a))} 올 길이 가구로 막혀 있어요. 갈 수 있는 데까지 와요`); return true;
   }
   return false;
 }
@@ -23397,9 +23535,7 @@ function stepRoom54(dt){
     U.ok = lerp(U.ok || 0, on ? 1 : 0, 1 - Math.exp(-dt * 5));
     U.movers.forEach(m=>{ if(m.kind === "z") m.o.position.z = m.base + m.by * U.ok; else m.o.rotation[m.kind] = m.base + m.by * U.ok; });
   });
-  roomCats.forEach(c=>{ const G = c.go; if(!G) return; const p = c.m.position, dx = G.x - p.x, dz = G.z - p.z, d = Math.hypot(dx, dz); c.baseY = null;
-    if(d < 0.04 || (G.t += dt) > 7){ p.set(G.x, G.y, G.z); c.baseY = null; c.go = null; c.happy = 2.2; sfx("purr"); return; }
-    const s = Math.min(d, dt * 0.9); p.x += dx / d * s; p.z += dz / d * s; p.y = d < 0.3 ? lerp(G.y, 0, d / 0.3) : 0; turnToward(c.m, headingFor(dx, dz), dt, 8); });
+  stepRoomCats(dt);
   roomSpots.forEach(l=>{ const U = l.userData; l.intensity = U.on ? (U.fire ? 0.5 + env.night * 0.55 + Math.sin(elapsed * 11) * 0.05 + Math.sin(elapsed * 17.3) * 0.04 : (0.1 + env.night * 0.62) * (U.soft ? 0.7 : 1)) : 0; });
 }
 // lamps are lit where they really stand
