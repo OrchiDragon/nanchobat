@@ -651,6 +651,73 @@
   #mini-x{ position:absolute; right:max(12px, env(safe-area-inset-right,0px)); top:max(12px, env(safe-area-inset-top,0px)); width:46px; height:46px; border-radius:50%; border:3px solid #5b3a22; background:#fff; color:#5b3a22; font:900 18px/1 inherit; }
   @media (max-aspect-ratio: 9/10){ #room{ max-height:34vh; } }
 
+  /* v87: living in the room and decorating it are two screens. Living: only the room and three buttons. Decorating: a
+     furniture tray where the thumb is (bottom when tall, right side when wide), and the tools next to the piece itself */
+  .rm-ui{ display:none; position:fixed; z-index:8; font-family:inherit; }
+  .rm-ui button, button.rm-ui{ font-family:inherit; cursor:pointer; color:var(--ink); background:var(--panel); border:1px solid var(--panel-border); box-shadow:var(--shadow); }
+  #rm-exit{ left:max(10px, env(safe-area-inset-left,0px)); top:max(8px, env(safe-area-inset-top,0px)); min-height:44px; padding:0 16px; border-radius:22px; font-size:14px; font-weight:800; }
+  body.room-open:not(.room-edit) #rm-exit{ display:block; }
+  body.room-open:not(.room-edit) #topbar #resbar{ visibility:hidden; }
+  body.room-open #title-chip{ display:none !important; }
+  body.room-edit #avatar-toggle{ display:none; } body.room-edit #resbar .res:nth-last-child(-n+2){ display:none; } body.room-edit #resbar .res[id]{ display:none !important; }
+  #rm-main{ right:max(14px, env(safe-area-inset-right,0px)); bottom:max(14px, env(safe-area-inset-bottom,0px)); gap:10px; }
+  body.room-open:not(.room-edit):not(.room-cook) #rm-main{ display:flex; }
+  #rm-main button{ min-height:54px; padding:0 20px; border-radius:27px; font-size:16px; font-weight:800; }
+  #rm-main #rm-edit{ background:var(--accent); color:var(--accent-ink); border-color:transparent; }
+  #rm-top{ right:max(10px, env(safe-area-inset-right,0px)); top:max(8px, env(safe-area-inset-top,0px)); gap:6px; align-items:center; }
+  body.room-edit #rm-top{ display:flex; }
+  #rm-top button{ min-height:44px; border-radius:22px; font-size:14px; font-weight:800; padding:0 15px; white-space:nowrap; }
+  #rm-end{ background:#4f7d4e !important; color:#fff !important; border-color:transparent !important; }
+  #rm-undo, #rm-redo, #rm-view button{ width:46px; min-height:46px !important; padding:3px 0 2px !important; border-radius:14px !important; font-size:17px !important; line-height:1.05; font-weight:800; }
+  #rm-top i, #rm-view i{ display:block; font-size:10px; line-height:1.2; font-weight:700; font-style:normal; color:var(--ink-soft); white-space:nowrap; letter-spacing:-.3px; }
+  #rm-top button:disabled{ opacity:.4; }
+  #rm-view{ left:max(8px, env(safe-area-inset-left,0px)); top:calc(max(8px, env(safe-area-inset-top,0px)) + 54px); flex-direction:column; gap:6px; }
+  body.room-open:not(.room-cook) #rm-view{ display:flex; } body.room-open:not(.room-edit) #rm-view .rm-build{ display:none; }
+  #rm-view button.on{ background:var(--accent); color:var(--accent-ink); } #rm-view button.on i{ color:inherit; }
+  #rm-tool{ gap:8px; transform:translate(-50%,-100%); z-index:9; } #rm-tool.show{ display:flex; }
+  #rm-tool button{ width:48px; height:48px; border-radius:24px; font-size:22px; font-weight:800; padding:0; }
+  #rm-tool #rm-ok{ background:#4f7d4e; color:#fff; border-color:transparent; } #rm-tool #rm-ok.no{ background:#b9ae95; } #rm-tool #rm-no{ color:#b5432f; }
+  #rm-grip{ width:50px; height:50px; border-radius:25px; transform:translate(-50%,0); align-items:center; justify-content:center; font-size:24px; background:#2a7bff; color:#fff; border:3px solid #fff; box-sizing:border-box; box-shadow:0 3px 10px #0006; touch-action:none; cursor:grab; z-index:9; user-select:none; -webkit-user-select:none; }
+  #rm-grip.show{ display:flex; } body.rm-drag #rm-tool, body.rm-drag #rm-view, body.rm-drag #rm-top{ opacity:0; pointer-events:none; }
+  #rm-bub{ transform:translate(-50%,-100%); z-index:9; flex-direction:column; gap:6px; padding:9px; border-radius:18px; background:var(--panel); border:1px solid var(--panel-border); box-shadow:0 6px 20px #0005; min-width:150px; max-width:230px; box-sizing:border-box; }
+  #rm-bub.show{ display:flex; } #rm-bub b{ font-size:13px; text-align:center; color:var(--ink-soft); word-break:keep-all; }
+  #rm-bub button{ min-height:44px; border-radius:13px; font-size:14.5px; font-weight:700; padding:0 12px; box-shadow:none; text-align:left; white-space:nowrap; } #rm-bub button.main{ background:var(--accent); color:var(--accent-ink); border-color:transparent; }
+  .rm-tag{ transform:translate(-50%,-100%); padding:4px 10px; border-radius:12px; background:#3a2e22d9; color:#fffaf0; font-size:12px; font-weight:700; white-space:nowrap; pointer-events:none; z-index:7; } .rm-tag.show{ display:block; }
+  /* the tray */
+  #room, .ui-scaled #room{ left:0 !important; right:0 !important; transform:none !important; top:auto !important; bottom:0 !important; width:auto !important; max-width:none !important; height:236px; max-height:none !important; overflow:hidden; border-radius:20px 20px 0 0; border-width:1px 0 0; padding:8px 10px max(8px, env(safe-area-inset-bottom,0px)) !important; box-sizing:border-box; }
+  #room.show{ display:flex !important; flex-direction:column; }
+  #room .closet-head{ position:static; flex:0 0 auto; padding:0; margin:0 0 6px; flex-wrap:nowrap !important; gap:6px; background:none; }
+  #room .closet-switch{ order:0 !important; flex:1 1 auto !important; display:flex; gap:5px; min-width:0; } #room .closet-switch button{ flex:1; min-height:42px !important; padding:0 4px; font-size:13.5px; font-weight:800; border-radius:13px; }
+  #room .closet-switch button.on{ background:var(--panel-border); }
+  #room #room-fold{ display:block; width:44px; min-width:0; min-height:42px; padding:0 !important; flex:0 0 44px; font-size:16px; } #room #room-title, #room #room-done{ display:none; }
+  #room #room-body{ flex:1 1 auto; min-height:0; overflow-y:auto; -webkit-overflow-scrolling:touch; }
+  #room .furn-cats{ padding:0 0 6px; } #room .furn-cats button{ min-height:38px; font-size:13px; padding:0 12px; }
+  #room .furn-cards{ flex-wrap:nowrap; overflow-x:auto; gap:7px; scrollbar-width:none; } #room .furn-cards .chip{ flex:0 0 92px; width:92px; box-sizing:border-box; padding:4px 3px 6px; position:relative; }
+  #room .furn-cards .chip .thumb{ width:74px; height:58px; } #room .furn-cards .furn > span{ font-size:12px; line-height:1.2; word-break:keep-all; white-space:normal; display:block; } #room .furn-cards .furn{ text-align:center; }
+  #room .furn-cards .chip .sw{ position:absolute; right:5px; top:6px; display:flex; flex-direction:column; gap:2px; } #room .furn-cards .chip .sw u{ width:9px; height:9px; border-radius:50%; box-shadow:inset 0 0 0 1px #0003; }
+  #room.folded{ height:58px; } #room.folded #room-body{ display:none; }
+  body.room-cook #room{ height:min(70vh, 560px); } body.room-cook #room .closet-switch, body.room-cook #room #room-fold{ display:none; } body.room-cook #room #room-title{ display:block; flex:1; font-size:17px; } body.room-cook #room #room-done{ display:block; min-height:44px; padding:0 18px; font-size:14px; }
+  .rm-held{ display:flex; flex-direction:column; gap:7px; } .rm-held .hd{ display:flex; align-items:baseline; gap:8px; } .rm-held .hd b{ font-size:16px; } .rm-held .hd small{ font-size:12px; color:var(--ink-soft); }
+  .rm-row{ display:flex; align-items:center; gap:8px; flex-wrap:wrap; } .rm-row > span{ font-size:12.5px; font-weight:700; color:var(--ink-soft); width:30px; flex:0 0 auto; }
+  .rm-sw{ width:38px; height:38px; border-radius:50%; border:3px solid var(--panel); box-shadow:0 0 0 1.5px var(--panel-border); cursor:pointer; padding:0; } .rm-sw.on{ box-shadow:0 0 0 3px var(--accent); }
+  .rm-step{ display:flex; align-items:center; gap:4px; } .rm-step button{ width:46px; height:40px; font-size:20px; } .rm-step em{ min-width:92px; text-align:center; font-size:13px; line-height:1.2; font-weight:700; font-style:normal; } .rm-step em small{ display:block; font-size:10.5px; color:var(--ink-soft); }
+  .rm-held button:not(.rm-sw){ min-height:40px; border-radius:13px; border:1px solid var(--panel-border); background:transparent; color:var(--ink); font-family:inherit; font-weight:700; cursor:pointer; } .rm-held button:disabled{ opacity:.35; }
+  .rm-act{ display:flex; gap:7px; } .rm-act button{ flex:1; font-size:14px; min-height:44px !important; } .rm-act .go{ background:#4f7d4e !important; color:#fff !important; border-color:transparent !important; } .rm-act .del{ color:#b5432f !important; }
+  .rm-hint{ font-size:12px; color:var(--ink-soft); line-height:1.4; word-break:keep-all; }
+  body.room-open .toast-wrap{ max-width:min(86vw,340px); } body.room-edit .toast-wrap{ top:max(62px, calc(env(safe-area-inset-top,0px) + 62px)); }
+  @media (max-aspect-ratio: 11/10){ body.room-edit #rm-undo, body.room-edit #rm-redo{ position:fixed; top:calc(max(8px, env(safe-area-inset-top,0px)) + 54px); right:max(8px, env(safe-area-inset-right,0px)); } body.room-edit #rm-undo{ right:calc(max(8px, env(safe-area-inset-right,0px)) + 52px); } }
+  @media (min-aspect-ratio: 11/10){
+    body.room-edit #room, body.room-edit.ui-scaled #room{ left:auto !important; right:0 !important; top:0 !important; bottom:0 !important; width:272px !important; height:auto; border-radius:20px 0 0 20px; border-width:0 0 0 1px; padding:8px max(10px, env(safe-area-inset-right,0px)) 8px 10px !important; }
+    body.room-edit #room .furn-cards{ display:grid; grid-template-columns:1fr 1fr; overflow:visible; } body.room-edit #room .furn-cards .chip{ width:auto; }
+    body.room-edit #room.folded{ width:60px !important; top:0 !important; bottom:auto !important; border-radius:0 0 0 20px; } body.room-edit #room.folded .closet-switch{ display:none; } body.room-edit #room .closet-switch button{ font-size:12.5px; padding:0 2px; }
+    body.room-edit #rm-top{ right:calc(272px + 10px); } body.room-edit.room-fold #rm-top{ right:72px; }
+    body.room-edit .toast-wrap{ left:calc((100vw - 272px) / 2); }
+    body.room-cook #room{ left:auto !important; top:0 !important; width:min(56vw,420px) !important; height:auto; border-radius:20px 0 0 20px; }
+  }
+  @media (max-aspect-ratio: 11/10) and (max-height:660px){ #rm-view{ gap:3px; } #rm-view button{ min-height:40px !important; font-size:14px !important; } }
+  body.room-open #topbar{ padding-right:max(8px, env(safe-area-inset-right,0px)) !important; }
+  @media (min-aspect-ratio: 11/10) and (max-height:430px){ #rm-view{ display:none; } body.room-edit:not(.room-cook) #rm-view{ display:grid !important; grid-template-columns:46px 46px; } }
+
   /* v61: Gaegu Regular (SIL OFL 1.1, Copyright 2018 The Gaegu Project Authors), packed with only the letters the game uses */
   @font-face{ font-family:"NanchoHand"; font-weight:400; font-display:swap; src:url(data:font/woff2;base64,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) format("woff2"); }
 </style>
@@ -828,19 +895,25 @@
 
 <div id="room">
   <div class="closet-head">
-    <b id="room-title">오두막 꾸미기</b>
-    <button id="room-storey" class="closet-close" style="display:none">🪜 2층으로</button>
+    <b id="room-title">🍳 요리</b>
     <div class="closet-switch">
-      <button id="room-tab-furn" class="on">가구</button>
-      <button id="room-tab-style">벽·바닥</button>
-      <button id="room-tab-cook">🍳 요리</button>
+      <button id="room-tab-furn" class="on">🛋️ 가구</button>
+      <button id="room-tab-style">🎨 벽·바닥</button>
+      <button id="room-tab-house">🏠 집</button>
     </div>
-    <button id="room-fold" class="closet-close">👁 방 보기</button>
-    <button id="room-done" class="closet-close">나가기</button>
+    <button id="room-fold" class="closet-close" aria-label="목록 접기">▾</button>
+    <button id="room-done" class="closet-close">닫기</button>
   </div>
-  <div id="room-sel"><span id="room-sel-name">침대</span><button id="room-sel-use">쓰기</button><button id="room-sel-cook">🍳 요리</button><button id="room-sel-move">옮기기</button><button id="room-sel-rot">돌리기</button><button id="room-sel-size">크게</button><button id="room-sel-color">🎨 색</button><button id="room-sel-del">치우기</button><button id="room-sel-x" aria-label="닫기" title="닫기">✕</button></div>
   <div id="room-body"></div>
 </div>
+<button id="rm-exit" class="rm-ui rm-live">← 나가기</button>
+<div id="rm-main" class="rm-ui rm-live"><button id="rm-cook">🍳 요리</button><button id="rm-edit">🛋️ 꾸미기</button></div>
+<div id="rm-top" class="rm-ui rm-build"><button id="rm-undo" aria-label="되돌리기">↩<i>되돌리기</i></button><button id="rm-redo" aria-label="다시 하기">↪<i>다시</i></button><button id="rm-end">✓ 다 했어요</button></div>
+<div id="rm-view" class="rm-ui"><button id="rm-in" class="rm-build" aria-label="가까이">＋<i>가까이</i></button><button id="rm-out" class="rm-build" aria-label="멀리">－<i>멀리</i></button><button id="rm-turn" class="rm-build" aria-label="방 돌려 보기">⟳<i>돌려 보기</i></button><button id="rm-topv" class="rm-build" aria-label="위에서 보기">▦<i>위에서</i></button><button id="rm-walls" class="rm-build" aria-label="벽 낮추기">▁<i>벽 낮춤</i></button><button id="room-storey" style="display:none">🪜<i>2층</i></button></div>
+<div id="rm-tool" class="rm-ui"><button id="rm-no" aria-label="그만두기">✕</button><button id="rm-rot" aria-label="가구 돌리기">↻</button><button id="rm-ok" aria-label="여기에 놓기">✓</button></div>
+<div id="rm-grip" class="rm-ui" aria-label="잡고 옮기는 손잡이">✥</div>
+<div id="rm-bub" class="rm-ui"></div>
+<div id="rm-tag-a" class="rm-ui rm-tag"></div><div id="rm-tag-b" class="rm-ui rm-tag"></div>
 
 <script src="web/three.min.js"></script>
 <!-- three.js r128 glTF loader and skeleton utilities (MIT, three.js authors), for the cat model -->
@@ -9248,7 +9321,7 @@ function stepCompanion(dt){
   // start walking only once the gap is noticeable, keep walking until close (no start-stop jitter)
   if(gap > 0.6) companionState.moving = true;
   else if(gap < 0.12) companionState.moving = false;
-  const maxV = (gap > 2.2 ? 4.4 : 3.1) * (companionSwim > 0.5 ? 0.45 : 1);
+  const maxV = (3.2 + clamp((gap - 1.3) * 0.6, 0, 0.9)) * (companionSwim > 0.5 ? 0.45 : 1);
   const want = companionState.moving ? Math.min(maxV, gap * 3.0 + 0.3) : 0;
   companionState.vel = lerp(companionState.vel, want, 1 - Math.exp(-dt * 6));
   let turnRate = 0;
@@ -14889,9 +14962,17 @@ function hsTap(rec){
 
 /* ---- v49 업데이트 소식: after a new version lands, the game shows what changed once on each device.
    Pressing 확인 keeps it from coming back for that version; the notebook can show it again. ---- */
-const GAME_VERSION = "v86"; window.__nlGameVer = GAME_VERSION;   // 웹판: 버전을 바깥 코드에도 알려요
+const GAME_VERSION = "v87"; window.__nlGameVer = GAME_VERSION;   // 웹판: 버전을 바깥 코드에도 알려요
 const NOTES_KEY = "nancho-notes-seen";
 const UPDATE_NOTES = [
+  { v:"v87", date:"2027년 1월 3일", items:[
+    "🏠 집 안 화면이 둘로 나뉘었어요. 평소엔 방만 크게 보이고, 🛋️ 꾸미기를 누르면 가구 목록이 나와요",
+    "✥ 가구를 누르면 방에 바로 나타나요. 끌어서 옮기고, 가구 위의 ↻로 돌리고, ✓로 놓아요. 벽에 붙이면 저절로 등을 돌려요",
+    "📏 가구 크기를 조금씩 키우고 줄일 수 있어요. 색은 동그란 색 단추로 골라요",
+    "↩ 잘못 놓아도 괜찮아요. 되돌리기를 누르면 재료까지 돌아와요",
+    "👣 탭한 자리까지만, 한결같은 속도로 걸어요. 집 안에서 혼자 돌아다니지 않아요",
+    "💬 살 때는 가구나 사람을 누르면 할 수 있는 일이 떠요. 혼자 앉기, 같이 앉기, 인사하기를 골라요",
+  ]},
   { v:"v86", date:"1월 2일", items:[
     "🏠 집에 놀러 온 고양이들이 이제 집 안을 돌아다녀요. 방석과 화덕 앞, 러그, 어항, 그리고 우리 곁에서 쉬어요",
     "🐾 고양이를 부르면 가구를 돌아서 걸어와요. 가구를 옮겨도 고양이는 있던 자리에 그대로 있어요",
@@ -15360,7 +15441,8 @@ function stepWalk(dt){
   // an animal that wandered off: bend the walk toward where it is now
   if(G && G.animal && (S.chaseT = (S.chaseT || 0) - dt) <= 0){
     S.chaseT = 0.45;
-    if(Math.hypot(G.animal.pos.x - G.ax, G.animal.pos.z - G.az) > 0.7 && (G.turns = (G.turns || 0) + 1) < 24){
+    if(G.tx === undefined){ G.tx = G.ax; G.tz = G.az; }
+    if(Math.hypot(G.animal.pos.x - G.ax, G.animal.pos.z - G.az) > 0.7 && Math.hypot(G.animal.pos.x - G.tx, G.animal.pos.z - G.tz) < 9 && (G.turns = (G.turns || 0) + 1) < 24){
       G.ax = G.goal.x = G.animal.pos.x; G.az = G.goal.z = G.animal.pos.z;
       const R = planWalk(S.pos, G.goal); if(R && R.pts.length && !(R.short && R.gap > INTERACT_DIST)){ S.path = R.pts.slice(1); S.target = R.pts[0]; G.end = R.pts[R.pts.length - 1]; if(pendingAction){ pendingAction.targetGx = G.animal.gx; pendingAction.targetGy = G.animal.gy; } }
     }
@@ -15377,9 +15459,9 @@ function stepWalk(dt){
   const want = Math.atan2(dx, dz), diff = Math.atan2(Math.sin(want - player.rotation.y), Math.cos(want - player.rotation.y));
   S.turnRate = turnToward(player, want, dt, 7 + 6 * Math.min(1, Math.abs(diff)));
   const off = Math.abs(diff);
-  // cruise, ease into the stop, and slow down while the body is still turning
-  const v = Math.min(S.speed * (playerSwim > 0.5 ? 0.42 : 1), (more ? 99 : d) * 3.4 + 0.5) * (off > 0.35 ? Math.max(0.16, Math.cos(Math.min(1.45, off))) : 1);
-  S.vel = lerp(S.vel, v, 1 - Math.exp(-dt * (v < S.vel ? 14 : 7)));
+  // one steady pace, a short ease into the stop, and a slower step only while turning right round
+  const v = Math.min(S.speed * (playerSwim > 0.5 ? 0.42 : 1), (more ? 99 : d) * 6 + 0.7) * (off > 0.5 ? Math.max(0.22, Math.cos(Math.min(1.45, off))) : 1);
+  S.vel = lerp(S.vel, v, 1 - Math.exp(-dt * (v < S.vel ? 14 : 11)));
   const step = Math.min(d, Math.max(S.vel, 0.3) * dt);
   // walk the way the body faces, so corners are rounded; near the spot or a wall, go straight to it
   let ux = dx / d, uz = dz / d;
@@ -15396,6 +15478,13 @@ function stepWalk(dt){
     const R = G && S.retry < 3 ? planWalk(S.pos, G.goal) : null;
     if(R && R.pts.length){ S.path = R.pts.slice(1); S.target = R.pts[0]; } else arriveWalk();
   }
+}
+// v87: when the picture stutters, the walk still covers the ground that the time was worth, so the pace stays even
+function walkCatchUp(rest){
+  for(; rest > 0.002; rest -= 0.05){ const s = Math.min(rest, 0.05);
+    if(roomOpen){ if(roomMode === "live") stepRoomWalkers(s); continue; }
+    if(joy.on) joyStep(s); else if(playerState.target) stepWalk(s);
+    stepCompanion(s); }
 }
 function arriveWalk(){
   const G = playerState.goal; playerState.target = null; playerState.path = []; playerState.goal = null;
@@ -15456,24 +15545,20 @@ dom.addEventListener("pointerdown", (e)=>{
   activePointers.set(e.pointerId, { x:e.clientX, y:e.clientY });
   clearTimeout(lpTimer); longPressed = false;
   if(activePointers.size === 2){
-    pinchDist = pointerSpread(); didDrag = true;
+    pinchDist = pointerSpread(); didDrag = true; roomMid = null;
     roomPress = null;
     if(roomDrag) endRoomDrag(true);
-    if(roomPlaceDrag){ roomPlaceDrag = null; hideRoomFoot(); }
   }
   else {
     dragStart = { x:e.clientX, y:e.clientY, time:performance.now() }; didDrag = false;
     const ev = { clientX:e.clientX, clientY:e.clientY };
     roomPress = null;
-    if(roomOpen && e.target === dom){
-      // the piece already picked can be dragged straight away; while placing, the floor shows where it goes
-      if(roomPlacing) roomPress = { kind:"place", cx:e.clientX, cy:e.clientY, ev };
-      else if(roomSel >= 0 || roomMoving >= 0){
-        const idx = roomItemAt(ev);
-        if(idx >= 0 && (idx === roomSel || idx === roomMoving)) roomPress = { kind:"item", idx, cx:e.clientX, cy:e.clientY, ev };
-      }
+    if(roomOpen && e.target === dom && roomMode === "build" && !roomExpand){
+      // v87: any piece can be dragged straight away, and a finger that lands a little beside it still counts
+      if(roomPend && pendAt(ev)) roomPress = { kind:"pend", cx:e.clientX, cy:e.clientY, ev };
+      else if(!roomPend){ const idx = pickPiece(ev, true); if(idx >= 0) roomPress = { kind:"item", idx, cx:e.clientX, cy:e.clientY, ev }; }
     }
-    lpTimer = setTimeout(()=>{ if(!didDrag && activePointers.size === 1 && dragStart){ longPressed = true; buzz(18); handleLongPress(ev); } }, 560);
+    lpTimer = setTimeout(()=>{ if(roomOpen && (roomMode !== "live" || roomBub)) return; if(!didDrag && activePointers.size === 1 && dragStart){ longPressed = true; buzz(18); handleLongPress(ev); } }, 560);
   }
 });
 dom.addEventListener("pointermove", (e)=>{
@@ -15482,22 +15567,25 @@ dom.addEventListener("pointermove", (e)=>{
     if(activePointers.size === 1 && roomPress && Math.hypot(e.clientX - roomPress.cx, e.clientY - roomPress.cy) > 6){
       clearTimeout(lpTimer); didDrag = true;
       const p = roomPress; roomPress = null;
-      if(p.kind === "item") startRoomDrag(p.idx, p.ev);
-      else roomPlaceDrag = { x:0, z:0, ok:false };
+      startRoomDrag(p.kind === "pend" ? -1 : p.idx, p.ev);
     }
     if(roomDrag){ if(activePointers.size === 1) moveRoomDrag(e); return; }
-    if(roomPlaceDrag){ if(activePointers.size === 1) moveRoomPlace(e); return; }
-    if(activePointers.size === 0 && e.pointerType === "mouse"){ if(roomPlacing || roomMoving >= 0) hoverRoomFoot(e); return; }
+    if(activePointers.size === 0) return;
     if(roomPress && activePointers.size === 1) return;   // still deciding: a tap or the start of a drag
     if(activePointers.size >= 2){
       const sp = pointerSpread();
       if(pinchDist > 0 && sp > 0) roomZoomBy(Math.pow(pinchDist / sp, camSens()));
       pinchDist = sp;
+      const pts = [...activePointers.values()], mx = (pts[0].x + pts[1].x) / 2, my = (pts[0].y + pts[1].y) / 2;   // two fingers together slide the view
+      if(roomMid) roomPanBy(mx - roomMid.x, my - roomMid.y); roomMid = { x:mx, y:my };
+    } else if(dragStart && !inTent() && roomTop){
+      const dx = e.clientX - dragStart.x, dy = e.clientY - dragStart.y;
+      if(didDrag || Math.hypot(dx, dy) > 8){ didDrag = true; roomPanBy(dx, dy); dragStart.x = e.clientX; dragStart.y = e.clientY; }
     } else if(dragStart && !inTent()){
       // drag the floor to walk round the room; up and down looks from higher or lower
       const dx = e.clientX - dragStart.x, dy = e.clientY - dragStart.y;
       if(didDrag || Math.hypot(dx, dy) > 8){
-        didDrag = true;
+        didDrag = true; roomYawTo = null;
         roomYaw -= dx * 0.008 * camSens();
         roomTilt = clamp(roomTilt + dy * 0.003 * camSens(), -0.3, 0.45);
         dragStart.x = e.clientX; dragStart.y = e.clientY;
@@ -15531,8 +15619,8 @@ window.addEventListener("pointerup", (e)=>{
   const wasSingle = endPointer(e);
   clearTimeout(lpTimer);
   roomPress = null;
-  if(roomDrag || roomPlaceDrag){
-    if(roomDrag) endRoomDrag(false); else endRoomPlace();
+  if(roomDrag){
+    endRoomDrag(false);
     longPressed = false; didDrag = true;
     if(activePointers.size === 0) dragStart = null;
     return;
@@ -15546,7 +15634,6 @@ window.addEventListener("pointerup", (e)=>{
 window.addEventListener("pointercancel", (e)=>{
   endPointer(e); roomPress = null;
   if(roomDrag) endRoomDrag(true);
-  if(roomPlaceDrag){ roomPlaceDrag = null; hideRoomFoot(); }
   if(activePointers.size === 0) dragStart = null;
 });
 dom.addEventListener("wheel", (e)=>{
@@ -17217,9 +17304,8 @@ roomScene.add(roomFoot);
 const roomGhost = new THREE.Group();
 roomGhost.visible = false;
 roomScene.add(roomGhost);
-let roomFootKey = "", roomGhostKey = "";
+let roomFootKey = "", roomGhostKey = "", roomMid = null;
 let roomDrag = null;        // { idx, ox, oz, x, z, ok, moved }: a placed piece being dragged
-let roomPlaceDrag = null;   // { x, z, ok }: a finger held on the floor while placing something new
 let roomPress = null;       // a press that becomes one of those two once the finger moves
 function showRoomFoot(x, z, w, d, ok){
   const key = w + "x" + d;
@@ -17240,27 +17326,13 @@ function showRoomFoot(x, z, w, d, ok){
   roomFoot.visible = true;
 }
 function hideRoomFoot(){ roomFoot.visible = false; roomGhost.visible = false; }
-function showPlaceGhost(k, x, z, w, d){
-  if(roomGhostKey !== k){
-    roomGhostKey = k;
-    while(roomGhost.children.length) roomGhost.remove(roomGhost.children[0]);
-    const g = buildFurniture(k);
-    g.traverse(c=>{
-      if(!c.isMesh && !c.isSprite) return;
-      c.castShadow = false;
-      if(c.material){ c.material = c.material.clone(); c.material.transparent = true; c.material.opacity = 0.5; c.material.depthWrite = false; }
-    });
-    roomGhost.add(g);
-  }
-  const c = cellCenter(x, z, w, d);
-  roomGhost.position.set(c.x, 0.02, c.z);
-  roomGhost.visible = true;
-}
 // after a rebuild: a piece waiting for its new spot shows the cells it takes now
 function syncRoomFoot(){
-  if(roomDrag || roomPlaceDrag) return;
-  const it = roomMoving >= 0 ? curRoom().items[roomMoving] : null;
-  if(it && FURN[it.k] && itemShown(it)){ const fp = footprint(it); showRoomFoot(it.x, it.z, fp.w, fp.d, true); roomGhost.visible = false; }
+  if(roomDrag) return;
+  if(roomPend){ showPend(); return; }
+  const it = roomMode === "build" && roomSel >= 0 ? curRoom().items[roomSel] : null;
+  roomGhost.visible = false;
+  if(it && FURN[it.k] && itemShown(it)){ const fp = footprint(it); showRoomFoot(it.x, it.z, fp.w, fp.d, true); }
   else hideRoomFoot();
 }
 const _roomPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), _roomHit = new THREE.Vector3();
@@ -17278,101 +17350,46 @@ function roomSnap(px0, pz0, w, d, flat){
   if(inTent()){ x = clamp(x, 5 + TO, 15 + TO - w); z = clamp(z, (flat ? 6 : 8) + TO, 14 + TO - d); }
   return { x, z };
 }
-function roomItemAt(e){
-  ndcFromEvent(e);
-  raycaster.setFromCamera(pointerNdc, roomCam);
-  const ih = raycaster.intersectObjects(roomItems.children.filter(o=> o.visible), true);
-  if(!ih.length) return -1;
-  let o = ih[0].object; while(o && o.parent !== roomItems) o = o.parent;
-  return o ? o.userData.idx : -1;
-}
 function startRoomDrag(idx, e){
-  const it = curRoom().items[idx];
+  const it = idx < 0 ? roomPend : curRoom().items[idx];
   if(!it || !FURN[it.k]) return false;
-  const fp = footprint(it), c = cellCenter(it.x, it.z, fp.w, fp.d);
-  const pt = roomFloorPoint(e);
-  roomDrag = { idx, ox: pt ? c.x - pt.x : 0, oz: pt ? c.z - pt.z : 0, x: it.x, z: it.z, ok: true, moved: false };
-  roomSel = idx; roomMoving = idx; roomPlacing = null; roomTab = "furn";
-  rebuildRoom(); renderRoomUI();
+  const fp = footprint(it), c = cellCenter(it.x, it.z, fp.w, fp.d), pt = roomFloorPoint(e);
+  roomDrag = { idx, it, ox: pt ? c.x - pt.x : 0, oz: pt ? c.z - pt.z : 0, x: it.x, z: it.z, r: it.r, ok: true, moved: false };
+  document.body.classList.add("rm-drag");
+  if(idx < 0) return true;
+  leavePiece(it); closeBub();
+  const was = roomSel; roomSel = idx; if(was !== idx){ rebuildRoom(); renderRoomUI(); }
   const g = roomItems.children.find(o=> o.userData.idx === idx);
   if(g){
-    // lifted a little off the floor and see-through while it's carried, so the cells under it show
-    g.position.y = 0.1;
-    g.traverse(c=>{ if(c.material && !c.isSprite){ c.material = c.material.clone(); c.material.transparent = true; c.material.opacity = 0.55; c.material.depthWrite = false; } });
+    g.position.y = FURN[it.k].flat === "wall" ? 0 : 0.08;
+    g.traverse(c=>{ if(c.material && !c.isSprite){ c.material = c.material.clone(); c.material.transparent = true; c.material.opacity = 0.75; } });
   }
   showRoomFoot(it.x, it.z, fp.w, fp.d, true);
   return true;
 }
 function moveRoomDrag(e){
-  const it = curRoom().items[roomDrag.idx];
-  if(!it || !FURN[it.k]){ roomDrag = null; hideRoomFoot(); return; }
-  const f = FURN[it.k], fp = footprint(it), pt = roomFloorPoint(e);
+  const D = roomDrag, it = D.it, f = FURN[it.k], pt = roomFloorPoint(e);
   if(!pt) return;
-  const sn = snapPiece(f, it, pt.x + roomDrag.ox, pt.z + roomDrag.oz); fp.w = sn.w; fp.d = sn.d; roomDrag.r = sn.r;
-  if(sn.x !== roomDrag.x || sn.z !== roomDrag.z) roomDrag.moved = true;
-  roomDrag.x = sn.x; roomDrag.z = sn.z;
-  const ok = cellsFree(sn.x, sn.z, fp.w, fp.d, f.flat, roomDrag.idx);
-  if(ok !== roomDrag.ok && !ok) buzz(10);
-  roomDrag.ok = ok;
-  const g = roomItems.children.find(o=> o.userData.idx === roomDrag.idx);
-  if(g){ const c = cellCenter(sn.x, sn.z, fp.w, fp.d); g.position.set(c.x, f.flat === "wall" ? 0 : 0.1, c.z); g.rotation.y = -sn.r * Math.PI / 2; }
-  showRoomFoot(sn.x, sn.z, fp.w, fp.d, ok);
+  const sn = D.idx < 0 ? pendSnap(pt.x + D.ox, pt.z + D.oz) : snapPiece(f, it, pt.x + D.ox, pt.z + D.oz);
+  if(sn.x !== D.x || sn.z !== D.z || sn.r !== D.r){ D.moved = true; if(!D.n || elapsed - D.n > 0.09){ D.n = elapsed; buzz(4); } }
+  D.x = sn.x; D.z = sn.z; D.r = sn.r;
+  const ok = cellsFree(sn.x, sn.z, sn.w, sn.d, f.flat, D.idx);
+  if(ok !== D.ok && !ok) buzz(10);
+  D.ok = ok;
+  if(D.idx < 0){ it.x = sn.x; it.z = sn.z; it.r = sn.r; showPend(); return; }
+  const g = roomItems.children.find(o=> o.userData.idx === D.idx), c = cellCenter(sn.x, sn.z, sn.w, sn.d);
+  if(g){ g.position.set(c.x, f.flat === "wall" ? 0 : 0.08, c.z); g.rotation.y = -sn.r * Math.PI / 2; }
+  showRoomFoot(sn.x, sn.z, sn.w, sn.d, ok);
 }
 function endRoomDrag(cancel){
-  const d = roomDrag;
-  roomDrag = null;
+  const d = roomDrag; roomDrag = null; document.body.classList.remove("rm-drag");
   if(!d) return;
-  const items = curRoom().items, it = items[d.idx];
-  if(!it || !FURN[it.k]){ roomMoving = -1; rebuildRoom(); renderRoomUI(); return; }
-  const f = FURN[it.k];
-  if(!cancel && d.ok && (d.x !== it.x || d.z !== it.z)){
-    it.x = d.x; it.z = d.z; if(d.r !== undefined) it.r = d.r;
-    roomSel = d.idx; roomMoving = -1;
-    saveRooms(); rebuildRoom(); renderRoomUI();
-    buzz(14);
-    toast(`${f.ico} ${f.name}${josaEulReul(f.name)} 옮겼어요`);
-    return;
-  }
-  if(!cancel && !d.moved){
-    // held but not dragged: it waits, and a tap on the floor still moves it there
-    roomSel = d.idx; roomMoving = d.idx;
-    rebuildRoom(); renderRoomUI();
-    toast("✋ 꾹 누른 채 끌어서 옮겨요. 놓을 자리의 바닥을 눌러도 돼요");
-    return;
-  }
-  roomSel = d.idx; roomMoving = -1;
+  if(d.idx < 0){ showPend(); renderRoomUI(); return; }
+  const it = curRoom().items[d.idx];
+  if(!it || it.k !== d.it.k){ roomSel = -1; rebuildRoom(); renderRoomUI(); return; }
+  if(!cancel && d.ok && (d.x !== it.x || d.z !== it.z || d.r !== it.r)){ roomDo(()=>{ it.x = d.x; it.z = d.z; it.r = d.r; }); buzz(14); sfx("ui"); }
+  else if(!cancel && !d.ok) toast("빨간 자리엔 놓을 수 없어서 제자리에 뒀어요");
   rebuildRoom(); renderRoomUI();
-  if(!cancel && !d.ok) toast(inTent() ? "텐트 안 그 자리엔 놓을 수 없어서 제자리에 뒀어요" : "빨간 칸엔 놓을 수 없어서 제자리에 뒀어요");
-}
-function moveRoomPlace(e){
-  const f = FURN[roomPlacing];
-  if(!f){ roomPlaceDrag = null; hideRoomFoot(); return; }
-  const pt = roomFloorPoint(e);
-  if(!pt) return;
-  const sn = snapPiece(f, null, pt.x, pt.z);
-  const ok = cellsFree(sn.x, sn.z, sn.w, sn.d, f.flat, -1);
-  if(roomPlaceDrag){ if(ok !== roomPlaceDrag.ok && !ok) buzz(10); roomPlaceDrag.x = sn.x; roomPlaceDrag.z = sn.z; roomPlaceDrag.r = sn.r; roomPlaceDrag.ok = ok; }
-  showRoomFoot(sn.x, sn.z, sn.w, sn.d, ok);
-  showPlaceGhost(f.k, sn.x, sn.z, sn.w, sn.d); roomGhost.rotation.y = -sn.r * Math.PI / 2;
-}
-function endRoomPlace(){
-  const d = roomPlaceDrag;
-  roomPlaceDrag = null;
-  hideRoomFoot();
-  const f = FURN[roomPlacing];
-  if(!d || !f) return;
-  if(!d.ok){ toast(inTent() ? "텐트 안 그 자리엔 놓을 수 없어요. 파란 칸에서 손을 떼 주세요" : "빨간 칸엔 놓을 수 없어요. 파란 칸에서 손을 떼 주세요"); return; }
-  placeNewFurniture(f, d.x, d.z, d.r);
-}
-// a mouse over the floor shows the cells before the click
-function hoverRoomFoot(e){
-  if(roomPlacing && FURN[roomPlacing]){ moveRoomPlace(e); return; }
-  const it = roomMoving >= 0 ? curRoom().items[roomMoving] : null;
-  if(!it || !FURN[it.k]) return;
-  const f = FURN[it.k], fp = footprint(it), pt = roomFloorPoint(e);
-  if(!pt) return;
-  const sn = snapPiece(f, it, pt.x, pt.z); fp.w = sn.w; fp.d = sn.d;
-  showRoomFoot(sn.x, sn.z, fp.w, fp.d, cellsFree(sn.x, sn.z, fp.w, fp.d, f.flat, roomMoving));
 }
 let roomGridKey = "";
 function layoutRoomGrid(){
@@ -17701,9 +17718,8 @@ const roomStairs = new THREE.Group();
 })();
 
 let roomHouseId = null;
-let roomPlacing = null;      // furniture key waiting to be placed
+let roomPend = null;          // v87: a new piece being tried out, not paid for yet
 let roomSel = -1;            // index of the selected placed item
-let roomMoving = -1;         // index of a placed item waiting for its new spot
 let roomStorey = 0;          // which floor of a two-storey house is shown
 let roomTab = "furn";
 let furnScroll = 0, catScroll = 0;
@@ -17814,13 +17830,7 @@ function rebuildRoom(){
     g.rotation.y = -it.r * Math.PI / 2;
     g.userData.idx = i;
     dressPiece(g, it);
-    if(i === roomSel){
-      const ring = new THREE.Mesh(new THREE.RingGeometry(0.2, 0.25, 24), new THREE.MeshBasicMaterial({ color:0xffd27a, transparent:true, opacity:0.9 }));
-      ring.rotation.x = -Math.PI/2; ring.position.y = 0.03;
-      ring.scale.set(Math.max(fp.w, fp.d) * CELL * 2.45, Math.max(fp.w, fp.d) * CELL * 2.45, 1);
-      ring.rotation.z = 0;
-      g.add(ring);
-    }
+    if(it.sc) g.scale.setScalar(pieceScale(it));
     roomItems.add(g);
   });
   // cells taken by anything you can't walk through (rugs are fine to walk on)
@@ -17841,7 +17851,7 @@ function rebuildRoom(){
       if(x>=0 && z>=0 && x<GN && z<GN) roomOcc[x*GN+z] = 1;
     }
   });
-  roomGridMat.opacity = (roomPlacing || roomSel >= 0 || roomMoving >= 0) ? 0.38 : 0.0;
+  roomGridMat.opacity = roomMode === "build" ? 0.3 : 0.0;
   roomGrid.visible = roomGridMat.opacity > 0;
   placeRoomFolks();
   syncRoomFoot();
@@ -17997,8 +18007,24 @@ function planRoomWalk(key, goalCell){
     }
     pts.push(cellCenter(x, z, 1, 1));
   });
-  st.path = pts;
+  // straight across the open floor, turning only where something stands in the way
+  const way = []; let ax = W.position.x, az = W.position.z;
+  for(let i=0;i<pts.length;){ let j = pts.length - 1; while(j > i && !roomLine(ax, az, pts[j].x, pts[j].z)) j--; way.push(pts[j]); ax = pts[j].x; az = pts[j].z; i = j + 1; }
+  st.path = way;
   return true;
+}
+function roomLine(ax, az, bx, bz){
+  const d = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.ceil(d / 0.07)), ox = d ? (bz - az) / d * 0.11 : 0, oz = d ? (ax - bx) / d * 0.11 : 0;
+  for(let i=1;i<=n;i++){ const x = ax + (bx - ax) * i / n, z = az + (bz - az) * i / n; if([-1, 0, 1].some(s=>{ const c = [Math.floor((x + ox * s + GH) / CELL), Math.floor((z + oz * s + GH) / CELL)]; return !roomWalkable(c[0], c[1]) || roomCatIn(c[0], c[1]); })) return false; }
+  return true;
+}
+// the player's own villager goes to the very spot that was tapped, and stays there
+function walkRoomTo(p){
+  const key = currentAvatar, st = roomWalk[key], W = roomWrap[key].position, c = roomCellOf(p); st.stay = true;
+  const went = planRoomWalk(key, c), L = went ? st.path[st.path.length - 1] : W, lc = roomCellOf(L);
+  if(lc[0] === c[0] && lc[1] === c[1] && roomWalkable(c[0], c[1])){ const e = new THREE.Vector3(p.x, 0, p.z), q = cellCenter(c[0], c[1], 1, 1), lim = CELL / 2 - 0.02;
+    e.x = clamp(e.x, q.x - lim, q.x + lim); e.z = clamp(e.z, q.z - lim, q.z + lim); if(went) st.path[st.path.length - 1] = e; else { st.path = [e]; st.goal = c; st.manual = true; } return e; }
+  return L;
 }
 function wrapPi(a){ while(a > Math.PI) a -= Math.PI * 2; while(a < -Math.PI) a += Math.PI * 2; return a; }
 
@@ -18044,29 +18070,29 @@ function furnYaw(it){ return -it.r * Math.PI / 2; }
 function useSpot(it, use, slot){
   const f = FURN[it.k], fp = footprint(it), c = cellCenter(it.x, it.z, fp.w, fp.d), yaw = furnYaw(it);
   const fx = Math.sin(yaw), fz = Math.cos(yaw), sx = Math.cos(yaw), sz = -Math.sin(yaw);   // front and side
-  const side = (slot ? 1 : -1) * (use.pair ? (it.k === "bed" ? 0.11 + (it.sz | 0) * 0.075 : use.wide || 0.24) : 0);
+  const S = pieceScale(it), side = S * (slot ? 1 : -1) * (use.pair ? (it.k === "bed" ? 0.11 + (it.sz | 0) * 0.075 : use.wide || 0.24) : 0);
   if(use.on){
     if(use.pose === "lie") return { x: c.x + sx * 0.55 + fx * side, z: c.z + sz * 0.55 + fz * side, ry: yaw + Math.PI / 2 };
     if(use.pose === "bath") return { x: c.x - sx * 0.3, z: c.z - sz * 0.3, ry: yaw + Math.PI / 2 };   // along the tub, legs stretched out
     return { x: c.x + sx * side + fx * 0.04, z: c.z + sz * side + fz * 0.04, ry: yaw };
   }
-  const depth = (it.r % 2 ? f.w : f.d) * CELL / 2;
+  const depth = pieceDim(it).d * CELL / 2;
   const off = depth + (use.stool ? 0.2 : 0.26);
   return { x: c.x + fx * off + sx * side * 1.4, z: c.z + fz * off + sz * side * 1.4, ry: yaw + Math.PI };
 }
-function useFurniture(idx){
+function useFurniture(idx, solo){
   const items = curRoom().items, it = items[idx];
   if(!it || inTent()) return;
   const use = FURN_USE[it.k];
   if(!use) return;
   if(useQuick(idx, it, use)) return;
   roomVisit = null;
-  const keys = use.pair ? [currentAvatar, currentAvatar === "a" ? "b" : "a"] : [currentAvatar];
+  const keys = use.pair && !solo ? [currentAvatar, currentAvatar === "a" ? "b" : "a"] : [currentAvatar];
   keys.forEach((key, slot)=>{
     const st = roomWalk[key]; if(!st) return;
     endRoomAct(key);
     const spot = useSpot(it, use, slot);
-    st.pendingAct = { idx, it, use, spot, slot };
+    st.pendingAct = { idx, it, use: use.on && it.sc ? Object.assign({}, use, { y:use.y * pieceScale(it) }) : use, spot, slot };
     // walk to the free cell nearest the spot, then settle in
     const fc = freeCellNear(spot.x, spot.z, null);
     if(!fc || !planRoomWalk(key, fc)){ startRoomAct(key); }
@@ -18186,8 +18212,8 @@ function stepRoomWalkers(dt){
         if(!st.path.length){ st.goal = null; st.wait = st.manual ? rand(12, 18) : rand(2.5, 7); st.manual = false; if(st.pendingAct) startRoomAct(key); }
       } else {
         // speed up gently, and ease into the last step
-        const want = last ? Math.min(ROOM_WALK_SPEED, 0.15 + d * 1.6) : ROOM_WALK_SPEED;
-        st.sp = st.sp < want ? Math.min(want, st.sp + dt * 1.4) : Math.max(want, st.sp - dt * 2.5);
+        const want = last ? Math.min(ROOM_WALK_SPEED, 0.25 + d * 5) : ROOM_WALK_SPEED;
+        st.sp = st.sp < want ? Math.min(want, st.sp + dt * 6) : Math.max(want, st.sp - dt * 8);
         const step = Math.min(d, st.sp * dt);
         W.position.x += dx / d * step; W.position.z += dz / d * step;
         const dy = wrapPi(Math.atan2(dx, dz) - W.rotation.y);
@@ -18199,75 +18225,89 @@ function stepRoomWalkers(dt){
     } else {
       st.sp = 0;
       if(st.pendingAct){ startRoomAct(key); poseHuman(m, st.phase, 0, 0, dt); return; }
+      if(roomMode === "build" || roomMeet){ poseHuman(m, st.phase, 0, 0, dt); return; }   // time stands still while decorating
       st.wait -= dt;
+      if(key === currentAvatar) st.wait = Math.max(st.wait, 1);   // your own villager waits for you; only the other one strolls
       if(st.wait <= 0) planRoomWalk(key);
     }
     poseHuman(m, st.phase, sf, turn, dt);
   });
 }
 let roomZoom = 1;
-function roomZoomBy(f){ roomZoom = clamp(roomZoom * f, 0.62, 1.35); fitRoomCam(); }
+function roomZoomBy(f){ roomZoom = clamp(roomZoom * f, 0.3, 1.25); fitRoomCam(); }
+let roomMode = "live", roomTop = false, roomLow = false, roomYawTo = null, roomSpan = 0, roomZoomTo = null;
+const roomPan = new THREE.Vector3(), roomRect = { x0:0, y0:0, x1:1, y1:1, cur:null }, camR = new THREE.Vector3(), camU = new THREE.Vector3();
+function roomPanBy(dx, dy){ const u = roomSpan * roomZoom / window.innerHeight; roomPan.addScaledVector(camR, -dx * u).addScaledVector(camU, dy * u); const m = roomHalf() * 1.2; if(roomPan.length() > m) roomPan.setLength(m); fitRoomCam(); }
 let roomYaw = 0, roomTilt = 0; const roomCamDir = new THREE.Vector3(1, 1, 1);
 // like a dollhouse: whichever walls stand between the camera and the room are left out
 function roomCutaway(){
   if(inTent()) return;
   const cx = roomCamDir.x, cz = roomCamDir.z, L = Math.hypot(cx, cz) || 1;
-  const show = (nx, nz)=> (cx * nx + cz * nz) / L < 0.35;
+  const show = (nx, nz)=> !roomLow && !roomTop && (cx * nx + cz * nz) / L < 0.35;
   shellWalls.forEach(w=>{ const on = show(w.nx, w.nz); w.full.visible = on; w.low.visible = !on; roomVis[w.s] = on; });
   const back = roomVis.n, right = roomVis.e, front = roomVis.s, left = roomVis.w;
   hangCutaway(back, right, front, left);
 }
+// the part of the screen nothing covers: the room is fitted into it, and glides there when a panel opens or closes
 function fitRoomCam(){
-  const w = window.innerWidth, h = window.innerHeight;
-  const aspect = w / h;
-  roomCam.aspect = aspect;
-  const land = aspect > 1.2;
-  const tent = inTent();
-  const grow = tent ? 0.8 : 0.4 + 0.62 * roomHalf() / 1.65;
-  const dist = (aspect < 0.8 ? 9.4 : (land ? 6.4 : 7.4)) * grow * roomZoom;
-  const yaw = tent ? 0 : roomYaw, up = (tent ? 0.6 : 0.68) + (tent ? 0 : roomTilt);
-  const r0 = dist * 0.62 * Math.SQRT2 * (1 - (tent ? 0 : roomTilt) * 0.35);
-  roomCam.position.set(Math.sin(Math.PI / 4 + yaw) * r0, dist * up, Math.cos(Math.PI / 4 + yaw) * r0);
-  roomCam.lookAt(tent ? -0.15 : 0, tent ? 0.5 : 0.35, 0);
-  roomCutaway();
-  // keep the room clear of the panel: left of it on a wide screen, above it on a tall phone
-  const pe = document.getElementById("room");
-  const pr = pe && pe.classList.contains("show") ? pe.getBoundingClientRect() : null;
-  let ox = 0, oy = 0, vis = 1;
-  // v48: the top bar counts too, so the room sits in the clear space between it and the panel
+  const w = window.innerWidth, h = window.innerHeight, build = roomMode === "build", tall = w / h < 1.1;
   const tb = document.getElementById("topbar"), tr = tb ? tb.getBoundingClientRect() : null;
-  const topY = tr && tr.height ? Math.min(h * 0.25, tr.bottom + 4) : 0;
-  if(pr && pr.width > 0){
-    if(pr.left > w * 0.35 && pr.width < w * 0.7){ const vw = Math.max(120, pr.left - 8); ox = (w - vw) / 2; const vh = h - topY; oy = -topY / 2; vis = Math.min(vw / w, vh / h + 0.1); }
-    else if(pr.top > h * 0.3){ const vh = Math.max(120, pr.top - 8 - topY); oy = h / 2 - (topY + vh / 2); vis = vh / h; }
-    else { oy = -topY / 2; vis = (h - topY) / h; }
-  } else if(topY){ oy = -topY / 2; vis = (h - topY) / h; }
-  // a narrower view pulls the camera back a little so the whole room still fits
-  if(tent && vis < 0.98){
-    const k = 1 / Math.max(0.55, Math.sqrt(vis));
-    roomCam.position.multiplyScalar(k);
-    roomCam.lookAt(tent ? -0.15 : 0, tent ? 0.5 : 0.35, 0);
+  const q = roomRect; q.x0 = 0; q.x1 = w; q.y1 = h; q.y0 = tr && tr.height ? Math.min(h * 0.25, tr.bottom + 4) : 0;
+  const pe = document.getElementById("room"), pr = pe.classList.contains("show") ? pe.getBoundingClientRect() : null;
+  if(pr && pr.width){ if(!tall || pr.left > w * 0.35){ if(!pe.classList.contains("folded")) q.x1 = pr.left; } else q.y1 = pr.top; }
+  else if(tall) q.y1 = h - 76;
+  if(build){ if(tall){ q.x0 = roomTop ? 58 : 0; q.y0 += roomTop ? 52 : 6; } else { q.x0 = h <= 430 ? 104 : 56; q.y0 = 52; } } else if(!tall) q.y0 = 8;
+  if(!q.cur || !roomOpen) q.cur = [q.x0, q.y0, q.x1, q.y1];
+  aimRoomCam();
+}
+function easeRoomCam(dt){
+  const q = roomRect, g = [q.x0, q.y0, q.x1, q.y1], k = 1 - Math.exp(-dt * 11); let on = false;
+  if(q.cur) g.forEach((v, i)=>{ const d = v - q.cur[i]; if(Math.abs(d) > 0.4){ q.cur[i] += Math.abs(d) < 1.5 ? d : d * k; on = true; } });
+  if(roomYawTo !== null){ const d = roomYawTo - roomYaw; roomYaw += d * k; if(Math.abs(d) < 0.004){ roomYaw = roomYawTo; roomYawTo = null; } on = true; }
+  if(roomZoomTo !== null){ const d = roomZoomTo - roomZoom; roomZoom += d * k; if(Math.abs(d) < 0.004){ roomZoom = roomZoomTo; roomZoomTo = null; } on = true; }
+  if(on) aimRoomCam();
+}
+// where the camera has to stand to see the whole room from one direction
+function roomAim(yaw, tilt, fx, fy){
+  const B = roomB(), hx = B.W * CELL / 2 + 0.1, hz = B.D * CELL / 2 + 0.1, T = new THREE.Vector3(0, 0.35, 0), P = new THREE.Vector3(), R = camR, U = camU, tan = Math.tan(roomCam.fov * Math.PI / 360);
+  const up = 0.68 + tilt, r0 = 0.62 * Math.SQRT2 * (1 - tilt * 0.35), V = roomTop ? new THREE.Vector3(Math.sin(yaw) * 0.02, 1, Math.cos(yaw) * 0.02) : new THREE.Vector3(Math.sin(Math.PI / 4 + yaw) * r0, up, Math.cos(Math.PI / 4 + yaw) * r0); V.normalize();
+  let D = 9;
+  for(let n=0;n<5;n++){
+    roomCam.position.copy(T).addScaledVector(V, D); roomCam.lookAt(T); roomCam.updateMatrixWorld(true);
+    let x0 = 9, x1 = -9, y0 = 9, y1 = -9; [-hx, hx].forEach(x=> [-hz, hz].forEach(z=> [-0.1, 1.7].forEach(y=>{ if(y > 0 && (roomTop || roomLow || !(x * V.x < 0 || z * V.z < 0))) return; P.set(x, y, z).project(roomCam); x0 = Math.min(x0, P.x); x1 = Math.max(x1, P.x); y0 = Math.min(y0, P.y); y1 = Math.max(y1, P.y); })));
+    R.setFromMatrixColumn(roomCam.matrixWorld, 0); U.setFromMatrixColumn(roomCam.matrixWorld, 1);
+    T.addScaledVector(R, (x0 + x1) / 2 * D * tan * roomCam.aspect).addScaledVector(U, (y0 + y1) / 2 * D * tan); D *= Math.max((x1 - x0) / 2 / fx, (y1 - y0) / 2 / fy);
   }
-  if(!tent){
+  return { T, V, D, tan };
+}
+function aimRoomCam(){
+  const w = window.innerWidth, h = window.innerHeight, aspect = w / h, tent = inTent(), c = roomRect.cur || [0, 0, w, h];
+  const vw = Math.max(120, c[2] - c[0]), vh = Math.max(120, c[3] - c[1]), ox = (w - c[0] - c[2]) / 2, oy = (h - c[1] - c[3]) / 2;
+  roomCam.aspect = aspect;
+  if(tent){
+    const dist = (aspect < 0.8 ? 9.4 : (aspect > 1.2 ? 6.4 : 7.4)) * 0.8 * roomZoom, r0 = dist * 0.62 * Math.SQRT2, k = (roomMode === "build" ? 1.2 : 1) / Math.max(0.55, Math.sqrt(Math.min(vw / w + (aspect < 1 ? 0 : 0.1), vh / h + (aspect < 1 ? 0 : 0.1), 1)));
+    roomCam.position.set(Math.SQRT1_2 * r0, dist * 0.6, Math.SQRT1_2 * r0).multiplyScalar(k); roomCam.lookAt(-0.15, 0.5, 0); roomSpan = 2 * dist * k * Math.tan(roomCam.fov * Math.PI / 360); roomCutaway();
+  } else {
     roomCam.clearViewOffset(); roomCam.updateProjectionMatrix();
-    const B = roomB(), hx = B.W * CELL / 2 + 0.1, hz = B.D * CELL / 2 + 0.1, T = new THREE.Vector3(0, 0.35, 0), V = new THREE.Vector3(Math.sin(Math.PI / 4 + yaw) * r0, dist * up, Math.cos(Math.PI / 4 + yaw) * r0).normalize(), P = new THREE.Vector3(), R = new THREE.Vector3(), U = new THREE.Vector3();
-    const fx = Math.max(0.35, 1 - 2 * Math.abs(ox) / w) * 0.95, fy = Math.max(0.35, 1 - 2 * Math.abs(oy) / h) * 0.93, tan = Math.tan(roomCam.fov * Math.PI / 360); let D = dist;
-    for(let n=0;n<5;n++){
-      roomCam.position.copy(T).addScaledVector(V, D); roomCam.lookAt(T); roomCam.updateMatrixWorld(true);
-      let x0 = 9, x1 = -9, y0 = 9, y1 = -9; [-hx, hx].forEach(x=> [-hz, hz].forEach(z=> [-0.1, 1.7].forEach(y=>{ if(y > 0 && !(x * V.x < 0 || z * V.z < 0)) return; P.set(x, y, z).project(roomCam); x0 = Math.min(x0, P.x); x1 = Math.max(x1, P.x); y0 = Math.min(y0, P.y); y1 = Math.max(y1, P.y); })));
-      R.setFromMatrixColumn(roomCam.matrixWorld, 0); U.setFromMatrixColumn(roomCam.matrixWorld, 1);
-      T.addScaledVector(R, (x0 + x1) / 2 * D * tan * roomCam.aspect).addScaledVector(U, (y0 + y1) / 2 * D * tan); D *= Math.max((x1 - x0) / 2 / fx, (y1 - y0) / 2 / fy);
-    }
-    roomCam.position.copy(T).addScaledVector(V, D * roomZoom); roomCam.lookAt(T); roomCam.updateMatrixWorld(true); roomCamDir.copy(V); roomCutaway();
+    const A = roomAim(roomYaw, roomTilt, vw / w * 0.965, vh / h * 0.94);
+    A.T.add(roomPan); roomCam.position.copy(A.T).addScaledVector(A.V, A.D * roomZoom); roomCam.lookAt(A.T); roomCam.updateMatrixWorld(true); roomSpan = 2 * A.D * A.tan; roomCamDir.copy(A.V); roomCutaway();
   }
   roomCam.setViewOffset(w, h, ox, oy, w, h);
   roomCam.updateProjectionMatrix();
+}
+// the turn that shows this room biggest on this screen (a long room stands up on a tall phone)
+function bestRoomYaw(){
+  if(inTent()) return 0;
+  const w = window.innerWidth, h = window.innerHeight, c = roomRect.cur || [0, 0, w, h]; let best = 0, bd = 1e9;
+  roomCam.aspect = w / h; roomCam.clearViewOffset(); roomCam.updateProjectionMatrix();
+  (roomTop ? [0, Math.PI / 2] : [0, 0.15, 0.3, 0.45, 0.6, -0.15, -0.3]).forEach(y=>{ const D = roomAim(y, roomTilt, (c[2] - c[0]) / w * 0.965, (c[3] - c[1]) / h * 0.94).D; if(D < bd * 0.985){ bd = D; best = y; } });
+  return best;
 }
 function openRoom(gx, gy){
   if(closetOpen) closeCloset();
   const h = houseAt(gx, gy);
   roomHouseId = h.id;
-  roomPlacing = null; roomSel = -1; roomMoving = -1; roomYaw = 0; roomTilt = 0; roomStorey = 0;
+  roomPend = null; roomSel = -1; roomYaw = 0; roomTilt = 0; roomStorey = 0; roomMode = "live"; roomTop = roomLow = false; roomYawTo = roomZoomTo = null; roomPan.set(0, 0, 0); roomRect.cur = null; roomMeet = null;
   ["a","b"].forEach(k=>{ if(roomPeople[k] && roomPeople[k].parent) roomPeople[k].parent.remove(roomPeople[k]); });
   roomPeople.a = makePersonFor("a"); roomPeople.b = makePersonFor("b");
   roomWalk.a = roomWalk.b = null; roomZoom = 1; roomCatsIn = ""; roomVisit = null;
@@ -18275,26 +18315,25 @@ function openRoom(gx, gy){
   roomOpen = true;
   roomViewT = 0;
   document.body.classList.add("room-open");
-  document.getElementById("room").classList.add("show");
-  fitRoomCam();
-  rebuildRoom();
   roomTab = "furn";
   renderRoomUI();
+  fitRoomCam(); roomYaw = bestRoomYaw(); fitRoomCam();
+  rebuildRoom();
   if(inTent()){
     const hidden = curRoom().items.filter(it=> FURN[it.k] && !itemShown(it)).length;
     if(hidden) toast(`텐트가 좁아서 가구 ${hidden}개는 잠시 넣어 뒀어요. 오두막으로 넓히면 다시 나와요`);
   } else {
     let n = 0; try { n = +localStorage.getItem("woodland-roomwalk-tip") || 0; } catch(e){}
-    if(n < 3){ try { localStorage.setItem("woodland-roomwalk-tip", n + 1); } catch(e){} setTimeout(()=>{ if(roomOpen && !inTent()) toast("👣 바닥을 누르면 그쪽으로 걸어가요"); }, 700); }
+    if(n < 3){ try { localStorage.setItem("woodland-roomwalk-tip", n + 1); } catch(e){} setTimeout(()=>{ if(roomOpen && !inTent()) toast("👆 바닥을 누르면 걸어가고, 가구나 사람을 누르면 할 일이 나와요"); }, 700); }
   }
 }
 function closeRoom(){
   if(!roomOpen) return;
   roomOpen = false;
   if(roomExpand){ roomExpand = null; buildExpandMarks(); }
-  roomPlacing = null; roomSel = -1;
-  roomDrag = null; roomPlaceDrag = null; roomPress = null; roomMoving = -1; hideRoomFoot();
-  document.body.classList.remove("room-open");
+  roomPend = null; roomSel = -1; roomMode = "live"; roomMeet = null; closeBub();
+  roomDrag = null; roomPress = null; hideRoomFoot(); hideRoomTools();
+  document.body.classList.remove("room-open", "room-edit", "room-cook", "rm-drag");
   document.getElementById("room").classList.remove("show");
 }
 function roomHasStove(){ return curRoom().items.some(it=> it.k === "stove"); }
@@ -18445,7 +18484,7 @@ function upgradeRoomHouse(){
   }
   // v50: let them pick a wall from inside, since 동서남북 means little in here
   roomExpand = { h, lv, cur, by, centre, sel:null };
-  roomPlacing = null; roomSel = -1; roomMoving = -1;
+  roomPend = null; roomSel = -1; roomTop = roomLow = false; fitRoomCam();
   rebuildRoom();
   buildExpandMarks();
   renderRoomUI();
@@ -18487,146 +18526,27 @@ function roomBuildTick(dt){
 }
 
 function renderRoomUI(){
-  renderRoomUIInner();
+  renderRoomUIInner(); if(roomOpen) placeRoomTools();
   // the panel's size changes with what it shows, so the room view follows it
   if(roomOpen) requestAnimationFrame(()=>{ if(roomOpen) fitRoomCam(); });
 }
 function renderRoomUIInner(){
-  if(!roomDrag && !roomPlaceDrag && !roomPlacing) syncRoomFoot();
-  ["furn","style","cook"].forEach(t=> document.getElementById("room-tab-"+t).classList.toggle("on", roomTab === t));
-  const sel = document.getElementById("room-sel");
-  const items = curRoom().items;
-  if(roomSel >= 0 && items[roomSel]){
-    const f = FURN[items[roomSel].k];
-    sel.classList.add("show");
-    document.getElementById("room-sel-name").textContent = `${f.ico} ${f.name}`;
-    document.getElementById("room-sel-cook").style.display = f.k === "stove" ? "" : "none";
-    const use = FURN_USE[f.k], ub = document.getElementById("room-sel-use");
-    ub.style.display = use && !inTent() ? "" : "none";
-    if(use) ub.textContent = (use.toggle && items[roomSel].off) ? (f.k === "fireplace" ? "🔥 불 켜기" : "💡 켜기") : use.label;
-    { const it = items[roomSel], sb = document.getElementById("room-sel-size"), S = f.k === "bed" && BED_SIZES[(it.sz | 0) + 1]; sb.style.display = S ? "" : "none"; if(S) sb.textContent = "⤢ " + S.name; document.getElementById("room-sel-color").style.display = f.cols ? "" : "none"; document.getElementById("room-sel-rot").style.display = f.flat === "wall" ? "none" : ""; }
-    document.getElementById("room-sel-move").textContent = roomMoving === roomSel ? "옮기는 중…" : "옮기기";
-  } else sel.classList.remove("show");
-  const body = document.getElementById("room-body");
-  body.innerHTML = "";
-  document.getElementById("room-title").textContent = `${HOUSE_LEVELS[roomLevel()].ico} ${HOUSE_LEVELS[roomLevel()].name}${hasUpstairs() ? (roomStorey ? " 2층" : " 1층") : ""} 꾸미기`;
-  const stb = document.getElementById("room-storey");
-  stb.style.display = hasUpstairs() ? "" : "none";
-  stb.textContent = roomStorey ? "🪜 1층으로" : "🪜 2층으로";
-  if(roomTab === "furn"){
-    const lv = roomLevel(), L = HOUSE_LEVELS[lv];
-    const up = document.createElement("div");
-    up.className = "recipe";
-    const nx = HOUSE_LEVELS[lv + 1] && Object.assign({}, HOUSE_LEVELS[lv + 1], { cost: upCost(roomHouse(), lv) });
-    const hb = roomHouse() && roomHouse().build;
-    if(hb){
-      const T = HOUSE_LEVELS[hb.to];
-      up.innerHTML = `<span class="ico">🔨</span><span class="txt"><b>${T.name} 짓는 중</b> <small>가구 ${items.length}/${houseCap(roomHouse())}</small><br><small id="room-build-left"></small><span style="display:block;height:5px;border-radius:3px;background:rgba(0,0,0,0.12);margin-top:4px;overflow:hidden"><span id="room-build-bar" style="display:block;height:100%;width:0;background:#e8a54b"></span></span><small>짓는 동안에도 지금 집을 그대로 쓸 수 있어요</small></span>`;
-      if(gmMode){
-        const btn = document.createElement("button");
-        btn.className = "cook-btn"; btn.textContent = "바로 완성";
-        btn.addEventListener("click", hurryBuild);
-        up.appendChild(btn);
-      }
-      roomBuildT = 0;
-    } else if(roomExpand){
-      up.innerHTML = `<span class="ico">🧱</span><span class="txt"><b>어느 쪽 벽 너머로 넓힐까요?</b><br><small>넓히고 싶은 쪽 벽이나 바닥 끝의 화살표를 눌러 주세요. 회색은 막혔거나 울타리·길·나무가 있는 쪽이에요. 방을 끌어 돌리면 뒤쪽 벽도 보여요</small></span>`;
-      const cb = document.createElement("button");
-      cb.className = "cook-btn"; cb.textContent = "그만두기";
-      cb.addEventListener("click", endExpandPick);
-      up.appendChild(cb);
-    } else up.innerHTML = `<span class="ico">${L.ico}</span><span class="txt"><b>${L.name}</b> <small>가구 ${items.length}/${houseCap(roomHouse())}</small><br><small>${nx ? `넓히면 ${nx.name} · ${costText(nx.cost)} · 공사 약 ${Math.round((nx.secs || 60) / 60 * 2) / 2}분${nx.skill && !craftKnows(nx.skill) ? ` · 🛠️ '${CRAFT.find(c=> c.k === nx.skill).name}'을 배우면 열려요` : ""}` : "가장 큰 집이에요"}</small></span>`;
-    if(nx && !hb && !roomExpand){
-      const btn = document.createElement("button");
-      btn.className = "cook-btn"; btn.textContent = "넓히기"; btn.disabled = !canPay(nx.cost) || (nx.skill && !craftKnows(nx.skill));
-      btn.addEventListener("click", upgradeRoomHouse);
-      up.appendChild(btn);
-    }
-    body.appendChild(up);
-    const note = document.createElement("div");
-    note.className = "room-note";
-    note.textContent = roomPlacing
-      ? `${FURN[roomPlacing].name}${josaEulReul(FURN[roomPlacing].name)} 놓을 바닥을 탭해 주세요.`
-      : "가구를 고른 뒤 바닥을 탭하면 놓여요. 놓인 가구를 탭하면 옮기거나 돌리거나 치울 수 있어요. 바닥을 끌면 방이 돌아가요.";
-    body.appendChild(note);
-    if(!hb && !roomExpand && roomHouse() && lv > 0 && !roomHouse().brick){
-      const bh = roomHouse(), r2 = document.createElement("div"); r2.className = "recipe"; r2.innerHTML = `<span class="ico">🧱</span><span class="txt"><b>벽돌집으로 고쳐 짓기</b><br><small>${costText(brickHouseCost(bh))} · 가구 ${BRICK_CAP}개 더 · 가진 벽돌 ${oreBag().brick | 0}</small></span>`;
-      const bb = document.createElement("button"); bb.className = "cook-btn"; bb.textContent = "고쳐 짓기"; bb.disabled = !canPay(brickHouseCost(bh)); bb.addEventListener("click", ()=> askBrickHouse(bh)); r2.appendChild(bb); up.after(r2);
-    }
-    const cats = document.createElement("div"); cats.className = "furn-cats";
-    FURN_CATS.forEach(([k, lab])=>{ const b = document.createElement("button"); b.textContent = lab; b.className = furnCat === k ? "on" : ""; b.addEventListener("click", ()=>{ furnCat = k; furnScroll = 0; catScroll = cats.scrollLeft; renderRoomUI(); }); cats.appendChild(b); });
-    body.appendChild(cats); cats.scrollLeft = catScroll;
-    THUMB.wait.length = 0;
-    const chips = document.createElement("div");
-    chips.className = "chips furn-cards";
-    FURNITURE.filter(f=> furnCat === "all" || f.set === furnCat || FURN_CAT_OF[f.k] === furnCat).forEach(f=>{
-      const b = document.createElement("button");
-      const locked = f.minLvl && lv < f.minLvl;
-      b.className = "chip" + (roomPlacing === f.k ? " on" : "") + (locked ? " locked" : "");
-      b.innerHTML = `<span class="furn"><span>${locked ? "🔒 " : ""}${f.ico} ${f.name}</span><small>${locked ? HOUSE_LEVELS[f.minLvl].name + "부터 · 방을 나눠요" : costText(f.cost)}</small>${f.dim ? `<small class="fdim">${f.dim}cm${f.cols ? " · " + f.cols.length + "색" : ""}</small>` : ""}</span>`;
-      b.insertBefore(thumbImg("f:" + f.k, ()=> buildFurniture(f.k), ""), b.firstChild); if(!locked && !canPay(f.cost)) b.classList.add("poor");
-      if(locked){ b.addEventListener("click", ()=> toast(`${f.name}${josaEunNeun(f.name)} 집이 ${HOUSE_LEVELS[f.minLvl].name}만큼 커지면 놓을 수 있어요. 벽으로 방을 나눠요`)); chips.appendChild(b); return; }
-      b.addEventListener("click", ()=>{
-        roomSel = -1;
-        roomPlacing = roomPlacing === f.k ? null : f.k;
-        if(roomPlacing && !canPay(f.cost)) toast(`재료가 조금 모자라요 (${costText(f.cost)})`);
-        else if(roomPlacing) toast("👆 바닥을 누른 채 움직이면 놓일 칸이 보여요 · 파란 칸에서 손을 떼요");
-        rebuildRoom(); renderRoomUI();
-      });
-      chips.appendChild(b);
-    });
-    body.appendChild(chips);
-    // the pictures come first; growing the house and the notes sit under them, unless something is being built
-    if(!hb && !roomExpand){ body.appendChild(note); [...body.querySelectorAll(".recipe")].forEach(e=> body.appendChild(e)); }
-    chips.scrollLeft = furnScroll; chips.addEventListener("scroll", ()=>{ furnScroll = chips.scrollLeft; }, { passive:true });
-  } else if(roomTab === "style"){
-    const r = curRoom();
-    [["벽", WALLS, "wall"], ["바닥", FLOORS, "floor"]].forEach(([lab, list, key])=>{
-      const row = document.createElement("div"); row.className = "closet-row";
-      const l = document.createElement("div"); l.className = "lab"; l.textContent = lab; row.appendChild(l);
-      const chips = document.createElement("div"); chips.className = "chips";
-      list.forEach((opt, i)=>{
-        const b = document.createElement("button");
-        const known = finishKnown(opt);
-        b.className = "chip" + ((r[key]|0) === i ? " on" : "") + (known ? "" : " locked");
-        b.innerHTML = `<span style="display:inline-block;width:14px;height:14px;border-radius:4px;${finishSwatch(opt)}margin-right:5px;vertical-align:-2px;box-shadow:inset 0 0 0 1px rgba(0,0,0,.12)"></span>${known ? "" : "🔒 "}${opt.name}`;
-        const use = ()=>{ r[key] = i; saveRooms(); rebuildRoom(); renderRoomUI(); };
-        b.addEventListener("click", ()=>{ if(finishKnown(opt)) use(); else askLearnFinish(opt, use); });
-        chips.appendChild(b);
-      });
-      row.appendChild(chips); body.appendChild(row);
-    });
-    if(!gmMode){
-      const ln = document.createElement("div"); ln.className = "room-note";
-      const open = Object.keys(FINISH_LEARN).filter(f=> finishLearned.has(f)).map(f=> FINISH_LEARN[f].name);
-      ln.textContent = `🔒 표시 재질은 처음 한 번 재료를 들여 배우면 어디서든 계속 쓸 수 있어요.${open.length ? " 배운 것: " + open.join(", ") : ""}`;
-      body.appendChild(ln);
-    }
-    // the house's outside: walls and roof, seen from the village
-    const hh = roomHouse();
-    const head = document.createElement("div"); head.className = "room-note";
-    head.textContent = hh && roomLevel() > 0 ? "🏡 집 바깥 색 · 고르면 마을에서 보이는 집이 바로 바뀌어요" : "🏡 텐트를 오두막으로 넓히면 집 바깥 색도 고를 수 있어요";
-    body.appendChild(head);
-    if(hh && roomLevel() > 0){
-      const e = houseExt(hh);
-      [["바깥벽", EXT_WALLS, "w"], ["지붕", EXT_ROOFS, "r"]].forEach(([lab, list, key])=>{
-        const row = document.createElement("div"); row.className = "closet-row";
-        const l = document.createElement("div"); l.className = "lab"; l.textContent = lab; row.appendChild(l);
-        const chips = document.createElement("div"); chips.className = "chips";
-        list.forEach((opt, i)=>{
-          if(key === "w" && hh.brick && i !== 2 && i !== 3) return;
-          const b = document.createElement("button");
-          const known = (key === "w" && hh.brick) || finishKnown(opt);
-          b.className = "chip" + ((key === "w" && hh.brick ? (e.w === 3 ? 3 : 2) : e[key]) === i ? " on" : "") + (known ? "" : " locked");
-          b.innerHTML = `<span style="display:inline-block;width:14px;height:14px;border-radius:4px;${finishSwatch(opt)}margin-right:5px;vertical-align:-2px;box-shadow:inset 0 0 0 1px rgba(0,0,0,.12)"></span>${known ? "" : "🔒 "}${opt.name}`;
-          const use = ()=>{ setHouseExt(hh, key, i); renderRoomUI(); };
-          b.addEventListener("click", ()=>{ if(known) use(); else askLearnFinish(opt, use); });
-          chips.appendChild(b);
-        });
-        row.appendChild(chips); body.appendChild(row);
-      });
-    }
-  } else {
+  const build = roomMode === "build", cook = roomMode === "cook", P = document.getElementById("room"), $ = id=> document.getElementById(id);
+  if(roomSel >= 0 && !curRoom().items[roomSel]) roomSel = -1;
+  if(!roomDrag) syncRoomFoot();
+  document.body.classList.toggle("room-edit", build); document.body.classList.toggle("room-cook", cook);
+  P.classList.toggle("show", build || cook); if(!build) P.classList.remove("folded"); document.body.classList.toggle("room-fold", P.classList.contains("folded"));
+  ["furn","style","house"].forEach(t=> $("room-tab-"+t).classList.toggle("on", roomTab === t));
+  $("rm-cook").style.display = roomHasStove() ? "" : "none"; $("room-fold").textContent = P.classList.contains("folded") ? "▴" : "▾";
+  $("room-storey").style.display = hasUpstairs() ? "" : "none"; $("room-storey").innerHTML = roomStorey ? "🪜<i>1층으로</i>" : "🪜<i>2층으로</i>";
+  $("rm-topv").classList.toggle("on", roomTop); $("rm-walls").classList.toggle("on", roomLow); ["rm-topv","rm-walls","rm-turn"].forEach(k=> $(k).style.display = inTent() ? "none" : "");
+  $("rm-undo").disabled = !roomUndo.length; $("rm-redo").disabled = !roomRedo.length;
+  const body = $("room-body"), held = build && (roomPend || (roomSel >= 0 && curRoom().items[roomSel])), items = curRoom().items, tent = inTent();
+  const keep = body.dataset.tab === roomTab + furnCat && !held ? bodyScroll : 0;
+  body.innerHTML = ""; if(!build && !cook) return;
+  if(held && !P.classList.contains("folded")){ body.dataset.tab = ""; renderHeld(body, held); return; }
+  body.dataset.tab = roomTab + furnCat;
+  if(cook){
     const has = roomHasStove();
     const note = document.createElement("div"); note.className = "room-note";
     const owned = DISHES.filter(d=> dishes[d.k] > 0).map(d=> `${d.ico}${d.name} ${dishes[d.k]}`).join(" · ");
@@ -18659,7 +18579,107 @@ function renderRoomUIInner(){
       }
       body.appendChild(row);
     });
+  } else if(roomTab === "furn"){
+    const lv = roomLevel();
+    const cats = document.createElement("div"); cats.className = "furn-cats";
+    FURN_CATS.forEach(([k, lab])=>{ const b = document.createElement("button"); b.textContent = lab; b.className = furnCat === k ? "on" : ""; b.addEventListener("click", ()=>{ furnCat = k; furnScroll = 0; catScroll = cats.scrollLeft; renderRoomUI(); }); cats.appendChild(b); });
+    body.appendChild(cats); cats.scrollLeft = catScroll;
+    THUMB.wait.length = 0;
+    const chips = document.createElement("div");
+    chips.className = "chips furn-cards";
+    FURNITURE.filter(f=> furnCat === "all" || f.set === furnCat || FURN_CAT_OF[f.k] === furnCat).forEach(f=>{
+      const b = document.createElement("button"), locked = f.minLvl && lv < f.minLvl;
+      b.className = "chip" + (locked ? " locked" : "") + (!locked && !canPay(f.cost) ? " poor" : "");
+      b.innerHTML = `<span class="furn"><span>${locked ? "🔒 " : ""}${f.name}</span><small>${locked ? HOUSE_LEVELS[f.minLvl].name + "부터" : costText(f.cost)}</small></span>${f.cols ? `<span class="sw">${f.cols.map(c=> `<u style="background:#${c[1].toString(16).padStart(6, "0")}"></u>`).join("")}</span>` : ""}`;
+      b.insertBefore(thumbImg("f:" + f.k, ()=> buildFurniture(f.k), ""), b.firstChild);
+      b.addEventListener("click", ()=>{ if(locked) toast(`${f.name}${josaEunNeun(f.name)} 집이 ${HOUSE_LEVELS[f.minLvl].name}만큼 커지면 놓을 수 있어요`); else startPend(f.k); });
+      chips.appendChild(b);
+    });
+    body.appendChild(chips);
+    chips.scrollLeft = furnScroll; chips.addEventListener("scroll", ()=>{ furnScroll = chips.scrollLeft; }, { passive:true });
+  } else if(roomTab === "style"){
+    const r = curRoom();
+    [["벽", WALLS, "wall"], ["바닥", FLOORS, "floor"]].forEach(([lab, list, key])=>{
+      const row = document.createElement("div"); row.className = "closet-row";
+      const l = document.createElement("div"); l.className = "lab"; l.textContent = lab; row.appendChild(l);
+      const chips = document.createElement("div"); chips.className = "chips";
+      list.forEach((opt, i)=>{
+        const b = document.createElement("button");
+        const known = finishKnown(opt);
+        b.className = "chip" + ((r[key]|0) === i ? " on" : "") + (known ? "" : " locked");
+        b.innerHTML = `<span style="display:inline-block;width:14px;height:14px;border-radius:4px;${finishSwatch(opt)}margin-right:5px;vertical-align:-2px;box-shadow:inset 0 0 0 1px rgba(0,0,0,.12)"></span>${known ? "" : "🔒 "}${opt.name}`;
+        const use = ()=>{ roomDo(()=>{ r[key] = i; }); rebuildRoom(); renderRoomUI(); };
+        b.addEventListener("click", ()=>{ if(finishKnown(opt)) use(); else askLearnFinish(opt, use); });
+        chips.appendChild(b);
+      });
+      row.appendChild(chips); body.appendChild(row);
+    });
+    if(!gmMode){
+      const ln = document.createElement("div"); ln.className = "room-note";
+      const open = Object.keys(FINISH_LEARN).filter(f=> finishLearned.has(f)).map(f=> FINISH_LEARN[f].name);
+      ln.textContent = `🔒 표시 재질은 처음 한 번 재료를 들여 배우면 어디서든 계속 쓸 수 있어요.${open.length ? " 배운 것: " + open.join(", ") : ""}`;
+      body.appendChild(ln);
+    }
+  } else {
+    const lv = roomLevel(), L = HOUSE_LEVELS[lv];
+    const up = document.createElement("div");
+    up.className = "recipe";
+    const nx = HOUSE_LEVELS[lv + 1] && Object.assign({}, HOUSE_LEVELS[lv + 1], { cost: upCost(roomHouse(), lv) });
+    const hb = roomHouse() && roomHouse().build;
+    if(hb){
+      const T = HOUSE_LEVELS[hb.to];
+      up.innerHTML = `<span class="ico">🔨</span><span class="txt"><b>${T.name} 짓는 중</b> <small>가구 ${items.length}/${houseCap(roomHouse())}</small><br><small id="room-build-left"></small><span style="display:block;height:5px;border-radius:3px;background:rgba(0,0,0,0.12);margin-top:4px;overflow:hidden"><span id="room-build-bar" style="display:block;height:100%;width:0;background:#e8a54b"></span></span><small>짓는 동안에도 지금 집을 그대로 쓸 수 있어요</small></span>`;
+      if(gmMode){
+        const btn = document.createElement("button");
+        btn.className = "cook-btn"; btn.textContent = "바로 완성";
+        btn.addEventListener("click", hurryBuild);
+        up.appendChild(btn);
+      }
+      roomBuildT = 0;
+    } else if(roomExpand){
+      up.innerHTML = `<span class="ico">🧱</span><span class="txt"><b>어느 쪽 벽 너머로 넓힐까요?</b><br><small>넓히고 싶은 쪽 벽이나 바닥 끝의 화살표를 눌러 주세요. 회색은 막혔거나 울타리·길·나무가 있는 쪽이에요. 방을 끌어 돌리면 뒤쪽 벽도 보여요</small></span>`;
+      const cb = document.createElement("button");
+      cb.className = "cook-btn"; cb.textContent = "그만두기";
+      cb.addEventListener("click", endExpandPick);
+      up.appendChild(cb);
+    } else up.innerHTML = `<span class="ico">${L.ico}</span><span class="txt"><b>${L.name}</b> <small>가구 ${items.length}/${houseCap(roomHouse())}</small><br><small>${nx ? `넓히면 ${nx.name} · ${costText(nx.cost)} · 공사 약 ${Math.round((nx.secs || 60) / 60 * 2) / 2}분${nx.skill && !craftKnows(nx.skill) ? ` · 🛠️ '${CRAFT.find(c=> c.k === nx.skill).name}'을 배우면 열려요` : ""}` : "가장 큰 집이에요"}</small></span>`;
+    if(nx && !hb && !roomExpand){
+      const btn = document.createElement("button");
+      btn.className = "cook-btn"; btn.textContent = "넓히기"; btn.disabled = !canPay(nx.cost) || (nx.skill && !craftKnows(nx.skill));
+      btn.addEventListener("click", upgradeRoomHouse);
+      up.appendChild(btn);
+    }
+    body.appendChild(up);
+    if(!hb && !roomExpand && roomHouse() && lv > 0 && !roomHouse().brick){
+      const bh = roomHouse(), r2 = document.createElement("div"); r2.className = "recipe"; r2.innerHTML = `<span class="ico">🧱</span><span class="txt"><b>벽돌집으로 고쳐 짓기</b><br><small>${costText(brickHouseCost(bh))} · 가구 ${BRICK_CAP}개 더 · 가진 벽돌 ${oreBag().brick | 0}</small></span>`;
+      const bb = document.createElement("button"); bb.className = "cook-btn"; bb.textContent = "고쳐 짓기"; bb.disabled = !canPay(brickHouseCost(bh)); bb.addEventListener("click", ()=> askBrickHouse(bh)); r2.appendChild(bb); up.after(r2);
+    }
+    // the house's outside: walls and roof, seen from the village
+    const hh = roomHouse();
+    const head = document.createElement("div"); head.className = "room-note";
+    head.textContent = hh && roomLevel() > 0 ? "🏡 집 바깥 색 · 고르면 마을에서 보이는 집이 바로 바뀌어요" : "🏡 텐트를 오두막으로 넓히면 집 바깥 색도 고를 수 있어요";
+    body.appendChild(head);
+    if(hh && roomLevel() > 0){
+      const e = houseExt(hh);
+      [["바깥벽", EXT_WALLS, "w"], ["지붕", EXT_ROOFS, "r"]].forEach(([lab, list, key])=>{
+        const row = document.createElement("div"); row.className = "closet-row";
+        const l = document.createElement("div"); l.className = "lab"; l.textContent = lab; row.appendChild(l);
+        const chips = document.createElement("div"); chips.className = "chips";
+        list.forEach((opt, i)=>{
+          if(key === "w" && hh.brick && i !== 2 && i !== 3) return;
+          const b = document.createElement("button");
+          const known = (key === "w" && hh.brick) || finishKnown(opt);
+          b.className = "chip" + ((key === "w" && hh.brick ? (e.w === 3 ? 3 : 2) : e[key]) === i ? " on" : "") + (known ? "" : " locked");
+          b.innerHTML = `<span style="display:inline-block;width:14px;height:14px;border-radius:4px;${finishSwatch(opt)}margin-right:5px;vertical-align:-2px;box-shadow:inset 0 0 0 1px rgba(0,0,0,.12)"></span>${known ? "" : "🔒 "}${opt.name}`;
+          const use = ()=>{ setHouseExt(hh, key, i); renderRoomUI(); };
+          b.addEventListener("click", ()=>{ if(known) use(); else askLearnFinish(opt, use); });
+          chips.appendChild(b);
+        });
+        row.appendChild(chips); body.appendChild(row);
+      });
+    }
   }
+  body.scrollTop = keep;
 }
 // the two keepers share a dish: it rests them, and the next two gathers get a little extra
 function eatDish(d){
@@ -18695,120 +18715,35 @@ function handleRoomTap(e){
   ndcFromEvent(e);
   raycaster.setFromCamera(pointerNdc, roomCam);
   if(roomExpand){ expandPickTap(); return; }
-  if(!roomPlacing && roomMoving < 0 && roomCats.length){
+  if(roomMode === "cook"){ setRoomMode("live"); return; }
+  if(roomMode === "build"){
+    if(roomPend){ const pt = roomFloorPoint(e); if(pt && !pendAt(e)){ const sn = pendSnap(pt.x, pt.z); roomPend.x = sn.x; roomPend.z = sn.z; roomPend.r = sn.r; showPend(); renderRoomUI(); } return; }
+    const idx = pickPiece(e, true), to = idx === roomSel ? -1 : idx;
+    if(to !== roomSel){ roomSel = to; if(to >= 0) sfx("ui"); rebuildRoom(); renderRoomUI(); }
+    return;
+  }
+  if(roomBub){ closeBub(); return; }
+  if(roomCats.length){
     const hc = raycaster.intersectObjects(roomCats.map(c=> c.m), true);
-    if(hc.length){ let o = hc[0].object; const c = roomCats.find(c=>{ let p = o; while(p){ if(p === c.m) return true; p = p.parent; } return false; }); if(c){ visitRoomCat(c); return; } }
+    if(hc.length){ const c = roomCats.find(c=>{ let p = hc[0].object; while(p){ if(p === c.m) return true; p = p.parent; } return false; }); if(c){ visitRoomCat(c); return; } }
   }
-  const ih = raycaster.intersectObjects(roomItems.children.filter(o=> o.visible), true);
-  if(ih.length && !roomPlacing && roomMoving < 0){
-    let o = ih[0].object;
-    while(o && o.parent !== roomItems) o = o.parent;
-    if(o){
-      roomSel = o.userData.idx === roomSel ? -1 : o.userData.idx;
-      roomTab = "furn";
-      rebuildRoom(); renderRoomUI();
-      return;
-    }
+  const who = personAt(e);
+  if(who){ personBub(who); return; }
+  const idx = pickPiece(e, false);
+  if(idx >= 0 && !(FURN[curRoom().items[idx].k].flat === true)){ pieceBub(idx); return; }
+  const fp = roomFloorPoint(e), st = roomWalk[currentAvatar], B = roomB();
+  if(!fp || Math.abs(fp.x) > B.W * CELL / 2 || Math.abs(fp.z) > B.D * CELL / 2) return;
+  // walk the player's own villager to where they tapped
+  if(!inTent() && st && roomWrap[currentAvatar].parent){
+    const x = fp.x, z = fp.z;
+    endRoomAct(currentAvatar); roomVisit = null; roomMeet = null;
+    const end = walkRoomTo({ x, z });
+    roomTapMark.position.set(end.x, 0.01, end.z);
+    roomTapMark.userData.t = 0; roomTapMark.visible = true;
   }
-  const fh = raycaster.intersectObject(roomFloor, false);
-  if(roomMoving >= 0){
-    const it = curRoom().items[roomMoving];
-    if(!it || !fh.length){ roomMoving = -1; rebuildRoom(); renderRoomUI(); return; }
-    const f = FURN[it.k], fp = footprint(it);
-    const B = roomB();
-    const px = fh[0].point.x + GH, pz = fh[0].point.z + GH;
-    let x = clamp(Math.round(px / CELL - fp.w / 2), B.x0, B.x1 - fp.w);
-    let z = clamp(Math.round(pz / CELL - fp.d / 2), B.z0, B.z1 - fp.d);
-    if(inTent()){ x = clamp(x, 5 + TO, 15 + TO - fp.w); z = clamp(z, (f.flat ? 6 : 8) + TO, 14 + TO - fp.d); }
-    let nr = it.r; if(f.flat === "wall"){ const sn = wallSnap(f, fh[0].point.x, fh[0].point.z); x = sn.x; z = sn.z; fp.w = sn.w; fp.d = sn.d; nr = sn.r; }
-    if(!cellsFree(x, z, fp.w, fp.d, f.flat, roomMoving)){ toast(inTent() ? "텐트 안 그 자리엔 놓을 수 없어요" : "그 자리엔 이미 가구가 있어요"); return; }
-    it.x = x; it.z = z; it.r = nr;
-    roomSel = roomMoving; roomMoving = -1;
-    saveRooms(); rebuildRoom(); renderRoomUI();
-    toast(`${f.ico} ${f.name}${josaEulReul(f.name)} 옮겼어요`);
-    return;
-  }
-  if(!fh.length){ if(roomSel >= 0){ roomSel = -1; rebuildRoom(); renderRoomUI(); } return; }
-  if(!roomPlacing){
-    if(roomSel >= 0){ roomSel = -1; rebuildRoom(); renderRoomUI(); return; }
-    // nothing being placed or picked: walk the player's own villager to where they tapped
-    const st = roomWalk[currentAvatar];
-    if(!inTent() && st && roomWrap[currentAvatar].parent){
-      endRoomAct(currentAvatar); roomVisit = null;
-      const goal = roomCellOf(fh[0].point);
-      planRoomWalk(currentAvatar, goal);
-      roomTapMark.position.set(fh[0].point.x, fh[0].point.y + 0.01, fh[0].point.z);
-      roomTapMark.userData.t = 0; roomTapMark.visible = true;
-    }
-    return;
-  }
-  const f = FURN[roomPlacing];
-  const sn = snapPiece(f, null, fh[0].point.x, fh[0].point.z);
-  placeNewFurniture(f, sn.x, sn.z, sn.r);
 }
-function placeNewFurniture(f, x, z, r){
-  r = f.flat === "wall" ? r | 0 : 0;
-  if(inTent() && f.flat === "wall"){ toast("텐트 천에는 걸 수 없어요. 오두막으로 넓히면 벽에 걸 수 있어요"); return; }
-  if(inTent()){
-    if(!tentFits(x, z, f.w, f.d, f.flat)){ toast(f.d > 6 || z + f.d > 14 + TO ? "텐트가 좁아서 그 가구는 들어가지 않아요" : "거긴 침낭 자리예요. 다른 곳을 골라 주세요"); return; }
-  }
-  if(!cellsFree(x, z, r % 2 ? f.d : f.w, r % 2 ? f.w : f.d, f.flat, -1)){ toast(f.flat === "wall" ? "창문이나 문, 다른 장식이 있는 벽이에요. 옆으로 조금 옮겨 주세요" : "그 자리엔 이미 가구가 있어요"); return; }
-  if(curRoom().items.filter(itemShown).length + (hasUpstairs() ? curRoom().items.filter(it=> (it.f||0) !== roomStorey).length : 0) >= houseCap(roomHouse())){ toast(`지금 집엔 가구를 ${houseCap(roomHouse())}개까지 놓을 수 있어요. 집을 넓혀 보세요`); return; }
-  if(!canPay(f.cost)){ toast(`재료가 모자라요 (${costText(f.cost)})`); return; }
-  pay(f.cost);
-  craftXp(2);
-  curRoom().items.push(hasUpstairs() && roomStorey ? { k:f.k, x, z, r, f:1 } : { k:f.k, x, z, r });
-  roomPlacing = null;
-  saveRooms(); updateResBar(); save();
-  toast(`${f.ico} ${f.name}${josaEulReul(f.name)} 놓았어요`);
-  rebuildRoom(); renderRoomUI();
-}
-function rotateSelected(){
-  const items = curRoom().items;
-  const it = items[roomSel];
-  if(!it) return;
-  if(FURN[it.k].flat === "wall"){ toast("벽 장식은 돌리는 대신, 꾹 누른 채 다른 벽으로 끌어 주세요"); return; }
-  const f = Object.assign({}, FURN[it.k], pieceDim(it));
-  const nr = (it.r + 1) % 4;
-  const fp = (nr % 2) ? { w:f.d, d:f.w } : { w:f.w, d:f.d };
-  // turn around the piece's centre, nudged back inside the room if needed
-  const cx = it.x + footprint(it).w / 2, cz = it.z + footprint(it).d / 2;
-  const B = roomB();
-  const nx = clamp(Math.round(cx - fp.w / 2), B.x0, B.x1 - fp.w), nz = clamp(Math.round(cz - fp.d / 2), B.z0, B.z1 - fp.d);
-  if(!cellsFree(nx, nz, fp.w, fp.d, f.flat, roomSel)){ toast(inTent() ? "텐트가 좁아서 돌릴 자리가 없어요" : "돌릴 자리가 부족해요"); return; }
-  it.r = nr; it.x = nx; it.z = nz;
-  saveRooms(); rebuildRoom(); renderRoomUI();
-}
-function removeSelected(){
-  const items = curRoom().items;
-  const it = items[roomSel];
-  if(!it) return;
-  const f = FURN[it.k], back = pieceCost(it);
-  items.splice(roomSel, 1);
-  roomSel = -1;
-  // the materials come back to the storehouse
-  Object.keys(back).forEach(k=> giveReward(k, back[k]));
-  toast(`${f.ico} ${f.name}${josaEulReul(f.name)} 치웠어요. 재료는 돌려받았어요`);
-  saveRooms(); updateResBar(); save(); rebuildRoom(); renderRoomUI();
-}
-document.getElementById("room-done").addEventListener("click", closeRoom);
-document.getElementById("room-tab-furn").addEventListener("click", ()=>{ roomTab = "furn"; renderRoomUI(); });
-document.getElementById("room-tab-style").addEventListener("click", ()=>{ roomTab = "style"; roomPlacing = null; renderRoomUI(); });
-document.getElementById("room-tab-cook").addEventListener("click", ()=>{ roomTab = "cook"; roomPlacing = null; renderRoomUI(); });
-document.getElementById("room-sel-rot").addEventListener("click", rotateSelected);
-document.getElementById("room-storey").addEventListener("click", ()=>{ if(!hasUpstairs()) return; roomStorey = roomStorey ? 0 : 1; roomSel = -1; roomPlacing = null; roomMoving = -1; ["a","b"].forEach(k=>{ if(roomWalk[k]) roomWalk[k] = null; }); rebuildRoom(); renderRoomUI(); toast(roomStorey ? "🪜 계단을 올라 2층에 왔어요" : "🪜 1층으로 내려왔어요"); });
-document.getElementById("room-sel-move").addEventListener("click", ()=>{ if(roomSel < 0) return; roomMoving = roomMoving === roomSel ? -1 : roomSel; renderRoomUI(); if(roomMoving >= 0) toast("👆 가구를 끌거나, 옮길 자리의 바닥을 눌러 주세요"); });
-document.getElementById("room-sel-size").addEventListener("click", ()=> growBed(roomSel));
-document.getElementById("room-sel-del").addEventListener("click", removeSelected);
-document.getElementById("room-sel-use").addEventListener("click", ()=>{ if(roomSel >= 0) useFurniture(roomSel); });
-document.getElementById("room-fold").addEventListener("click", ()=>{
-  const r = document.getElementById("room"); r.classList.toggle("folded");
-  document.getElementById("room-fold").textContent = r.classList.contains("folded") ? "▴ 가구" : "👁 방 보기";
-  requestAnimationFrame(fitRoomCam);
-});
-document.getElementById("room-sel-cook").addEventListener("click", ()=>{ roomTab = "cook"; roomSel = -1; rebuildRoom(); renderRoomUI(); });
-
 function stepRoom(dt){
+  easeRoomCam(dt); stepRoomMeet(dt); placeRoomTools();
   stepExpandMarks(dt);
   // daylight through the window by day; lamps and the stove carry the room at night
   const day = 1 - env.night;
@@ -18990,13 +18925,9 @@ function pickTileAt(e){
 }
 function handleLongPress(e){
   if(roomOpen){
-    ndcFromEvent(e);
-    raycaster.setFromCamera(pointerNdc, roomCam);
-    const ih = raycaster.intersectObjects(roomItems.children.filter(o=> o.visible), true);
-    if(!ih.length) return;
-    let o = ih[0].object; while(o && o.parent !== roomItems) o = o.parent;
-    if(!o) return;
-    if(startRoomDrag(o.userData.idx, e)) toast("✋ 그대로 끌어 보세요 · 파란 칸에서 손을 떼면 놓여요");
+    if(roomMode === "build"){ longPressed = false; return; }
+    // a long press while living in the room opens decorating with that piece picked
+    const idx = pickPiece(e, false); if(idx >= 0) enterBuild(idx);
     return;
   }
   if(closetOpen) return;
@@ -20577,8 +20508,9 @@ function stepLeaves(dt){
 
 function animate(){
   requestAnimationFrame(animate);
-  const dt = Math.min(clock.getDelta(), 0.05);
+  const raw = Math.min(clock.getDelta(), 0.2), dt = Math.min(raw, 0.05);
   elapsed += dt;
+  walkCatchUp(raw - dt);
   stepPlayer(dt);
   stepCompanion(dt);
   stepAnimals(dt);
@@ -22406,7 +22338,7 @@ document.addEventListener("keydown", (e)=>{
   if(panelEl.classList.contains("show")){ document.getElementById("panel-x").click(); return; }
   if(miniOn){ miniClose(); return; }
   if(closeTopWindow()) return;
-  if(roomOpen) closeRoom();
+  if(roomOpen){ if(roomBub) closeBub(); else if(roomPend || roomSel >= 0) dropHeld(); else if(roomMode !== "live") setRoomMode("live"); else closeRoom(); }
 });
 // a clear way out while a new spot is being chosen, outdoors or in the room
 const placeStop = document.createElement("button");
@@ -22416,16 +22348,15 @@ placeStop.addEventListener("pointerdown", e=> e.stopPropagation());
 placeStop.addEventListener("click", (e)=>{
   e.stopPropagation();
   if(placeMode){ placeMode = null; setHint("옮기기를 그만뒀어요", 1500); }
-  else if(roomOpen){ if(roomExpand) endExpandPick(); roomPlacing = null; roomMoving = -1; roomSel = -1; hideRoomFoot(); rebuildRoom(); renderRoomUI(); }
+  else if(roomOpen) endExpandPick();
   stepPlaceStop();
 });
 function stepPlaceStop(){
-  const on = !!placeMode || (roomOpen && (!!roomPlacing || roomMoving >= 0 || !!roomExpand));
-  const label = placeMode || roomMoving >= 0 ? "✕ 옮기기 그만두기" : (roomExpand ? "✕ 넓히기 그만두기" : "✕ 놓기 그만두기");
+  const on = !!placeMode || (roomOpen && !!roomExpand);
+  const label = placeMode ? "✕ 옮기기 그만두기" : "✕ 넓히기 그만두기";
   if(on && placeStop.textContent !== label) placeStop.textContent = label;
   placeStop.style.display = on ? "block" : "none";
 }
-document.getElementById("room-sel-x").addEventListener("click", ()=>{ roomSel = -1; roomMoving = -1; rebuildRoom(); renderRoomUI(); });
 
 /* ---- pictures of the real models, drawn once each for the build sheet and the furniture list ---- */
 const THUMB = { px:160, urls:{}, wait:[], rt:null, scene:null, cam:null, timer:0 };
@@ -23336,12 +23267,260 @@ Object.assign(FURN_USE, {
   t_mod:{ label:"🛋️ 앉기", pose:"sit", on:true, y:0.28, pair:true, msg:"넓은 소파에 나란히 파묻혔어요" }, t_cab:{ label:"🟧 열어 보기", pose:"lean", dur:5, open:true, msg:"수납장을 열어 음반을 골라요" }, t_low:{ label:"🛌 눕기", pose:"lie", on:true, y:0.22, pair:true, wide:0.2, dur:16, msg:"낮은 침대에 나란히 누웠어요" }, t_round:{ label:"🍚 같이 밥 먹기", pose:"drink", stool:true, y:0.27, pair:true, msg:"둥근 식탁에 앉아 밥을 먹어요" },
   t_recl:{ label:"💺 기대앉기", pose:"sit", on:true, y:0.29, open:true, msg:"발받침을 올리고 길게 기대앉았어요" }, t_hang:{ label:"👕 옷 고르기", pose:"look", dur:2, closet:true }, t_retro:{ label:"🗃️ 열어 보기", pose:"lean", dur:5, open:true, msg:"캐비닛을 열어 찻잔을 꺼내요" }, t_side:{ label:"☕ 차 마시기", pose:"look", dur:6, msg:"협탁 위 따뜻한 차 향을 맡아요" }, t_desk:{ label:"💻 일하기", pose:"write", stool:true, y:0.27, dur:14, msg:"책상에 앉아 오늘 할 일을 적어요" }, t_lamp:{ label:"💡 끄기", toggle:true },
 });
-// 🎨 another colour, as often as you like
-function recolorSelected(){ const it = curRoom().items[roomSel], f = it && FURN[it.k]; if(!f || !f.cols) return; it.v = ((it.v | 0) + 1) % f.cols.length; saveRooms(); rebuildRoom(); renderRoomUI(); sfx("ui"); toast(`🎨 ${f.name}${josaEulReul(f.name)} ${f.cols[it.v][0]} 색으로 바꿨어요`); }
-document.getElementById("room-sel-color").addEventListener("click", recolorSelected);
+/* ---- v87: decorating like a life sim. Two modes (living, decorating), a new piece is tried out before it is paid for,
+   the tools sit beside the piece, and every change can be taken back ---- */
+let roomUndo = [], roomRedo = [], roomLast = "", roomBub = null, roomMeet = null, bodyScroll = 0, heldTop = { key:"", y:0.6 };
+document.getElementById("room-body").addEventListener("scroll", e=>{ bodyScroll = e.target.scrollTop; }, { passive:true });
+const roomSnapshot = ()=>{ const r = curRoom(); return JSON.stringify([r.items, r.wall | 0, r.floor | 0]); };
+// do something to the room and remember how it was. If the other phone changed the room meanwhile, the memory starts again
+function roomDo(f){
+  const b = roomSnapshot(); if(roomLast && b !== roomLast){ roomUndo.length = 0; roomRedo.length = 0; }
+  f(); const a = roomSnapshot(); roomLast = a;
+  if(a !== b){ roomUndo.push(b); if(roomUndo.length > 40) roomUndo.shift(); roomRedo.length = 0; saveRooms(); save(); }
+}
+function roomBack(redo){
+  const from = redo ? roomRedo : roomUndo, to = redo ? roomUndo : roomRedo;
+  if(roomPend){ dropHeld(); return; }
+  if(!from.length) return;
+  const now = roomSnapshot(), r = curRoom();
+  if(now !== roomLast){ roomUndo.length = 0; roomRedo.length = 0; roomLast = now; renderRoomUI(); toast("그사이 방이 바뀌어서, 지금부터 다시 기억할게요"); return; }
+  const was = JSON.parse(from[from.length - 1]), diff = {}, add = (L, n)=> L.forEach(it=>{ if(!FURN[it.k]) return; const c = pieceCost(it); Object.keys(c).forEach(k=> diff[k] = (diff[k] || 0) + c[k] * n); });
+  add(was[0], 1); add(r.items, -1);
+  const due = {}; Object.keys(diff).forEach(k=>{ if(diff[k] > 0) due[k] = diff[k]; });
+  if(!canPay(due)){ toast(`재료가 모자라서 되돌릴 수 없어요 (${costText(due)})`); return; }
+  pay(due); Object.keys(diff).forEach(k=> diff[k] = -diff[k]); refundPiece(diff);
+  from.pop(); to.push(now); ["a", "b"].forEach(k=> endRoomAct(k));
+  r.items = was[0]; r.wall = was[1]; r.floor = was[2]; roomLast = roomSnapshot(); roomSel = -1;
+  saveRooms(); updateResBar(); save(); sfx("ui"); rebuildRoom(); renderRoomUI();
+}
+// materials that come back from furniture are not newly gathered, so they don't count towards a gathering wish
+function refundPiece(c){ Object.keys(c).forEach(k=>{ let n = c[k]; if(!(n > 0)) return; if(!gmMode && !ORES[k] && res[k] < CARRY_CAP[k]){ const g = Math.min(n, CARRY_CAP[k] - res[k]); res[k] += g; n -= g; } if(n > 0) giveReward(k, n); }); }
+function setRoomMode(m){
+  if(!roomOpen) return;
+  roomPend = null; roomSel = -1; roomDrag = null; closeBub(); if(roomExpand) endExpandPick();
+  const was = roomMode; roomMode = m; roomMeet = null;
+  if(m === "build"){ roomUndo.length = 0; roomRedo.length = 0; roomLast = roomSnapshot(); ["a", "b"].forEach(k=>{ const st = roomWalk[k]; if(st){ st.path = []; st.goal = null; st.pendingAct = null; } }); }
+  if(was === "build"){ roomTop = roomLow = false; roomTilt = 0; roomZoomTo = 1; roomPan.set(0, 0, 0); document.getElementById("room").classList.remove("folded"); }
+  rebuildRoom(); renderRoomUI(); fitRoomCam(); if(was === "build") roomYawTo = bestRoomYaw(); aimRoomCam();
+}
+function enterBuild(idx){ setRoomMode("build"); if(roomTab === "cook") roomTab = "furn"; if(idx >= 0){ roomSel = idx; buzz(14); rebuildRoom(); renderRoomUI(); } }
+// people get up before their seat is carried away
+function leavePiece(it){ ["a", "b"].forEach(k=>{ const st = roomWalk[k]; if(st && ((st.act && st.act.it === it) || (st.pendingAct && st.pendingAct.it === it))) endRoomAct(k); }); }
+
+/* ---- which piece is under the finger: straight under it first, then a little around it ---- */
+function rayAt(x, y, L){ ndcFromEvent({ clientX:x, clientY:y }); raycaster.setFromCamera(pointerNdc, roomCam); return raycaster.intersectObjects(L, true); }
+function pickPiece(e, wide){
+  const L = roomItems.children.filter(o=> o.visible), items = curRoom().items; let rug = -1;
+  for(const q of wide ? [0, 8, 15, 22] : [0, 7, 13]) for(let a=0;a<(q ? 8 : 1);a++){
+    const h = rayAt(e.clientX + Math.cos(a * Math.PI / 4) * q, e.clientY + Math.sin(a * Math.PI / 4) * q, L);
+    if(!h.length) continue;
+    let o = h[0].object; while(o && o.parent !== roomItems) o = o.parent;
+    const i = o ? o.userData.idx : -1; if(i < 0 || !items[i]) continue;
+    if(FURN[items[i].k].flat === true){ if(!q) rug = i; } else if(rug < 0 || q <= 8) return i;
+  }
+  return rug;
+}
+function pendAt(e){ if(!roomPend) return false; return [0, 12, 24].some(q=> [0,1,2,3,4,5,6,7].some(a=> rayAt(e.clientX + Math.cos(a * Math.PI / 4) * q, e.clientY + Math.sin(a * Math.PI / 4) * q, [roomGhost, roomFootFill]).length)); }
+function personAt(e){
+  let best = null, bd = 1e9; if(inTent()) return null;
+  ["a", "b"].forEach(k=>{
+    const W = roomWrap[k]; if(!W.parent) return; const lie = roomWalk[k] && roomWalk[k].act && roomWalk[k].act.use.pose === "lie";
+    const f = toScreen(W.position.x, 0, W.position.z), h = toScreen(W.position.x, lie ? 0.5 : 1.0, W.position.z), H = Math.max(30, f.y - h.y), mid = (f.y + h.y) / 2, dx = Math.abs(e.clientX - f.x), dy = Math.abs(e.clientY - mid);
+    if(dx < Math.max(15, H * 0.26) && dy < H * 0.56 && dx + dy < bd){ bd = dx + dy; best = k; }
+  });
+  return best;
+}
+const _ts = new THREE.Vector3();
+function toScreen(x, y, z){ _ts.set(x, y, z).project(roomCam); return { x:(_ts.x + 1) / 2 * window.innerWidth, y:(1 - _ts.y) / 2 * window.innerHeight }; }
+
+/* ---- trying a new piece ---- */
+const SIZE_STEPS = [80, 90, 100, 110, 120], RUG_STEPS = [80, 100, 120, 140, 160], NO_SIZE = { wall:1, doorwall:1, bed:1, catbed:1, cattower:1 };
+const sizeSteps = f=> f.flat === "wall" || NO_SIZE[f.k] ? null : (f.flat ? RUG_STEPS : SIZE_STEPS);
+// the free place nearest to a point on the floor, for a piece turned the way it is
+function nearFree(it, cx, cz, skip, far){
+  const f = FURN[it.k], B = roomB();
+  if(f.flat === "wall"){ let b = null, bd = 1e9; for(let x=B.x0;x<=B.x1;x++) for(let z=B.z0;z<=B.z1;z++){ if(x > B.x0 && x < B.x1 && z > B.z0 && z < B.z1 && !B.cut) continue; const px = -GH + x * CELL, pz = -GH + z * CELL, s = wallSnap(f, px, pz), d = Math.hypot(px - cx, pz - cz); if(s && d < bd && cellsFree(s.x, s.z, s.w, s.d, f.flat, skip)){ bd = d; b = s; } } return b; }
+  const fp = footprint(it); let b = null, bd = far || 1e9;
+  for(let x=B.x0;x+fp.w<=B.x1;x++) for(let z=B.z0;z+fp.d<=B.z1;z++){ const c = cellCenter(x, z, fp.w, fp.d), d = Math.hypot(c.x - cx, c.z - cz); if(d < bd && cellsFree(x, z, fp.w, fp.d, f.flat, skip)){ bd = d; b = { x, z, r:it.r }; } }
+  return b;
+}
+function startPend(k, from){
+  const f = FURN[k]; if(!f) return;
+  if(inTent() && f.flat === "wall"){ toast("텐트 천에는 걸 수 없어요. 오두막으로 넓히면 벽에 걸 수 있어요"); return; }
+  if(f.flat === "wall" && (roomTop || roomLow)){ roomTop = roomLow = false; roomTilt = 0; }
+  roomSel = -1; roomPend = { k, x:roomB().x0, z:roomB().z0, r: from ? from.r | 0 : 0, v: from ? from.v | 0 : 0, auto: !from }; if(from && from.sc) roomPend.sc = from.sc;
+  const q = roomRect, m = from ? null : roomFloorPoint({ clientX:(q.x0 + q.x1) / 2, clientY:(q.y0 + q.y1) / 2 }), fp0 = from && footprint(from), c = from ? cellCenter(from.x, from.z, fp0.w, fp0.d) : (m ? { x:m.x, z:m.z } : { x:0, z:0 });
+  const s = nearFree(roomPend, c.x, c.z, -1); if(s){ roomPend.x = s.x; roomPend.z = s.z; roomPend.r = s.r; } else toast(inTent() ? "텐트가 좁아서 그 가구는 들어가지 않아요" : "빈자리가 없어요. 다른 가구를 먼저 옮겨 주세요");
+  if(!canPay(f.cost)) toast(`재료가 조금 모자라요 (${costText(f.cost)}). 미리 놓아 볼 수는 있어요`);
+  sfx("ui"); rebuildRoom(); renderRoomUI();
+}
+// a piece that touches a wall turns its back to it, until it is turned by hand
+const TABLES = { table:1, m_table:1, t_round:1, n_side:1, chair:1, cushion:1, m_bean:1 };
+function pendSnap(px, pz){
+  const p = roomPend, f = FURN[p.k], s = snapPiece(f, p, px, pz), B = roomB();
+  if(f.flat || !p.auto || TABLES[p.k] || inTent()) return s;
+  const touch = q=> [q.z <= B.z0 && 0, q.x + q.w >= B.x1 && 1, q.z + q.d >= B.z1 && 2, q.x <= B.x0 && 3].filter(v=> v !== false), T = touch(s);
+  if(!T.length || T.includes(p.r)) return s;
+  const q = snapPiece(f, Object.assign({}, p, { r:T[0] }), px, pz);   // turned, it must still stand against that wall
+  const d = { w:q.w, d:q.d }; if(T[0] === 0) q.z = B.z0; else if(T[0] === 1) q.x = B.x1 - d.w; else if(T[0] === 2) q.z = B.z1 - d.d; else q.x = B.x0;
+  return q;
+}
+function showPend(){
+  const p = roomPend, f = FURN[p.k], fp = footprint(p), key = p.k + ":" + (p.v | 0) + ":" + (p.sc | 0);
+  if(roomGhostKey !== key){
+    roomGhostKey = key; while(roomGhost.children.length) roomGhost.remove(roomGhost.children[0]);
+    const g = buildFurniture(p.k, p); if(p.sc) g.scale.setScalar(pieceScale(p));
+    g.traverse(c=>{ if(c.isMesh && c.material){ c.castShadow = false; c.material = c.material.clone(); c.material.transparent = true; c.material.opacity = 0.82; } });
+    roomGhost.add(g);
+  }
+  p.ok = cellsFree(p.x, p.z, fp.w, fp.d, f.flat, -1);
+  const c = cellCenter(p.x, p.z, fp.w, fp.d); roomGhost.position.set(c.x, 0.02, c.z); roomGhost.rotation.y = -p.r * Math.PI / 2; roomGhost.visible = true;
+  showRoomFoot(p.x, p.z, fp.w, fp.d, p.ok);
+}
+function placePend(){
+  const p = roomPend; if(!p) return; const f = FURN[p.k], items = curRoom().items; showPend();
+  if(!p.ok){ toast(f.flat === "wall" ? "창문이나 문, 다른 장식이 있는 벽이에요. 옆으로 조금 옮겨 주세요" : "빨간 자리엔 놓을 수 없어요. 파란 칸으로 옮겨 주세요"); buzz(20); return; }
+  if(items.filter(itemShown).length + (hasUpstairs() ? items.filter(it=> (it.f || 0) !== roomStorey).length : 0) >= houseCap(roomHouse())){ toast(`지금 집엔 가구를 ${houseCap(roomHouse())}개까지 놓을 수 있어요. 집을 넓혀 보세요`); return; }
+  if(!canPay(f.cost)){ toast(`재료가 모자라요 (${costText(f.cost)})`); return; }
+  pay(f.cost);
+  const it = { k:p.k, x:p.x, z:p.z, r:p.r }; if(p.v) it.v = p.v; if(p.sc) it.sc = p.sc; if(hasUpstairs() && roomStorey) it.f = 1;
+  roomPend = null; roomDo(()=> items.push(it)); craftXp(2); updateResBar(); save();
+  buzz(16); sfx("hammer"); rebuildRoom(); renderRoomUI();
+}
+function dropHeld(){ roomPend = null; roomSel = -1; rebuildRoom(); renderRoomUI(); }
+// turn, resize, recolour: the same buttons for a new piece and one already standing
+function changeHeld(f2, say){
+  if(roomPend){ const c0 = footprint(roomPend), c = cellCenter(roomPend.x, roomPend.z, c0.w, c0.d); f2(roomPend); const s = snapPiece(FURN[roomPend.k], roomPend, c.x, c.z); roomPend.x = s.x; roomPend.z = s.z; roomPend.r = s.r; showPend(); renderRoomUI(); sfx("ui"); return; }
+  const it = curRoom().items[roomSel]; if(!it) return;
+  const fp = footprint(it), c = cellCenter(it.x, it.z, fp.w, fp.d), t = Object.assign({}, it); f2(t);
+  const s = FURN[it.k].flat === "wall" ? { x:it.x, z:it.z } : nearFree(t, c.x, c.z, roomSel, CELL * 5.1);
+  if(!s){ toast(say || "둘레에 자리가 부족해요. 옆 가구를 조금 옮겨 주세요"); buzz(20); return; }
+  leavePiece(it); roomDo(()=>{ f2(it); it.x = s.x; it.z = s.z; }); sfx("ui"); rebuildRoom(); renderRoomUI();
+}
+function turnHeld(n){
+  const it = roomPend || curRoom().items[roomSel]; if(!it) return;
+  if(FURN[it.k].flat === "wall"){ toast("벽 장식은 다른 벽으로 끌면 그 벽에 맞춰 돌아가요"); return; }
+  changeHeld(o=>{ o.r = ((o.r | 0) + (n || 1) + 4) % 4; if(roomPend) o.auto = false; }, "돌릴 자리가 부족해요. 옆 가구를 조금 옮겨 주세요");
+}
+function sizeHeld(n){
+  const it = roomPend || curRoom().items[roomSel], L = it && sizeSteps(FURN[it.k]); if(!L) return;
+  const to = L[clamp(L.indexOf(it.sc || 100) + n, 0, L.length - 1)]; if(to === (it.sc || 100)) return;
+  changeHeld(o=>{ if(to === 100) delete o.sc; else o.sc = to; }, "키울 자리가 부족해요. 옆 가구를 조금 옮겨 주세요");
+}
+function removeHeld(){
+  const items = curRoom().items, it = items[roomSel]; if(!it) return;
+  const f = FURN[it.k], back = pieceCost(it), at = roomSel; leavePiece(it);
+  roomDo(()=> items.splice(at, 1)); roomSel = -1;
+  ["a", "b"].forEach(k=>{ const A = roomWalk[k] && roomWalk[k].act; if(A && A.idx > at) A.idx--; });
+  refundPiece(back);
+  toast(`${f.ico} ${f.name}${josaEulReul(f.name)} 치웠어요. 재료는 돌려받았어요`); updateResBar(); save(); rebuildRoom(); renderRoomUI();
+}
+function renderHeld(body, it){
+  const f = FURN[it.k], S = pieceScale(it), L = sizeSteps(f), w = document.createElement("div"), B = (txt, cls, go, off)=>{ const b = document.createElement("button"); b.innerHTML = txt; if(cls) b.className = cls; if(off) b.disabled = true; b.addEventListener("click", go); return b; };
+  w.className = "rm-held"; const dim = f.dim ? f.dim.split("×").map(v=> Math.round(v * S)).join("×") + " cm" : "";
+  w.innerHTML = `<div class="hd"><b>${f.ico} ${f.name}</b><small>${dim}</small></div>`;
+  if(f.cols){ const q = document.createElement("div"); q.className = "rm-row"; q.innerHTML = "<span>색</span>"; f.cols.forEach((c, i)=>{ const b = B("", "rm-sw" + (((it.v | 0) % f.cols.length) === i ? " on" : ""), ()=> changeHeld(o=>{ o.v = i; })); b.style.background = "#" + c[1].toString(16).padStart(6, "0"); b.title = c[0]; b.setAttribute("aria-label", c[0] + " 색"); q.appendChild(b); }); w.appendChild(q); }
+  if(L){ const i = L.indexOf(it.sc || 100), q = document.createElement("div"); q.className = "rm-row"; q.innerHTML = "<span>크기</span>"; const s = document.createElement("div"); s.className = "rm-step"; const em = document.createElement("em"); em.innerHTML = `${S === 1 ? "보통" : S < 1 ? "작게" : "크게"}<small>${Math.round(S * 100)}%</small>`; s.append(B("－", "", ()=> sizeHeld(-1), i <= 0), em, B("＋", "", ()=> sizeHeld(1), i >= L.length - 1)); q.appendChild(s); w.appendChild(q); }
+  else if(f.k === "bed" && !roomPend && BED_SIZES[(it.sz | 0) + 1]){ const q = document.createElement("div"); q.className = "rm-row"; q.innerHTML = "<span>크기</span>"; const b = B(`⤢ ${BED_SIZES[(it.sz | 0) + 1].name}으로 넓히기`, "", ()=> growBed(roomSel)); b.style.padding = "0 14px"; q.appendChild(b); w.appendChild(q); }
+  const a = document.createElement("div"); a.className = "rm-act";
+  if(roomPend) a.append(B("✕ 그만두기", "", dropHeld), B(`✓ 놓기 · ${costText(f.cost)}`, "go", placePend, !canPay(f.cost)));
+  else a.append(B("⧉ 하나 더", "", ()=> startPend(it.k, it)), B("🧺 치우기", "del", removeHeld), B("✓ 됐어요", "go", dropHeld));
+  w.appendChild(a);
+  const n = document.createElement("div"); n.className = "rm-hint"; n.textContent = f.flat === "wall" ? "벽을 따라 끌어 보세요. 다른 벽으로도 옮겨져요" : "가구나 파란 손잡이 ✥를 끌어서 옮겨요"; w.appendChild(n);
+  body.appendChild(w);
+}
+
+/* ---- the small tools that follow a piece, a person or a menu on the screen ---- */
+const rmEl = {}; ["tool", "grip", "bub", "tag-a", "tag-b"].forEach(k=> rmEl[k] = document.getElementById("rm-" + k));
+let roomShown = 0;   // a menu that opens under the finger must not be pressed by that same tap
+window.addEventListener("click", e=>{ if(roomOpen && performance.now() - roomShown < 380 && e.target.closest && e.target.closest("#rm-bub, #rm-tool, #rm-grip")){ e.stopPropagation(); e.preventDefault(); } }, true);
+function hideRoomTools(){ Object.keys(rmEl).forEach(k=> rmEl[k].classList.remove("show")); }
+function placeRoomTools(){
+  if(!roomOpen){ hideRoomTools(); return; }
+  const q = roomRect, build = roomMode === "build", it = build && !roomExpand && (roomPend || curRoom().items[roomSel]);
+  if(it && !rmEl.tool.classList.contains("show")) roomShown = performance.now();
+  rmEl.tool.classList.toggle("show", !!it); rmEl.grip.classList.toggle("show", !!it);
+  if(it){
+    const g = roomPend ? roomGhost : roomItems.children.find(o=> o.userData.idx === roomSel), key = it.k + (it.sc | 0) + (roomPend ? "p" : roomSel) + ":" + it.r;
+    if(g){
+      if(heldTop.key !== key){ const b = new THREE.Box3().setFromObject(g); heldTop = { key, y:isFinite(b.max.y) ? b.max.y : 0.6, y0: FURN[it.k].flat === "wall" && isFinite(b.min.y) ? b.min.y : 0 }; }
+      const t = toScreen(g.position.x, heldTop.y, g.position.z), fp = footprint(roomDrag && roomDrag.idx >= 0 ? Object.assign({}, it, { r:roomDrag.r }) : it); let low = -1e9;
+      [-1, 1].forEach(a=> [-1, 1].forEach(b=> low = Math.max(low, toScreen(g.position.x + a * fp.w * CELL / 2, heldTop.y0, g.position.z + b * fp.d * CELL / 2).y)));
+      const W = window.innerWidth, tx = clamp(t.x, q.x0 + (q.x0 ? 84 : 140), q.x1 - 88), top = clamp(t.y - 12, q.y0 + (W < window.innerHeight && tx > W - 190 ? 106 : 54), q.y1 - 112);
+      rmEl.tool.style.left = tx + "px"; rmEl.tool.style.top = top + "px";
+      rmEl.grip.style.left = clamp(t.x, q.x0 + 30, q.x1 - 30) + "px"; rmEl.grip.style.top = clamp(Math.max(low + 6, top + 8), q.y0 + 60, q.y1 - 54) + "px";
+      const ok = document.getElementById("rm-ok"); ok.classList.toggle("no", !!roomPend && !roomPend.ok); document.getElementById("rm-no").style.display = roomPend ? "" : "none"; document.getElementById("rm-rot").style.display = FURN[it.k].flat === "wall" ? "none" : "";
+    }
+  }
+  if(roomBub){ const p = roomBub.at(); if(!p) closeBub(); else { const b = rmEl.bub, w = b.offsetWidth / 2 + 8, h = b.offsetHeight; b.style.left = clamp(p.x, w, window.innerWidth - w) + "px"; b.style.top = clamp(p.y - 10, 62 + h, window.innerHeight - 12) + "px"; } }
+  // over each head: what they are doing now
+  let pa = null;
+  ["a", "b"].forEach(k=>{ const el = rmEl["tag-" + k], st = roomWalk[k], W = roomWrap[k], A = st && (st.act || st.pendingAct), t = roomMode === "live" && !roomBub && A ? (st.act ? A.use.label || A.tag || "" : "👣 가는 중") : ""; el.classList.toggle("show", !!t); if(!t) return; const p = toScreen(W.position.x, A.use.pose === "lie" && st.act ? 0.75 : 1.16, W.position.z);
+    if(pa && pa.t === t && Math.hypot(pa.x - p.x, pa.y - p.y) < 90){ const m = { x:(pa.x + p.x) / 2, y:Math.min(pa.y, p.y) }, e0 = rmEl["tag-a"]; el.classList.remove("show"); e0.style.left = m.x + "px"; e0.style.top = m.y + "px"; if(e0.textContent !== "👫 " + t) e0.textContent = "👫 " + t; return; }   // the two of them at the same thing share one
+    if(pa && Math.abs(pa.x - p.x) < 100 && Math.abs(pa.y - p.y) < 28) p.y = pa.y - 30;
+    if(k === "a") pa = { x:p.x, y:p.y, t }; if(el.textContent !== t) el.textContent = t; el.style.left = p.x + "px"; el.style.top = p.y + "px"; });
+}
+function openBub(at, title, list){
+  closeBub(); roomBub = { at }; const el = rmEl.bub; el.innerHTML = ""; const b = document.createElement("b"); b.textContent = title; el.appendChild(b);
+  list.forEach(([t, go], i)=>{ const q = document.createElement("button"); q.textContent = t; if(!i) q.className = "main"; q.addEventListener("click", ()=>{ closeBub(); go(); }); el.appendChild(q); });
+  el.classList.add("show"); roomShown = performance.now(); sfx("ui"); placeRoomTools();
+}
+function closeBub(){ roomBub = null; rmEl.bub.classList.remove("show"); }
+function pieceBub(idx){
+  const it = curRoom().items[idx], f = FURN[it.k], use = !inTent() && FURN_USE[it.k], L = [], fp = footprint(it), c = cellCenter(it.x, it.z, fp.w, fp.d), g = roomItems.children.find(o=> o.userData.idx === idx), y = g ? new THREE.Box3().setFromObject(g).max.y : 0.6;
+  if(use){ const lab = use.toggle && it.off ? (f.k === "fireplace" ? "🔥 불 켜기" : "💡 켜기") : use.label; if(use.pair) L.push(["👫 둘이 같이", ()=> useFurniture(idx)]); L.push([use.pair ? lab + " (혼자)" : lab, ()=> useFurniture(idx, true)]); }
+  if(f.k === "stove") L.unshift(["🍳 요리하기", ()=> setRoomMode("cook")]);
+  L.push(["✥ 옮기기·바꾸기", ()=> enterBuild(idx)]);
+  openBub(()=> curRoom().items[idx] ? toScreen(c.x, y, c.z) : null, `${f.ico} ${f.name}`, L);
+}
+function personBub(k){
+  const me = k === currentAvatar, st = roomWalk[k], W = roomWrap[k], L = [], busy = st && st.act, seat = curRoom().items.map((it, i)=> [it, i]).filter(([it])=> itemShown(it) && FURN_USE[it.k] && FURN_USE[it.k].pair && FURN_USE[it.k].pose === "sit" && FURN_USE[it.k].on);
+  if(!me) L.push(["👋 다가가 인사하기", meetPartner]);
+  if(seat.length){ const s = seat.sort((a, b)=> Math.hypot(a[0].x - roomCellOf(W.position)[0], a[0].z - roomCellOf(W.position)[1]) - Math.hypot(b[0].x - roomCellOf(W.position)[0], b[0].z - roomCellOf(W.position)[1]))[0]; L.push([`${FURN[s[0].k].ico} 둘이 나란히 앉기`, ()=> useFurniture(s[1])]); }
+  if(busy) L.push(["🧍 일어나기", ()=> endRoomAct(k)]);
+  if(me) L.push(["👕 옷 갈아입기", ()=>{ closeRoom(); openCloset(k); }]);
+  openBub(()=> toScreen(W.position.x, 1.1, W.position.z), PERSON_NAMES[k] + (busy && st.act.use.label ? " · " + st.act.use.label : ""), L);
+}
+// walk over to the other one, turn to each other and wave
+function meetPartner(){
+  const a = currentAvatar, b = a === "a" ? "b" : "a"; if(!roomWalk[a] || !roomWalk[b]) return;
+  endRoomAct(a); const A = roomWalk[b]; if(!A.act){ A.path = []; A.goal = null; }
+  roomVisit = null; roomMeet = { a, b, t:12 }; planRoomWalk(a, roomCellOf(roomWrap[b].position));
+}
+function stepRoomMeet(dt){
+  const M = roomMeet; if(!M) return; const sa = roomWalk[M.a], sb = roomWalk[M.b], A = roomWrap[M.a].position, B = roomWrap[M.b].position;
+  if(!sa || !sb || sa.pendingAct || (M.t -= dt) <= 0){ roomMeet = null; return; }
+  if(sa.path.length) return;
+  roomMeet = null; const ry = Math.atan2(B.x - A.x, B.z - A.z), act = (W, r)=> ({ idx:-1, it:{ k:"" }, tag:"👋 안녕!", use:{ pose:"wave" }, spot:{ x:W.x, z:W.z, ry:r }, slot:0, t:0, dur:3.2 });
+  if(Math.hypot(B.x - A.x, B.z - A.z) > 1.3){ toast(`가구에 막혀 ${PERSON_NAMES[M.b]} 곁까지 갈 수 없어요`); return; }
+  sa.act = act(A, ry); if(!sb.act) sb.act = act(B, ry + Math.PI); sfx("get");
+}
+{
+  const on = (id, f)=> document.getElementById(id).addEventListener("click", f), zoomTo = k=>{ roomZoomTo = clamp((roomZoomTo === null ? roomZoom : roomZoomTo) * k, 0.3, 1.25); if(roomZoomTo > 0.97) roomPan.set(0, 0, 0); };
+  on("rm-exit", ()=> closeRoom()); on("rm-edit", ()=> enterBuild(-1)); on("rm-cook", ()=> setRoomMode("cook")); on("rm-end", ()=> setRoomMode("live")); on("room-done", ()=> setRoomMode("live"));
+  on("rm-undo", ()=> roomBack(false)); on("rm-redo", ()=> roomBack(true));
+  on("rm-in", ()=> zoomTo(0.75)); on("rm-out", ()=> zoomTo(1 / 0.75)); on("rm-turn", ()=>{ roomYawTo = (roomYawTo === null ? roomYaw : roomYawTo) + Math.PI / 2; });
+  on("rm-topv", ()=>{ roomTop = !roomTop; roomYawTo = null; roomPan.set(0, 0, 0); roomZoom = 1; roomZoomTo = null; fitRoomCam(); roomYaw = bestRoomYaw(); fitRoomCam(); rebuildRoom(); renderRoomUI(); });
+  on("rm-walls", ()=>{ roomLow = !roomLow; fitRoomCam(); rebuildRoom(); renderRoomUI(); });
+  on("rm-no", dropHeld); on("rm-rot", ()=> turnHeld(1)); on("rm-ok", ()=> roomPend ? placePend() : dropHeld());
+  ["furn", "style", "house"].forEach(t=> on("room-tab-" + t, ()=>{ roomTab = t; roomPend = null; roomSel = -1; document.getElementById("room").classList.remove("folded"); rebuildRoom(); renderRoomUI(); }));
+  on("room-fold", ()=>{ document.getElementById("room").classList.toggle("folded"); renderRoomUI(); });
+  on("room-storey", ()=>{ if(!hasUpstairs()) return; roomStorey = roomStorey ? 0 : 1; roomSel = -1; roomPend = null; closeBub(); ["a", "b"].forEach(k=>{ if(roomWalk[k]) roomWalk[k] = null; }); rebuildRoom(); renderRoomUI(); toast(roomStorey ? "🪜 계단을 올라 2층에 왔어요" : "🪜 1층으로 내려왔어요"); });
+  // the blue handle moves the piece without the finger covering it
+  let off = null; const G = rmEl.grip, ev = e=> ({ clientX:e.clientX + off.x, clientY:e.clientY + off.y });
+  G.addEventListener("pointerdown", e=>{ const it = roomPend || curRoom().items[roomSel]; if(!it) return; e.preventDefault(); try{ G.setPointerCapture(e.pointerId); }catch(_){} const fp = footprint(it), c = cellCenter(it.x, it.z, fp.w, fp.d), p = toScreen(c.x, 0, c.z); off = { x:p.x - e.clientX, y:p.y - e.clientY }; startRoomDrag(roomPend ? -1 : roomSel, ev(e)); });
+  G.addEventListener("pointermove", e=>{ if(off && roomDrag) moveRoomDrag(ev(e)); });
+  ["pointerup", "pointercancel"].forEach(t=> G.addEventListener(t, ()=>{ off = null; }));
+  window.addEventListener("keydown", e=>{
+    if(!roomOpen || roomMode !== "build" || (e.target && /INPUT|TEXTAREA/.test(e.target.tagName))) return; const k = e.key.toLowerCase();
+    if((e.ctrlKey || e.metaKey) && k === "z"){ e.preventDefault(); roomBack(e.shiftKey); } else if((e.ctrlKey || e.metaKey) && k === "y"){ e.preventDefault(); roomBack(true); }
+    else if(k === "." || k === "r") turnHeld(1); else if(k === ",") turnHeld(-1); else if(k === "]") sizeHeld(1); else if(k === "[") sizeHeld(-1); else if(k === "enter" && roomPend) placePend(); else if((k === "delete" || k === "backspace") && roomSel >= 0) removeHeld();
+  });
+}
 
 // what each piece takes on the floor (a wider bed takes more), and hanging things on the wall
-function pieceDim(it){ const f = FURN[it.k]; return { w:f.w, d: it.k === "bed" ? 2 + (it.sz | 0) : f.d }; }
+function pieceScale(it){ return it && it.sc ? it.sc / 100 : 1; }
+function pieceDim(it){ const f = FURN[it.k], S = pieceScale(it), n = v=> S === 1 ? v : Math.max(1, Math.ceil(v * S - 0.3)); return { w:n(f.w), d: it.k === "bed" ? 2 + (it.sz | 0) : n(f.d) }; }
 function layerOf(flat){ return flat === "wall" ? 2 : (flat ? 1 : 0); }
 const SIDE_R = { n:0, e:1, s:2, w:3 };
 function wallSnap(f, px, pz){
@@ -23421,7 +23600,7 @@ function growBed(idx){
   if(!spot){ toast("침대 옆에 한 칸이 더 필요해요. 옆 가구를 조금 옮겨 주세요"); return; }
   showPanel({ title:"🛏️ 침대를 넓힐까요?", body:`${S.name} 침대로 키워요. ${costText(S.cost)} 들어요.`, okText:"넓히기", onOk: ()=>{
     if(!canPay(S.cost)){ toast(`재료가 모자라요 (${costText(S.cost)})`); return; }
-    pay(S.cost); it.sz = nx; it.x = spot[0]; it.z = spot[1]; craftXp(2); sfx("hammer"); saveRooms(); updateResBar(); save(); rebuildRoom(); renderRoomUI(); toast(`🛏️ ${S.name} 침대가 되었어요`);
+    pay(S.cost); roomDo(()=>{ it.sz = nx; it.x = spot[0]; it.z = spot[1]; }); craftXp(2); sfx("hammer"); updateResBar(); save(); rebuildRoom(); renderRoomUI(); toast(`🛏️ ${S.name} 침대가 되었어요`);
   } });
 }
 function pieceCost(it){ const c = Object.assign({}, FURN[it.k].cost); for(let i=1;i<=(it.k === "bed" ? it.sz | 0 : 0);i++) Object.keys(BED_SIZES[i].cost).forEach(k=> c[k] = (c[k] || 0) + BED_SIZES[i].cost[k]); return c; }
@@ -23467,7 +23646,7 @@ function planRoomCat(c, tx, tz, bed, face, tight){
       seen[n] = 1; prev[n] = q[i]; q.push(n); }
   }
   if(!tight && bd > 0.35) return planRoomCat(c, tx, tz, bed, face, true);   // no wide way round them: squeeze past
-  c.to = { x:tx, z:tz, bed }; c.face = face || null; c.path = [];
+  c.tight = !!tight; c.to = { x:tx, z:tz, bed }; c.face = face || null; c.path = [];
   if(best < 0) return false;
   const cells = []; for(let i=best;i>=0;i=prev[i]) cells.push(i); cells.reverse();
   cells.forEach((n, i)=>{ if(!i) return; const a = cells[i - 1], e = cells[i + 1]; if(e !== undefined && n - a === e - n) return; c.path.push(cellCenter((n / GN) | 0, n % GN, 1, 1)); });
@@ -23533,7 +23712,7 @@ function stepRoomCats(dt){
     const t = c.path[0], dx = t.x - p.x, dz = t.z - p.z, d = Math.hypot(dx, dz), last = c.path.length === 1;
     if(d < 0.03){ c.path.shift(); return; }
     // someone in the way: wait for them, and after a moment choose another way round
-    if(folk.some(f=>{ const a = Math.hypot(f.x - p.x, f.z - p.z); return a < 0.3 && (f.x - p.x) * dx + (f.z - p.z) * dz > 0.5 * a * d; }) || roomCats.some(o=> o !== c && Math.hypot(o.m.position.x - p.x, o.m.position.z - p.z) < 0.24 && (o.m.position.x - p.x) * dx + (o.m.position.z - p.z) * dz > 0)){
+    if(folk.some(f=>{ const a = Math.hypot(f.x - p.x, f.z - p.z); return a < (c.tight ? 0.19 : 0.3) && (f.x - p.x) * dx + (f.z - p.z) * dz > 0.5 * a * d; }) || roomCats.some(o=> o !== c && Math.hypot(o.m.position.x - p.x, o.m.position.z - p.z) < 0.24 && (o.m.position.x - p.x) * dx + (o.m.position.z - p.z) * dz > 0)){
       c.v *= Math.exp(-dt * 9); c.held = (c.held || 0) + dt;
       if(c.held > 1.2){ c.held = 0; const e = c.to; planRoomCat(c, e.x, e.z, e.bed, c.face); }
       return;

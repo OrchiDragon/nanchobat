@@ -6,5 +6,5 @@ await mir.ev(`(()=>{level=20;villageXp=9000;const C=Math.floor(GRID/2);for(let y
 await nan.goto('http://game.test/');await nan.ready();await nan.waitForTimeout(2500);
 const q=`JSON.stringify({v:GAME_VERSION,방:(rooms.S1||{items:[]}).items.map(i=>[i.k,i.x,i.z,i.v|0]),밭:tiles.flat().filter(t=>t.farm&&t.farm.gh).map(t=>[t.gx,t.farm.c,t.farm.gh]),씨앗:Object.keys(farmSeeds).length,백과:Object.keys(ex.minDex||{})})`;
 console.log('미르',await mir.ev(q));console.log('난초',await nan.ev(q));
-if(!process.argv[3]||process.argv[3]===process.argv[2]){await nan.ev(`(()=>{const h=houses.find(h=>h.id==='S1');openRoom(h.gx,h.gy);roomSel=0;recolorSelected();closeRoom();return 1})()`);}
+if(!process.argv[3]||process.argv[3]===process.argv[2]){await nan.ev(`(()=>{const h=houses.find(h=>h.id==='S1');openRoom(h.gx,h.gy);roomSel=0;changeHeld(o=>{o.v=((o.v|0)+1)%FURN[o.k].cols.length});closeRoom();return 1})()`);}
 await nan.ev('save();tgSync(false)');await nan.waitForTimeout(3500);await mir.ev('tgSync(true)').catch(()=>{});await mir.waitForTimeout(6000);await mir.ready();console.log('난초가 바꾼 뒤 미르',await mir.ev(q));console.log('오류',mir.errs.slice(0,3),nan.errs.slice(0,3));await t.b.close()})().catch(e=>{console.log('ERR',e.message.slice(0,600));process.exit(1)})
